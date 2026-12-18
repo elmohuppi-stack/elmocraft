@@ -58,6 +58,13 @@ export class ChunkManager {
       if (this.world.chunks.has(key)) continue;
       const chunk = new Chunk(cx, cz);
       this.world.chunks.set(key, chunk);
+      const saved = this.world.takeSaved(cx, cz);
+      if (saved) { // früher veränderter Chunk: nicht neu generieren
+        chunk.blocks = saved;
+        chunk.state = 'ready';
+        chunk.modified = true;
+        continue;
+      }
       this.stats.generating++;
       this.pool.submit({ type: 'gen', seed: this.seed, cx, cz }, [], (data) => {
         this.stats.generating--;
@@ -167,12 +174,12 @@ export class ChunkManager {
   }
 
   private unloadFar(pcx: number, pcz: number, r: number) {
-    for (const [key, c] of this.world.chunks) {
+    for (const c of [...this.world.chunks.values()]) {
       if (Math.abs(c.cx - pcx) > r || Math.abs(c.cz - pcz) > r) {
         this.replace(c, 'opaque', null);
         this.replace(c, 'transparent', null);
+        this.world.removeChunk(c);
         c.blocks = null;
-        this.world.chunks.delete(key);
       }
     }
     this.stats.meshed = this.countMeshed();

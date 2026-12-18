@@ -9,6 +9,8 @@ export class Chunk {
   busy = false;
   /** Vom Spieler verändert -> bevorzugt neu meshen. */
   urgent = false;
+  /** Gegenüber dem generierten Zustand verändert -> darf nicht verworfen werden. */
+  modified = false;
   opaque: Mesh | null = null;
   transparent: Mesh | null = null;
   constructor(readonly cx: number, readonly cz: number) {}

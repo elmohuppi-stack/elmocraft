@@ -32,6 +32,11 @@ Chunk 16 × 16 × 128, Meeresspiegel Y = 42, Standard-Sichtweite 6 Chunks, Gener
 
 `TerrainGenerator(seed)` ist **deterministisch**: ein Chunk hängt nur von Seed, `cx` und `cz` ab, nie von Ladereihenfolge oder Zustand (per Test abgesichert).
 
+**Regeln für Änderungen am Generator**
+- `GENERATOR_VERSION` (`Config.ts`) bezeichnet das Weltformat. Jede Änderung, die die erzeugten Blöcke verändert (Noise-Konstanten, Schwellen, Biome, Baumregeln, neue Blöcke im Generator), erfordert eine neue Version.
+- `tests/world/golden.test.ts` hält Hashes von Beispiel-Chunks pro Version fest und schlägt bei jeder Abweichung fehl. Bei einer gewollten Änderung: Version erhöhen, neuen Golden-Eintrag anlegen, die alte Version bleibt im Test (später mit Migration für Spielstände).
+- Im Generator (`TerrainGenerator.ts`, `Noise.ts`, `WorldSeed.ts`) sind `Math.sin/cos/exp/log/pow` und ähnliche Funktionen verboten, weil ihre Ergebnisse zwischen Browser-Engines minimal abweichen können und dieselbe Welt dann verschieden aussähe. Ein Test prüft das.
+
 - **Seed:** beliebiger String → FNV-1a-Hash → Perlin-Permutation (`Noise.ts`).
 - **Höhe:** Kontinent-Noise, Hügel- und Detail-Noise; Gebirge über Ridged Noise mit weich eingeblendeter Gewichtung.
 - **Biome:** Temperatur, Feuchtigkeit und Gebirgsgewicht bestimmen Grasland, Wald, Gebirge, Wüste oder Sumpf. Höhen werden über Gewichte gemischt (Sumpf flacht ab), die Oberflächenblöcke wechseln dagegen an harten Schwellen.
@@ -46,7 +51,7 @@ Noch nicht umgesetzt: Blumen, Pilze, Kristalle, Lava, Seen unter der Erde, Struk
 
 1. Aus der Spielerposition wird der Chunk berechnet; ändert er sich, wird die Warteschlange neu aufgebaut.
 2. Generiert wird in einem Quadrat der Sichtweite + 1 (nächste zuerst), gemesht in der Sichtweite. Der Extra-Ring liefert die Nachbardaten fürs Meshing.
-3. Entladen wird ab Sichtweite + 2. Dabei werden Geometrien mit `dispose()` freigegeben und Blockdaten verworfen.
+3. Entladen wird ab Sichtweite + 2. Dabei werden Geometrien mit `dispose()` freigegeben. Unveränderte Chunks werden verworfen (sie lassen sich deterministisch neu erzeugen). **Veränderte Chunks** (`Chunk.modified`, gesetzt in `World.setBlock`) behält `World` als Blockdaten (`removeChunk` / `takeSaved`) und stellt sie beim erneuten Laden wieder her, statt neu zu generieren. Diese Map ist später die Quelle für die Persistenz.
 4. Pro Frame werden Mesh-Jobs vor Generier-Jobs vergeben. Chunks mit Spieleränderung (`urgent`) haben höchste Priorität.
 5. Ein Chunk wird erst gemesht, wenn seine vier Nachbarn Daten haben. Pro Chunk läuft höchstens ein Mesh-Job; wurde er währenddessen geändert, folgt direkt ein neuer.
 6. Ergebnisse für inzwischen entladene Chunks werden verworfen.
@@ -69,7 +74,7 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und e
 
 ## Spieler (`Player`)
 
-- Aufrechte AABB (0,6 × 1,8), Augenhöhe 1,62 (geschlichen 1,37).
+- Aufrechte AABB (0,6 × 1,8), Augenhöhe 1,62 (geschlichen 1,37). Schleichen liegt auf C, nicht auf Strg: Strg+W schließt den Browser-Tab und Strg+Klick ist auf dem Mac ein Rechtsklick.
 - Bewegung achsenweise (X, Z, Y) in Teilschritten von höchstens 0,4 Blöcken, damit hohe Geschwindigkeiten keine Blöcke überspringen. Kollision direkt gegen die Voxel-Daten.
 - Schwerkraft, Sprung, Fallgeschwindigkeitslimit, Rennen, Schleichen, Schwimmen (reduzierte Schwerkraft, Widerstand) und ein Flugmodus zum Testen.
 - Steht der Spieler über einem nicht geladenen Chunk, pausiert die Physik. Der Spawn erfolgt erst, wenn der Chunk geladen und gemesht ist, auf dem obersten festen Block eines nahen Landpunkts.
@@ -83,6 +88,8 @@ Im Prototyp gibt es kein Inventar: die Hotbar enthält feste Blöcke mit unbegre
 
 ## Tests (`tests/`, Vitest)
 
+- Generator-Stabilität: Golden-Hashes je `GENERATOR_VERSION`; Verbot engine-abhängiger `Math`-Funktionen im Generator.
+- Welt-Speicher: veränderte Chunks überleben das Entladen, unveränderte werden nicht gehalten.
 - Terrain: gleicher Seed und Chunk ergeben identische Daten, unabhängig von der Reihenfolge; unterschiedliche Seeds unterscheiden sich; Grundgestein unten, Luft oben; Bäume entstehen.
 - Mesher: ein Block ergibt 6 Flächen; Platten werden zusammengefasst; Innenflächen und Chunk-Grenzen werden korrekt behandelt; Wasser landet im transparenten Mesh.
 - Raycast: Treffer samt Normale, diagonal/negativ, Reichweite.

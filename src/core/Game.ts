@@ -110,7 +110,7 @@ export class Game {
         strafe: (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0),
         jump: inp.down('Space'),
         sprint: inp.down('ShiftLeft') || inp.down('ShiftRight'),
-        sneak: inp.down('ControlLeft') || inp.down('ControlRight'),
+        sneak: inp.down('KeyC'),
       }, this.world);
       this.interaction.update(dt, inp);
     }

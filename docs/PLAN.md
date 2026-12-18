@@ -38,7 +38,7 @@ Die meiste technische Sorgfalt gehört in die Voxel-Engine, nicht in die ersten 
 | Sprint | Inhalt | Ergebnis | Status |
 | --- | --- | --- | --- |
 | 1 Grundgerüst (Woche 1) | Vite, TS, Three.js, Game Loop, Eingabe | Begehbare 3D-Welt | erledigt (Prototyp) |
-| 2 Voxel-Engine (Woche 2–3) | Block-Registry, Chunks, Greedy Meshing, DDA-Raycast, Abbauen/Platzieren | Welt veränderbar | erledigt (Prototyp) |
+| 2 Voxel-Engine (Woche 2–3) | Block-Registry, Chunks, Greedy Meshing, DDA-Raycast, Abbauen/Platzieren | Welt veränderbar | erledigt (Prototyp); Änderungen überleben das Entladen (nur im Arbeitsspeicher, nicht persistent) |
 | 3 Weltgenerierung (Woche 4–5) | Seed, Noise, Biome, Bäume, Höhlen, Streaming | Große prozedurale Landschaft | erledigt (Prototyp) |
 | 4 Spieler und Physik (Woche 6) | Bewegung, Kollision, Springen, Schwerkraft | Grundlegendes Spielgefühl | erledigt (Prototyp), Feinschliff offen |
 | 5 Inventar und Crafting (Woche 7–8) | Inventar, Hotbar-Items, Werkzeuge, Rezepte | Erstes Gameplay-System | offen |
@@ -68,6 +68,8 @@ Die meiste technische Sorgfalt gehört in die Voxel-Engine, nicht in die ersten 
 **Architektur:** TypeScript Strict Mode, keine unnötigen Abhängigkeiten, keine God-Class, klare Trennung Engine/Welt/Gameplay, datengetriebene Block- und Rezeptdefinitionen, keine Abhängigkeit der Spiellogik von UI-Komponenten.
 
 **Performance:** kein Three.js-Mesh pro Block, keine großen synchronen Terrain-Berechnungen im Main Thread, begrenzte Worker-Zahl und Chunk-Cache, GPU-Ressourcen explizit freigeben, keine unnötigen Chunk-Rebuilds.
+
+**Generator:** Änderungen am Terrain erhöhen `GENERATOR_VERSION` und aktualisieren den Golden-Test; keine engine-abhängigen `Math`-Funktionen im Generator.
 
 **Qualität:** Unit-Tests für Terrain, Blockdaten, Inventar, Crafting und Speichern; regelmäßige Browser-Tests (Playwright ist vorgesehen, noch nicht eingerichtet).
 

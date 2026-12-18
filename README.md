@@ -13,7 +13,7 @@ npm test         # Unit-Tests (Vitest)
 npm run build    # Typecheck + Produktions-Build
 ```
 
-Voraussetzung: Node 20+ und ein Desktop-Browser mit WebGL 2.
+Voraussetzung: Node 20.19+ oder 22.12+ und ein Desktop-Browser mit WebGL 2.
 
 URL-Parameter:
 
@@ -30,13 +30,13 @@ URL-Parameter:
 | W A S D | Bewegen |
 | Space | Springen (im Wasser: schwimmen) |
 | Shift | Rennen |
-| Ctrl | Schleichen |
+| C | Schleichen (Strg ist bewusst nicht belegt: Strg+W schließt den Browser-Tab, Strg+Klick ist auf dem Mac ein Rechtsklick) |
 | Linke Maustaste | Block abbauen |
 | Rechte Maustaste | Block platzieren |
 | Mittlere Maustaste | Block aufnehmen |
 | 1–9 / Mausrad | Hotbar-Slot wählen |
-| G | Flugmodus (Space hoch, Ctrl runter) |
-| ESC | Pause / Maus freigeben |
+| G | Flugmodus (Space hoch, C runter) |
+| ESC | Pause / Maus freigeben (Browser-Vorgabe; danach zum Weiterspielen ins Fenster klicken) |
 
 ## Dokumentation
 

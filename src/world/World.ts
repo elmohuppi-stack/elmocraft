@@ -7,6 +7,28 @@ export const chunkKey = (cx: number, cz: number) => (cx + 0x8000) * 0x10000 + (c
 /** Reine Blockdaten-Sicht auf die geladenen Chunks. */
 export class World {
   readonly chunks = new Map<number, Chunk>();
+  /** Blockdaten entladener, veränderter Chunks (später die Quelle für die Persistenz). */
+  private saved = new Map<number, Uint16Array>();
+
+  /** Liefert (und entnimmt) gespeicherte Blockdaten eines früher veränderten Chunks. */
+  takeSaved(cx: number, cz: number): Uint16Array | undefined {
+    const key = chunkKey(cx, cz);
+    const data = this.saved.get(key);
+    if (data) this.saved.delete(key);
+    return data;
+  }
+
+  /** Entfernt einen Chunk; veränderte Chunks bleiben als Blockdaten erhalten. */
+  removeChunk(c: Chunk): void {
+    const key = chunkKey(c.cx, c.cz);
+    if (c.modified && c.blocks) this.saved.set(key, c.blocks);
+    if (this.chunks.get(key) === c) this.chunks.delete(key);
+  }
+
+  get savedCount(): number {
+    return this.saved.size;
+  }
+
 
   getChunk(cx: number, cz: number): Chunk | undefined {
     return this.chunks.get(chunkKey(cx, cz));
@@ -33,6 +55,7 @@ export class World {
     if (!c || !c.blocks) return false;
     const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE;
     c.blocks[(y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = id;
+    c.modified = true;
     this.markDirty(c);
     if (lx === 0) this.markNeighbor(cx - 1, cz);
     if (lx === CHUNK_SIZE - 1) this.markNeighbor(cx + 1, cz);

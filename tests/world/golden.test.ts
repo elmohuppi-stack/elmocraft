@@ -1,0 +1,53 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { GENERATOR_VERSION } from '../../src/core/Config';
+import { TerrainGenerator } from '../../src/world/TerrainGenerator';
+
+/** FNV-1a über die Blockdaten eines Chunks. */
+function hashChunk(data: Uint16Array): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < data.length; i++) {
+    h ^= data[i] & 0xff;
+    h = Math.imul(h, 0x01000193);
+    h ^= data[i] >>> 8;
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+const SAMPLE: [number, number][] = [[0, 0], [10, 5], [-7, 3], [40, -25], [-60, -60], [120, 90]];
+
+/**
+ * GOLDEN: Erwartete Hashes je Generatorversion. Ändert sich der Generator, schlägt dieser
+ * Test fehl. Dann entweder die Änderung zurücknehmen oder GENERATOR_VERSION erhöhen, einen
+ * neuen Eintrag ergänzen und (sobald es Speicherstände gibt) eine Migration bereitstellen.
+ */
+const GOLDEN: Record<number, Record<string, string>> = {
+  1: {
+    '0,0': '1b304b11',
+    '10,5': '31884c9d',
+    '-7,3': '3f1ab904',
+    '40,-25': '8f50146d',
+    '-60,-60': '0c3ca8d7',
+    '120,90': 'af170b56',
+  },
+};
+
+describe('Generator-Stabilität', () => {
+  const gen = new TerrainGenerator('golden-seed');
+  const actual = Object.fromEntries(SAMPLE.map(([cx, cz]) => [`${cx},${cz}`, hashChunk(gen.generateChunk(cx, cz))]));
+
+  it('Golden-Hashes passen zur GENERATOR_VERSION', () => {
+    expect(GOLDEN[GENERATOR_VERSION], `Kein Golden-Eintrag für Version ${GENERATOR_VERSION}`).toBeDefined();
+    expect(actual).toEqual(GOLDEN[GENERATOR_VERSION]);
+  });
+
+  it('Generator nutzt keine engine-abhängigen Math-Funktionen', () => {
+    // Math.sin/exp/pow/... können zwischen Browser-Engines minimal abweichen und würden Welten verändern.
+    const banned = /Math\.(sin|cos|tan|asin|acos|atan2?|exp|expm1|log\d*|log1p|pow|sinh|cosh|tanh|cbrt|hypot)\b|\*\*/;
+    for (const f of ['TerrainGenerator.ts', 'Noise.ts', 'WorldSeed.ts']) {
+      const src = readFileSync(new URL(`../../src/world/${f}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+      expect(src, `${f} enthält eine verbotene Math-Funktion`).not.toMatch(banned);
+    }
+  });
+});
