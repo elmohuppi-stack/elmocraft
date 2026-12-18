@@ -197,7 +197,7 @@ Gemessen in der eingebauten Browser-Ansicht (Chromium, kein echter Pointer Lock,
 | 6 | 289 | 60 FPS (Anzeigetakt) | 70–72 MB, über ca. 50 s ohne Anstieg |
 | 10 | 529 | 60 FPS (Anzeigetakt) | 113–120 MB, schwankend durch GC |
 
-Beim Laden neuer Chunks sinkt die Bildrate kurzzeitig; sobald die Warteschlange leer ist, läuft das Spiel wieder mit dem Anzeigetakt. Ein Langzeittest mit Laufen über viele Minuten steht noch aus (siehe Sprint 8).
+Beim Laden neuer Chunks sinkt die Bildrate kurzzeitig; sobald die Warteschlange leer ist, läuft das Spiel wieder mit dem Anzeigetakt. Langzeittest (`e2e/longrun.e2e.ts`, 10 Minuten, Spieler fliegt im Kreis um den Spawn, dadurch laden und entladen sich ständig Chunks): Nach einer Aufwärmphase von rund 40 s bleibt der Speicher flach. JS-Heap plus Typed-Array-Speicher schwankt zwischen 54 und 72 MB ohne Trend, die Chunk-Zahl bleibt bei 246 bis 255, die GPU-Geometrien schwanken zwischen 120 und 270. Keine Seitenfehler. Die Bildrate im Headless-Chromium mit SwiftShader lag bei etwa 48 pro Sekunde und ist nicht mit Referenzhardware vergleichbar. Ergebnisse werden in `test-results/longrun.json` geschrieben.
 
 ## Tests (`tests/`, Vitest)
 
@@ -216,14 +216,24 @@ Beim Laden neuer Chunks sinkt die Bildrate kurzzeitig; sobald die Warteschlange 
 - Spawn: offener Boden, Laub und Holz als Untergrund, Wasser, Sperrbereich um den Spieler, nicht geladene Felder.
 - Speicherung: Codec-Roundtrip mit Palette und Block-Entities, unbekannte Blöcke und Items, Format-Prüfung; nur veränderte Chunks werden geschrieben, Wiederholung nach fehlgeschlagenem Schreiben, Wiederherstellung nach Neuladen. IndexedDB selbst wird nicht im Test geprüft, sondern im Browser.
 
-Ausgeführt mit `npm test`. Playwright-Browsertests sind geplant, aber noch nicht eingerichtet.
+Ausgeführt mit `npm test`.
+
+## Browsertests (`e2e/`, Playwright)
+
+- Start: `npm run test:e2e` (startet den Vite-Dev-Server selbst). Die Dateien heißen `*.e2e.ts`, damit Vitest sie nicht einsammelt.
+- Läuft mit Chromium und SwiftShader (WebGL ohne GPU). Echte Mausbedienung mit Pointer Lock wird nicht getestet.
+- `persistence.e2e.ts` prüft: Startseite ohne Fehler, Neustart mit verändertem Block und Spielerstand, Welt im Menü als „aktiv“, Autosave nach 30 s, Öffnen und Löschen aus der Liste (aktive Welt nicht löschbar), neuer Seed über das Formular, Sichtweite aus den Einstellungen.
+- **Bekannter Fehler:** Verlässt man die Seite, ohne dass der Autosave gerade lief, gehen Änderungen seit dem letzten Speichern verloren. Ein manuell ausgelöstes `pagehide` speichert dagegen korrekt, daher liegt es am Entladen: der Schreibvorgang kommt nicht an. Der Test ist als `test.fail` markiert und wird rot, sobald der Fehler behoben ist. Die Markierung muss dann entfernt werden.
+- `longrun.e2e.ts`: Langzeittest (siehe unten).
 
 ## Überprüft und offen
 
-**Geprüft:** Typecheck, Build, alle Unit-Tests; Rendern im Browser ohne Konsolenfehler; Abbauen/Platzieren per Skript; Chunk-Entladen und Freigabe der Geometrien beim Wegbewegen.
+**Geprüft:** Typecheck, Build, alle Unit-Tests; Rendern im Browser ohne Konsolenfehler; Abbauen/Platzieren per Skript; Chunk-Entladen und Freigabe der Geometrien beim Wegbewegen; Browsertests (Playwright, 8 Tests) und Langzeittest über 10 Minuten (siehe oben).
 
-**Nicht geprüft:** Steuerung mit echter Maus und Pointer Lock, reale Framerate und Speicherverlauf über längere Zeit (das Preview-Fenster erreichte nur etwa 10 FPS), Schwächen beim Biome-Übergang und Spawn-Auswahl in verschiedenen Seeds.
+**Nicht geprüft:** Steuerung mit echter Maus und Pointer Lock, reale Framerate auf Referenzhardware (der Langzeittest lief mit SwiftShader im Headless-Chromium; das Preview-Fenster erreichte nur etwa 10 FPS), Schwächen beim Biome-Übergang und Spawn-Auswahl in verschiedenen Seeds.
 
 **Sprint 5 (Inventar, Rezepte, Stationen) im Browser geprüft:** Herstellen im Raster, Werkbank öffnet 3×3, Ofen schmilzt Eisenerz mit Kohle, Abbau liefert Drop und senkt die Haltbarkeit, Platzieren verbraucht ein Item, Konsole ohne Fehler. Nicht geprüft: echte Maussteuerung mit Pointer Lock, Verhalten bei vollem Inventar im Spiel.
+
+**Offener Fehler:** Verlässt man die Seite zwischen zwei Autosaves, gehen die Änderungen dieser Zeit verloren. Der Test dazu ist als `test.fail` markiert (siehe Abschnitt Browsertests).
 
 **Bekannte Vereinfachungen:** Der Speicher lädt beim Start alle veränderten Chunks in den Arbeitsspeicher. Wasser ist statisch (kein Fließen); Blätter sind opak; Start mit leerem Inventar in einer neuen Welt; keine Item-Objekte in der Welt, Drops landen direkt im Inventar; Ofen zeigt an allen vier Seiten die Vorderseite; Blätter liefern keine Äpfel (kommen mit Survival in Sprint 6b); Weltgrenzen nur nach oben und unten; Meshing neu bei jeder Änderung des ganzen Chunks. Licht Stufe 1: kein Smooth Lighting, Licht ist pro Fläche konstant; an Chunk-Grenzen kann es um einige Stufen abweichen, weil Nachbarn erst im nächsten Berechnungsschritt nachziehen; Licht wird nicht gespeichert. Fackeln stehen mittig in der Zelle und sind noch nicht dreidimensional.
