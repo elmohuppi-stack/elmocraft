@@ -35,6 +35,18 @@ musicBtn.addEventListener('click', (e) => {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) music.toggle();
 });
+// Welt-Auswahl: jeder Eintrag lädt die Seite mit dem zugehörigen Seed neu (rd bleibt erhalten)
+document.querySelectorAll<HTMLButtonElement>('#seeds button').forEach((b) => {
+  const s = b.dataset.seed!;
+  b.classList.toggle('cur', s === seed);
+  b.addEventListener('click', (e) => {
+    e.stopPropagation(); // Klick auf die Auswahl soll das Spiel nicht starten
+    if (s === seed) return;
+    const u = new URL(location.href);
+    u.searchParams.set('seed', s);
+    location.href = u.toString();
+  });
+});
 // Browser erlauben Ton erst nach einer Eingabe; die Musik startet bei der ersten Eingabe.
 const unlockAudio = () => {
   resumeAudio();
