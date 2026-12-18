@@ -179,6 +179,26 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - **Grenzen:** Beim Start werden alle gespeicherten Chunks in den Arbeitsspeicher geladen (je 64 KB unkomprimiert). Für große Welten fehlen Kompression oder Nachladen aus IndexedDB.
 - Tiere und Licht werden nicht gespeichert (siehe [DECISIONS.md](DECISIONS.md), L5).
 
+## Hauptmenü und Einstellungen (`index.html`, `main.ts`, `core/Settings.ts`)
+
+- Das Menü erscheint, wenn die Maus nicht gefangen ist. Ein Klick außerhalb des Menüs oder auf **Spielen** startet das Spiel. Klicks im Menü gehen nicht an das Spiel durch.
+- **Gespeicherte Welten:** Liste aus IndexedDB, neueste zuerst, mit Speicherdatum. **Spielen** lädt die Seite mit `?seed=…`. **Löschen** entfernt Metadaten und Chunks nach Rückfrage. Die aktive Welt lässt sich nicht löschen, weil ihr Autosave sie sonst wieder anlegen würde.
+- **Neue Welt:** Seed eingeben oder mit **Zufall** erzeugen (bis 32 Zeichen). Leer = zufälliger Seed. Vorschläge bleiben als feste Welten erhalten.
+- **Einstellungen** (in `localStorage`, Schlüssel `voxel-worlds:settings`): Sichtweite (4–12 Chunks, wirkt sofort; eine Sichtweite in der URL mit `rd=` hat Vorrang), Mausempfindlichkeit (0,4–2,5, wirkt sofort), Soundeffekte an oder aus. Die Musik hat weiter ihren eigenen Schalter (M).
+- Tastatureingaben in Textfeldern lösen keine Spielaktionen aus (kein Musik-Umschalten beim Tippen).
+- `parseSettings` ist rein und begrenzt ungültige Werte auf die Standardwerte.
+
+## Performance (Messung)
+
+Gemessen in der eingebauten Browser-Ansicht (Chromium, kein echter Pointer Lock, kein Referenz-MacBook). Die Werte gelten also nur als Richtwert.
+
+| Sichtweite | geladene Chunks | Bildrate | JS-Heap im Ruhezustand |
+| --- | --- | --- | --- |
+| 6 | 289 | 60 FPS (Anzeigetakt) | 70–72 MB, über ca. 50 s ohne Anstieg |
+| 10 | 529 | 60 FPS (Anzeigetakt) | 113–120 MB, schwankend durch GC |
+
+Beim Laden neuer Chunks sinkt die Bildrate kurzzeitig; sobald die Warteschlange leer ist, läuft das Spiel wieder mit dem Anzeigetakt. Ein Langzeittest mit Laufen über viele Minuten steht noch aus (siehe Sprint 8).
+
 ## Tests (`tests/`, Vitest)
 
 - Generator-Stabilität: Golden-Hashes je `GENERATOR_VERSION`; Verbot engine-abhängiger `Math`-Funktionen im Generator.
@@ -193,6 +213,7 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - Licht: Himmelslicht in Säulen, Dach und Schatten, Wasser, Übergabe über die Chunk-Grenze, Blocklicht mit Abnahme, Wände blockieren, Lichtkante erkennt nur Randänderungen.
 - Mesher mit Licht: unterschiedliches Licht trennt Flächen, Fackeln als gekreuzte Flächen im transparenten Mesh, Stein neben Fackel bleibt sichtbar.
 - Block-Entities: Ofen-Schmelzen und Brennstoff, Ausgabegrenze, Entity bleibt mit verändertem Chunk erhalten, Blockwechsel entfernt Entity.
+- Spawn: offener Boden, Laub und Holz als Untergrund, Wasser, Sperrbereich um den Spieler, nicht geladene Felder.
 - Speicherung: Codec-Roundtrip mit Palette und Block-Entities, unbekannte Blöcke und Items, Format-Prüfung; nur veränderte Chunks werden geschrieben, Wiederholung nach fehlgeschlagenem Schreiben, Wiederherstellung nach Neuladen. IndexedDB selbst wird nicht im Test geprüft, sondern im Browser.
 
 Ausgeführt mit `npm test`. Playwright-Browsertests sind geplant, aber noch nicht eingerichtet.
@@ -205,4 +226,4 @@ Ausgeführt mit `npm test`. Playwright-Browsertests sind geplant, aber noch nich
 
 **Sprint 5 (Inventar, Rezepte, Stationen) im Browser geprüft:** Herstellen im Raster, Werkbank öffnet 3×3, Ofen schmilzt Eisenerz mit Kohle, Abbau liefert Drop und senkt die Haltbarkeit, Platzieren verbraucht ein Item, Konsole ohne Fehler. Nicht geprüft: echte Maussteuerung mit Pointer Lock, Verhalten bei vollem Inventar im Spiel.
 
-**Bekannte Vereinfachungen:** Wasser ist statisch (kein Fließen); Blätter sind opak; Start mit leerem Inventar in einer neuen Welt; keine Item-Objekte in der Welt, Drops landen direkt im Inventar; Ofen zeigt an allen vier Seiten die Vorderseite; Blätter liefern keine Äpfel (kommen mit Survival in Sprint 6b); Weltgrenzen nur nach oben und unten; Meshing neu bei jeder Änderung des ganzen Chunks. Licht Stufe 1: kein Smooth Lighting, Licht ist pro Fläche konstant; an Chunk-Grenzen kann es um einige Stufen abweichen, weil Nachbarn erst im nächsten Berechnungsschritt nachziehen; Licht wird nicht gespeichert. Fackeln stehen mittig in der Zelle und sind noch nicht dreidimensional.
+**Bekannte Vereinfachungen:** Der Speicher lädt beim Start alle veränderten Chunks in den Arbeitsspeicher. Wasser ist statisch (kein Fließen); Blätter sind opak; Start mit leerem Inventar in einer neuen Welt; keine Item-Objekte in der Welt, Drops landen direkt im Inventar; Ofen zeigt an allen vier Seiten die Vorderseite; Blätter liefern keine Äpfel (kommen mit Survival in Sprint 6b); Weltgrenzen nur nach oben und unten; Meshing neu bei jeder Änderung des ganzen Chunks. Licht Stufe 1: kein Smooth Lighting, Licht ist pro Fläche konstant; an Chunk-Grenzen kann es um einige Stufen abweichen, weil Nachbarn erst im nächsten Berechnungsschritt nachziehen; Licht wird nicht gespeichert. Fackeln stehen mittig in der Zelle und sind noch nicht dreidimensional.

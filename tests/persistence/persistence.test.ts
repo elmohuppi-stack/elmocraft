@@ -35,6 +35,13 @@ class FlakyStore implements SaveStore {
     this.writes.push(chunks);
     return this.inner.write(id, meta, chunks);
   }
+
+  listWorlds() {
+    return this.inner.listWorlds();
+  }
+  deleteWorld(id: string) {
+    return this.inner.deleteWorld(id);
+  }
 }
 
 describe('Welt speichern und laden', () => {

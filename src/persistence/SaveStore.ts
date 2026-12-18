@@ -28,12 +28,28 @@ export interface StoredChunk {
   data: SavedChunk;
 }
 
+/** Kurzinfo über eine gespeicherte Welt, für die Weltliste im Menü. */
+export interface WorldSummary {
+  id: string;
+  savedAt: number;
+  dayTime: number;
+  generatorVersion: number;
+}
+
 /** Ablage für Welten. Die Browser-Variante nutzt IndexedDB, Tests nutzen den Speicher. */
 export interface SaveStore {
   readMeta(worldId: string): Promise<WorldMeta | null>;
   readChunks(worldId: string): Promise<StoredChunk[]>;
   /** Schreibt Metadaten und geänderte Chunks atomar. */
   write(worldId: string, meta: WorldMeta, chunks: StoredChunk[]): Promise<void>;
+  /** Alle gespeicherten Welten, neueste zuerst. */
+  listWorlds(): Promise<WorldSummary[]>;
+  /** Entfernt eine Welt mit allen Chunks. */
+  deleteWorld(worldId: string): Promise<void>;
+}
+
+function summarize(id: string, meta: WorldMeta): WorldSummary {
+  return { id, savedAt: meta.savedAt, dayTime: meta.dayTime, generatorVersion: meta.generatorVersion };
 }
 
 /** Reine Speicher-Variante, für Tests und als Ersatz, wenn IndexedDB fehlt. Speichert nichts dauerhaft. */
@@ -59,5 +75,16 @@ export class MemorySaveStore implements SaveStore {
       this.chunks.set(worldId, map);
     }
     for (const c of structuredClone(chunks)) map.set(`${c.cx},${c.cz}`, c);
+  }
+
+  async listWorlds(): Promise<WorldSummary[]> {
+    return [...this.metas.entries()]
+      .map(([id, m]) => summarize(id, m))
+      .sort((a, b) => b.savedAt - a.savedAt);
+  }
+
+  async deleteWorld(worldId: string): Promise<void> {
+    this.metas.delete(worldId);
+    this.chunks.delete(worldId);
   }
 }

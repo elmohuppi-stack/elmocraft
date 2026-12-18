@@ -1,5 +1,5 @@
 import type { SavedChunk } from './chunkCodec';
-import { MemorySaveStore, type SaveStore, type StoredChunk, type WorldMeta } from './SaveStore';
+import { MemorySaveStore, type SaveStore, type StoredChunk, type WorldMeta, type WorldSummary } from './SaveStore';
 
 const DB_NAME = 'voxel-worlds';
 const DB_VERSION = 1;
@@ -74,6 +74,32 @@ export class IndexedDbStore implements SaveStore {
         const rec: ChunkRecord = { id: `${worldId}|${c.cx},${c.cz}`, worldId, cx: c.cx, cz: c.cz, data: c.data };
         store.put(rec);
       }
+    });
+  }
+
+  async listWorlds(): Promise<WorldSummary[]> {
+    const db = await this.open();
+    const recs = await req(db.transaction(META, 'readonly').objectStore(META).getAll() as IDBRequest<MetaRecord[]>);
+    return recs
+      .map((r) => ({ id: r.id, savedAt: r.meta.savedAt, dayTime: r.meta.dayTime, generatorVersion: r.meta.generatorVersion }))
+      .sort((a, b) => b.savedAt - a.savedAt);
+  }
+
+  async deleteWorld(worldId: string): Promise<void> {
+    const db = await this.open();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([META, CHUNKS], 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Löschen abgebrochen'));
+      tx.objectStore(META).delete(worldId);
+      const cursorReq = tx.objectStore(CHUNKS).index('byWorld').openCursor(IDBKeyRange.only(worldId));
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (!cursor) return;
+        cursor.delete();
+        cursor.continue();
+      };
     });
   }
 }

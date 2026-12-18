@@ -44,6 +44,8 @@ export class Game {
   readonly survival = new Survival();
   readonly day = new DayCycle();
   readonly animals: Animals;
+  /** Faktor auf die Mausbewegung (Einstellung). */
+  mouseSensitivity = 1;
   /** Wird aufgerufen, wenn sich der Zustand von Bildschirm oder Maus-Sperre ändert (Overlay). */
   onUiChange: (() => void) | null = null;
   private pool: WorkerPool;
@@ -301,8 +303,9 @@ export class Game {
       if (inp.wasPressed('KeyE')) {
         this.screens.open('inventory');
       } else {
-        p.yaw -= inp.mouseDX * 0.0022;
-        p.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p.pitch - inp.mouseDY * 0.0022));
+        const sens = 0.0022 * this.mouseSensitivity;
+        p.yaw -= inp.mouseDX * sens;
+        p.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p.pitch - inp.mouseDY * sens));
         if (inp.wasPressed('KeyG')) p.flying = !p.flying;
         p.update(dt, {
           forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
