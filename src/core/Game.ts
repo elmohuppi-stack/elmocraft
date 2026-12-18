@@ -1,22 +1,28 @@
-import { Color, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { BlockRegistry } from '../blocks/BlockRegistry';
 import { DEFAULT_VIEW_DISTANCE, CHUNK_SIZE } from './Config';
+import { playSfx } from '../audio/SoundFx';
+import { Animals } from '../entities/Animals';
 import { InputManager } from '../engine/InputManager';
 import { InteractionSystem, HOTBAR_SIZE } from '../gameplay/InteractionSystem';
+import { Survival } from '../gameplay/Survival';
 import { ItemContainer, type Cursor } from '../inventory/ItemContainer';
+import { makeStack } from '../items/Items';
 import { WorkerPool } from '../meshing/WorkerPool';
 import { Player } from '../player/Player';
 import { HUD } from '../ui/HUD';
 import { ScreenController, type Pos } from '../ui/ScreenController';
 import { ChunkManager } from '../world/ChunkManager';
 import { createChunkMaterials } from '../world/ChunkMaterials';
+import { DayCycle } from '../world/DayCycle';
 import { tickBlockEntities, stationFor } from '../world/BlockEntities';
 import { TerrainGenerator, Biome } from '../world/TerrainGenerator';
 import { World } from '../world/World';
 
-const SKY = new Color(0x9fc8f0);
 /** Hauptinventar (27) plus Hotbar (9). */
 const INVENTORY_SIZE = 36;
+/** Ab so viel Höhe (in Blöcken) fügt ein Sturz Schaden zu. */
+const SAFE_FALL = 3;
 
 export class Game {
   readonly renderer: WebGLRenderer;
@@ -31,10 +37,19 @@ export class Game {
   readonly chunks: ChunkManager;
   readonly hud = new HUD(HOTBAR_SIZE);
   readonly screens: ScreenController;
+  readonly survival = new Survival();
+  readonly day = new DayCycle();
+  readonly animals: Animals;
   /** Wird aufgerufen, wenn sich der Zustand von Bildschirm oder Maus-Sperre ändert (Overlay). */
   onUiChange: (() => void) | null = null;
   private pool: WorkerPool;
   private materials = createChunkMaterials();
+  private skyColor = new Color();
+  private ambient = new AmbientLight(0xffffff, 0.5);
+  private sun = new DirectionalLight(0xfff4e0, 1);
+  private viewDistanceBlocks = 0;
+  private fallPeak = 0;
+  private airborne = false;
   private spawned = false;
   private last = performance.now();
   private spawnTarget: [number, number] = [0, 0];
@@ -42,18 +57,21 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, readonly seed: string, viewDistance = DEFAULT_VIEW_DISTANCE) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.scene.background = SKY;
+    this.scene.background = this.skyColor;
+    this.scene.add(this.ambient, this.sun);
     this.input = new InputManager(canvas);
 
     const workers = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
     this.pool = new WorkerPool(workers);
     this.chunks = new ChunkManager(this.world, this.scene, this.pool, this.materials, seed, viewDistance);
     this.setViewDistance(viewDistance);
+    this.animals = new Animals(this.scene, this.world, () => this.onAnimalKilled());
     this.interaction = new InteractionSystem(this.world, this.player, this.scene, this.inventory, {
       onSelect: () => {},
       onStation: (id, x, y, z) => this.openStation(id, x, y, z),
+      onEat: (points) => this.eat(points),
       notify: (text) => this.hud.notify(text),
-    });
+    }, this.animals);
     this.screens = new ScreenController({
       inventory: this.inventory,
       cursor: this.cursor,
@@ -67,16 +85,17 @@ export class Game {
 
     this.spawnTarget = this.findLandNear();
     this.player.pos = [this.spawnTarget[0] + 0.5, 90, this.spawnTarget[1] + 0.5];
+    this.fallPeak = this.player.pos[1];
 
     window.addEventListener('resize', () => this.resize());
     this.resize();
+    this.applyAtmosphere();
   }
 
   setViewDistance(r: number) {
     this.chunks.viewDistance = r;
-    const dist = r * CHUNK_SIZE;
-    this.materials.setFog([SKY.r, SKY.g, SKY.b], dist * 0.55, dist * 0.95);
-    this.camera.far = dist * 2 + 200;
+    this.viewDistanceBlocks = r * CHUNK_SIZE;
+    this.camera.far = this.viewDistanceBlocks * 2 + 200;
     this.camera.updateProjectionMatrix();
   }
 
@@ -91,6 +110,19 @@ export class Game {
     // Inhalt kann sich geändert haben: Chunk als verändert markieren, damit er beim Entladen erhalten bleibt
     if (pos) this.world.markEntityChanged(pos.x, pos.y, pos.z);
     this.onUiChange?.();
+  }
+
+  /** Rechtsklick mit Essen: stillt den Hunger. false, wenn man schon satt ist. */
+  private eat(points: number): boolean {
+    if (this.survival.eat(points)) return true;
+    this.hud.notify('Du bist satt');
+    return false;
+  }
+
+  /** Tiere geben rohes Fleisch, 1 bis 3 Stück. */
+  private onAnimalKilled(): void {
+    const n = 1 + Math.floor(Math.random() * 3);
+    if (this.inventory.add(makeStack('voxel:raw_meat', n))) this.hud.notify('Inventar voll');
   }
 
   /** Spiralförmig nach einem Landpunkt (Gras/Sand über Meer) suchen. */
@@ -119,6 +151,45 @@ export class Game {
 
   get ready(): boolean { return this.spawned; }
 
+  /** Himmelsfarbe, Nebel, Tageslicht und Sonne nach der Tageszeit. */
+  private applyAtmosphere() {
+    const [r, g, b] = this.day.skyColor;
+    this.skyColor.setRGB(r, g, b, SRGBColorSpace);
+    const far = this.viewDistanceBlocks;
+    this.materials.setFog([this.skyColor.r, this.skyColor.g, this.skyColor.b], far * 0.55, far * 0.95);
+    this.materials.setDaylight(this.day.skyLightFactor);
+    const daylight = this.day.daylight;
+    this.ambient.intensity = 0.25 + 0.55 * daylight;
+    this.sun.intensity = 0.9 * daylight;
+    this.sun.position.set(40, Math.max(0.2, this.day.sunHeight) * 90, 25);
+  }
+
+  /** Fallschaden: ab vier Blöcken Fallhöhe, ein Herz je Block darüber. */
+  private trackFall() {
+    const p = this.player;
+    if (p.onGround || p.flying || p.inWater) {
+      if (this.airborne && p.onGround) {
+        const dmg = Math.ceil(this.fallPeak - p.pos[1] - SAFE_FALL);
+        if (dmg > 0 && this.survival.damage(dmg)) playSfx('hurt');
+      }
+      this.airborne = false;
+      this.fallPeak = p.pos[1];
+    } else {
+      this.airborne = true;
+      this.fallPeak = Math.max(this.fallPeak, p.pos[1]);
+    }
+  }
+
+  /** Nach dem Tod: Neustart am Spawnpunkt mit vollen Werten. Das Inventar bleibt. */
+  private respawn() {
+    this.player.pos = [this.spawnTarget[0] + 0.5, 90, this.spawnTarget[1] + 0.5];
+    this.player.vel = [0, 0, 0];
+    this.survival.reset();
+    this.fallPeak = this.player.pos[1];
+    this.airborne = false;
+    this.hud.notify('Du bist gestorben – Neustart am Spawnpunkt');
+  }
+
   private frame() {
     const now = performance.now();
     const dt = Math.min((now - this.last) / 1000, 0.1);
@@ -131,12 +202,15 @@ export class Game {
         && this.world.getChunk(Math.floor(this.spawnTarget[0] / 16), Math.floor(this.spawnTarget[1] / 16))!.opaque) {
       if (p.spawnAt(this.world, this.spawnTarget[0], this.spawnTarget[1])) {
         this.spawned = true;
+        this.fallPeak = p.pos[1];
         document.getElementById('loading')!.textContent = '';
       }
     }
 
     // Bei geöffnetem Bildschirm stehen Bewegung und Interaktion still
-    if (inp.locked && this.spawned && !this.screens.isOpen) {
+    const active = inp.locked && this.spawned && !this.screens.isOpen;
+    if (!active) p.moving = false;
+    if (active) {
       if (inp.wasPressed('KeyE')) {
         this.screens.open('inventory');
       } else {
@@ -155,10 +229,21 @@ export class Game {
     }
     inp.endFrame();
 
+    if (this.spawned) {
+      this.day.advance(dt);
+      const sprinting = p.moving && inp.down('KeyW') && (inp.down('ShiftLeft') || inp.down('ShiftRight'));
+      this.survival.tick(dt, p.moving, sprinting);
+      this.trackFall();
+      this.animals.update(dt, p.pos[0], p.pos[2], this.chunks.viewDistance);
+      if (this.survival.dead) this.respawn();
+    }
+    this.applyAtmosphere();
+
     tickBlockEntities(this.world, dt);
     this.screens.tick();
     this.hud.updateHotbar(this.inventory, this.interaction.selected);
     this.hud.setBreak(this.interaction.breakRatio);
+    this.hud.setStats(this.survival.health, this.survival.hunger);
 
     this.camera.position.set(p.pos[0], p.pos[1] + p.eyeHeight, p.pos[2]);
     this.camera.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
@@ -172,6 +257,7 @@ export class Game {
         `Chunks geladen ${this.world.chunks.size} · Meshes ${s.meshed} · gen ${s.generating} · mesh ${s.meshing} · Warteschl. ${s.queued}`,
         `Draw Calls ${i.render.calls} · Dreiecke ${i.render.triangles} · Geometrien ${i.memory.geometries}`,
         mem ? `JS-Heap ${(mem / 1048576).toFixed(0)} MB` : '',
+        `Tageszeit ${this.day.label} · Tiere ${this.animals.list.length}`,
         `Ziel ${this.interaction.target ? BlockRegistry.get(this.world.getBlock(this.interaction.target.x, this.interaction.target.y, this.interaction.target.z)).name : '-'} · Seed "${this.seed}"`,
       ].filter(Boolean).join('\n');
     });

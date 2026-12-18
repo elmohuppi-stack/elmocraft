@@ -1,4 +1,5 @@
 import type { ItemContainer } from '../inventory/ItemContainer';
+import { MAX_HEALTH, MAX_HUNGER } from '../gameplay/Survival';
 import { SlotView } from './SlotView';
 
 export class HUD {
@@ -6,6 +7,8 @@ export class HUD {
   private bar = document.getElementById('hotbar')!;
   private breakEl = document.getElementById('break')!;
   private breakFill = this.breakEl.firstElementChild as HTMLElement;
+  private hpFill = document.querySelector<HTMLElement>('#stats .hp > div')!;
+  private foodFill = document.querySelector<HTMLElement>('#stats .food > div')!;
   private noticeEl = document.getElementById('notice')!;
   private noticeTimer = 0;
   private hotbar: SlotView[] = [];
@@ -36,6 +39,12 @@ export class HUD {
   setBreak(ratio: number) {
     this.breakEl.style.opacity = ratio > 0 ? '1' : '0';
     this.breakFill.style.width = `${ratio * 100}%`;
+  }
+
+  /** Gesundheit und Hunger als Balken (je 20 Punkte). */
+  setStats(health: number, hunger: number) {
+    this.hpFill.style.width = `${Math.max(0, (health / MAX_HEALTH) * 100)}%`;
+    this.foodFill.style.width = `${Math.max(0, (hunger / MAX_HUNGER) * 100)}%`;
   }
 
   /** Kurze Meldung unten am Bildschirm, z. B. „Inventar voll“. */

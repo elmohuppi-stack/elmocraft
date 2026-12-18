@@ -16,10 +16,12 @@ export function breakTime(blockId: number, tool: ToolProps | null): number {
  * Was ein Block beim Abbau liefert. Blöcke mit Mindeststufe fallen nur,
  * wenn das passende Werkzeug mindestens diese Stufe hat (z. B. Eisenerz mit Steinspitzhacke).
  */
-export function dropsFor(blockId: number, tool: ToolProps | null): ItemStack[] {
+export function dropsFor(blockId: number, tool: ToolProps | null, roll = Math.random()): ItemStack[] {
   const d = BlockRegistry.get(blockId);
   if (d.tool && d.minTier) {
     if (!tool || tool.kind !== d.tool || tool.tier < d.minTier) return [];
   }
+  // `roll` ist eine Zufallszahl von 0 bis 1; Blätter liefern nur selten einen Apfel
+  if (d.dropChance !== undefined && roll >= d.dropChance) return [];
   return dropKeys(blockId).map((key) => makeStack(key, 1));
 }

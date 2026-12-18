@@ -1,3 +1,5 @@
+import { audioContext } from './audioContext';
+
 /**
  * Ruhige Hintergrundmusik, vollständig im Browser erzeugt (Web Audio, keine Audiodateien).
  * Ein weicher Akkordteppich mit langsamen Wechseln und gelegentliche Einzeltöne aus der
@@ -53,7 +55,6 @@ export class AmbientMusic {
   private voices: OscillatorNode[][] = [];
   private chordTimer = 0;
   private noteTimer = 0;
-  private suspendTimer = 0;
   private chordIndex = 0;
   private playing = false;
   private voicesStarted = false;
@@ -91,7 +92,7 @@ export class AmbientMusic {
 
   private ensureGraph(): AudioContext {
     if (this.ctx) return this.ctx;
-    const ctx = new AudioContext();
+    const ctx = audioContext();
     const master = ctx.createGain();
     master.gain.value = 0;
     master.connect(ctx.destination);
@@ -135,7 +136,6 @@ export class AmbientMusic {
     if (this.playing) return;
     const ctx = this.ensureGraph();
     this.playing = true;
-    window.clearTimeout(this.suspendTimer);
     void ctx.resume();
     // Oszillatoren laufen dauerhaft; gestoppt wird über den Master-Pegel und das Anhalten des Kontexts.
     if (!this.voicesStarted) {
@@ -158,11 +158,8 @@ export class AmbientMusic {
     if (!this.ctx || !this.master) return;
     const ctx = this.ctx;
     this.master.gain.cancelScheduledValues(ctx.currentTime);
+    // Der Kontext läuft weiter, weil Soundeffekte ihn mitnutzen; die Musik ist dann nur stumm.
     this.master.gain.setTargetAtTime(0, ctx.currentTime, 0.4);
-    // Nach dem Ausklingen den Kontext anhalten, damit er keine Rechenzeit verbraucht.
-    this.suspendTimer = window.setTimeout(() => {
-      if (!this.playing) void ctx.suspend();
-    }, 2500);
   }
 
   private nextChord(): void {

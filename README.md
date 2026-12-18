@@ -31,7 +31,8 @@ URL-Parameter:
 | Space | Springen (im Wasser: schwimmen) |
 | Shift | Rennen |
 | C | Schleichen (Strg ist bewusst nicht belegt: Strg+W schließt den Browser-Tab, Strg+Klick ist auf dem Mac ein Rechtsklick) |
-| Linke Maustaste (halten) | Block abbauen (Dauer hängt von Härte und Werkzeug ab) |
+| Linke Maustaste (halten) | Block abbauen (Dauer hängt von Härte und Werkzeug ab); auf ein Tier geklickt: schlagen |
+| Rechte Maustaste mit Essen in der Hand | essen (stillt den Hunger, Gesundheit heilt bei vollem Magen) |
 | Rechte Maustaste | Block platzieren; auf Werkbank, Ofen oder Truhe öffnet den Bildschirm |
 | Mittlere Maustaste | Block aus dem Inventar in die Hotbar holen |
 | E | Inventar öffnen oder schließen |
@@ -68,6 +69,6 @@ tests/        Vitest: Terrain-Determinismus, Mesher, Raycast, Inventar, Rezepte,
 
 ## Aktueller Stand
 
-Enthalten: Chunk-Streaming, seed-basierte Welt mit 5 Biomen, Höhlen, Erzen und Bäumen, Greedy Meshing in Web Workers, Voxel-Licht (Himmel und Blöcke, Fackeln als Lichtquelle), Spielerphysik, Abbauen mit Fortschritt und Drops, Platzieren, Inventar mit 36 Plätzen, Rezepte an Inventar und Werkbank, Werkzeuge mit Haltbarkeit, Ofen zum Schmelzen, Truhe, ruhige Hintergrundmusik (abschaltbar), HUD mit Performance-Anzeige.
+Enthalten: Chunk-Streaming, seed-basierte Welt mit 5 Biomen, Höhlen, Erzen und Bäumen, Greedy Meshing in Web Workers, Voxel-Licht (Himmel und Blöcke, Fackeln als Lichtquelle), Tag und Nacht, Gesundheit und Hunger mit Fallschaden, Schwein und Schaf als Nahrungsquelle, Spielerphysik, Abbauen mit Fortschritt und Drops, Platzieren, Inventar mit 36 Plätzen, Rezepte an Inventar und Werkbank, Werkzeuge mit Haltbarkeit, Ofen zum Schmelzen, Truhe, Soundeffekte, ruhige Hintergrundmusik (abschaltbar), HUD mit Performance-Anzeige.
 
-Noch nicht enthalten: Speichern (IndexedDB, damit auch Inventar und Truhen erhalten bleiben), Survival-Werte, Tag/Nacht, Tiere und Gegner, Menüs, Soundeffekte, Smooth Lighting und Ambient Occlusion.
+Noch nicht enthalten: Speichern (IndexedDB, damit auch Inventar und Truhen erhalten bleiben), Gegner, Menüs, Smooth Lighting und Ambient Occlusion.
