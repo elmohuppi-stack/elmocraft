@@ -12,8 +12,17 @@ export class Chunk {
   busy = false;
   /** Vom Spieler verändert -> bevorzugt neu meshen. */
   urgent = false;
-  /** Gegenüber dem generierten Zustand verändert -> darf nicht verworfen werden. */
-  modified = false;
+  private _modified = false;
+  /** Seit dem letzten Speichern verändert, muss also in den Speicher geschrieben werden. */
+  saveDirty = false;
+  /** Gegenüber dem generierten Zustand verändert -> darf nicht verworfen werden. Setzen markiert auch `saveDirty`. */
+  get modified(): boolean {
+    return this._modified;
+  }
+  set modified(v: boolean) {
+    this._modified = v;
+    if (v) this.saveDirty = true;
+  }
   /** Gepacktes Licht (Himmel oben, Block unten), siehe world/Lighting.ts. null = noch nicht berechnet. */
   light: Uint8Array | null = null;
   /** Licht muss (neu) berechnet werden. */

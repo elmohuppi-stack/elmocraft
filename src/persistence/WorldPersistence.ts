@@ -1,0 +1,55 @@
+import type { World } from '../world/World';
+import { decodeChunk, encodeChunk } from './chunkCodec';
+import type { PlayerSave, SaveStore, StoredChunk, WorldMeta } from './SaveStore';
+
+/**
+ * Verbindet eine Welt mit dem Speicher. Geladen werden alle veränderten Chunks (sie landen als
+ * gespeicherte Daten in der Welt und werden beim Betreten der Chunks wiederhergestellt).
+ * Gespeichert werden nur veränderte Chunks, die seit dem letzten Speichern dazukamen.
+ */
+export class WorldPersistence {
+  /** Schreibvorgänge laufen nacheinander, damit sich Speicherstände nicht überholen. */
+  private queue: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly world: World,
+    private readonly store: SaveStore,
+    readonly worldId: string,
+    private readonly generatorVersion: number,
+  ) {}
+
+  /** Lädt Metadaten und veränderte Chunks. null, wenn die Welt noch nicht gespeichert wurde. */
+  async load(): Promise<WorldMeta | null> {
+    const [meta, chunks] = await Promise.all([this.store.readMeta(this.worldId), this.store.readChunks(this.worldId)]);
+    for (const { cx, cz, data } of chunks) {
+      const d = decodeChunk(data);
+      if (d) this.world.putSaved(cx, cz, d.blocks, d.entities, false);
+    }
+    return meta;
+  }
+
+  /** Speichert alle seit dem letzten Mal veränderten Chunks und den Spielerstand. */
+  save(player: PlayerSave | null, dayTime: number): Promise<void> {
+    const job = this.queue.then(() => this.write(player, dayTime));
+    this.queue = job.catch(() => {});
+    return job;
+  }
+
+  private async write(player: PlayerSave | null, dayTime: number): Promise<void> {
+    const records = this.world.collectDirty();
+    // Kodieren, bevor der nächste Frame die Arrays ändern kann
+    const chunks: StoredChunk[] = records.map((r) => ({ cx: r.cx, cz: r.cz, data: encodeChunk(r.blocks, r.entities) }));
+    const meta: WorldMeta = {
+      generatorVersion: this.generatorVersion,
+      savedAt: Date.now(),
+      dayTime,
+      player,
+    };
+    try {
+      await this.store.write(this.worldId, meta, chunks);
+    } catch (e) {
+      this.world.markUnsaved(records);
+      throw e;
+    }
+  }
+}

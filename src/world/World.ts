@@ -5,37 +5,109 @@ import { Chunk } from './Chunk';
 
 export const chunkKey = (cx: number, cz: number) => (cx + 0x8000) * 0x10000 + (cz + 0x8000);
 
+/** Veränderter Chunk, der nicht geladen ist. `dirty`: noch nicht im Speicher abgelegt. */
+interface SavedEntry {
+  cx: number;
+  cz: number;
+  blocks: Uint16Array;
+  entities: Map<number, BlockEntity>;
+  dirty: boolean;
+}
+
+/** Ein Chunk, der zum Speichern ansteht. Die Arrays gehören noch dem Chunk und müssen sofort kodiert werden. */
+export interface SaveRecord {
+  cx: number;
+  cz: number;
+  blocks: Uint16Array;
+  entities: Map<number, BlockEntity>;
+}
+
 /** Reine Blockdaten-Sicht auf die geladenen Chunks. */
 export class World {
   readonly chunks = new Map<number, Chunk>();
-  /** Blockdaten entladener, veränderter Chunks (später die Quelle für die Persistenz). */
-  private saved = new Map<number, Uint16Array>();
-  private savedEntities = new Map<number, Map<number, BlockEntity>>();
+  /** Veränderte Chunks, die gerade nicht geladen sind (sie werden beim Neuladen wiederhergestellt). */
+  private saved = new Map<number, SavedEntry>();
+
+  /** Legt die Daten eines Chunks aus dem Speicher ab, ohne ihn zu laden. */
+  putSaved(cx: number, cz: number, blocks: Uint16Array, entities: Map<number, BlockEntity>, dirty = false): void {
+    this.saved.set(chunkKey(cx, cz), { cx, cz, blocks, entities, dirty });
+  }
+
+  /**
+   * Stellt einen früher veränderten Chunk wieder her, statt ihn neu zu erzeugen. Der Chunk übernimmt
+   * auch, ob seine Daten noch nicht gespeichert sind. false, wenn es keine gespeicherten Daten gibt.
+   */
+  takeSavedInto(c: Chunk): boolean {
+    const key = chunkKey(c.cx, c.cz);
+    const e = this.saved.get(key);
+    if (!e) return false;
+    this.saved.delete(key);
+    c.blocks = e.blocks;
+    c.entities = e.entities;
+    c.state = 'ready';
+    c.modified = true; // setzt auch saveDirty ...
+    c.saveDirty = e.dirty; // ... was hier auf den gemerkten Stand gebracht wird
+    return true;
+  }
 
   /** Liefert (und entnimmt) gespeicherte Blockdaten eines früher veränderten Chunks. */
   takeSaved(cx: number, cz: number): Uint16Array | undefined {
     const key = chunkKey(cx, cz);
-    const data = this.saved.get(key);
-    if (data) this.saved.delete(key);
-    return data;
+    const e = this.saved.get(key);
+    if (!e) return undefined;
+    this.saved.delete(key);
+    return e.blocks;
   }
 
   /** Liefert (und entnimmt) die Block-Entities eines früher veränderten Chunks. */
   takeSavedEntities(cx: number, cz: number): Map<number, BlockEntity> | undefined {
     const key = chunkKey(cx, cz);
-    const data = this.savedEntities.get(key);
-    if (data) this.savedEntities.delete(key);
-    return data;
+    const e = this.saved.get(key);
+    if (!e) return undefined;
+    this.saved.delete(key);
+    return e.entities;
   }
 
   /** Entfernt einen Chunk; veränderte Chunks bleiben mit Blöcken und Block-Entities erhalten. */
   removeChunk(c: Chunk): void {
     const key = chunkKey(c.cx, c.cz);
     if (c.modified && c.blocks) {
-      this.saved.set(key, c.blocks);
-      this.savedEntities.set(key, c.entities);
+      this.saved.set(key, { cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, dirty: c.saveDirty });
     }
     if (this.chunks.get(key) === c) this.chunks.delete(key);
+  }
+
+  /**
+   * Sammelt alle Chunks, die seit dem letzten Speichern verändert wurden, und markiert sie als gespeichert.
+   * Fehlschlägt das Schreiben, muss der Aufrufer `markUnsaved` mit denselben Einträgen aufrufen.
+   */
+  collectDirty(): SaveRecord[] {
+    const out: SaveRecord[] = [];
+    for (const c of this.chunks.values()) {
+      if (!c.modified || !c.saveDirty || !c.blocks || c.state !== 'ready') continue;
+      out.push({ cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities });
+      c.saveDirty = false;
+    }
+    for (const e of this.saved.values()) {
+      if (!e.dirty) continue;
+      out.push({ cx: e.cx, cz: e.cz, blocks: e.blocks, entities: e.entities });
+      e.dirty = false;
+    }
+    return out;
+  }
+
+  /** Macht `collectDirty` rückgängig, wenn das Schreiben fehlschlägt, damit beim nächsten Mal erneut gespeichert wird. */
+  markUnsaved(records: SaveRecord[]): void {
+    for (const r of records) {
+      const key = chunkKey(r.cx, r.cz);
+      const c = this.chunks.get(key);
+      if (c && c.blocks === r.blocks) {
+        c.saveDirty = true;
+        continue;
+      }
+      const e = this.saved.get(key);
+      if (e && e.blocks === r.blocks) e.dirty = true;
+    }
   }
 
   get savedCount(): number {
