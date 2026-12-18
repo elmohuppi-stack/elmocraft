@@ -41,7 +41,7 @@ describe('Drops', () => {
 
   it('Gras gibt Erde, Blätter und Glas geben nichts', () => {
     expect(dropsFor(BlockType.GRASS, null).map((s) => s.key)).toEqual(['voxel:dirt']);
-    expect(dropsFor(BlockType.LEAVES, null)).toEqual([]);
+    expect(dropsFor(BlockType.LEAVES, null, 0.99)).toEqual([]); // fester Wurf statt Zufall
     expect(dropsFor(BlockType.GLASS, null)).toEqual([]);
   });
 
