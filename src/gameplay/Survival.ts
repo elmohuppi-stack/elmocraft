@@ -12,10 +12,17 @@ export class Survival {
   health = MAX_HEALTH;
   hunger = MAX_HUNGER;
   private invulnerable = 0;
+  /** Im Kreativmodus bleiben Gesundheit und Hunger voll, Schaden verpufft. */
+  creative = false;
 
   /** Hunger sinkt im Stehen langsam, beim Gehen und Rennen schneller. */
   tick(dt: number, moving: boolean, sprinting: boolean): void {
     this.invulnerable -= dt;
+    if (this.creative) {
+      this.health = MAX_HEALTH;
+      this.hunger = MAX_HUNGER;
+      return;
+    }
     let rate = 1 / 90; // Punkte pro Sekunde im Stehen
     if (moving) rate += 1 / 150;
     if (sprinting) rate += 1 / 60;
@@ -30,7 +37,7 @@ export class Survival {
 
   /** Fügt Schaden zu; gibt false zurück, wenn der Treffer in der Schutzzeit verpufft. */
   damage(amount: number): boolean {
-    if (amount <= 0 || this.invulnerable > 0) return false;
+    if (this.creative || amount <= 0 || this.invulnerable > 0) return false;
     this.health = Math.max(0, this.health - amount);
     this.invulnerable = INVULNERABLE_SECONDS;
     return true;

@@ -1,5 +1,5 @@
 import type { SavedChunk } from './chunkCodec';
-import { MemorySaveStore, type SaveStore, type StoredChunk, type WorldMeta, type WorldSummary } from './SaveStore';
+import { MemorySaveStore, summarize, type SaveStore, type StoredChunk, type WorldMeta, type WorldSummary } from './SaveStore';
 
 const DB_NAME = 'voxel-worlds';
 const DB_VERSION = 1;
@@ -81,7 +81,7 @@ export class IndexedDbStore implements SaveStore {
     const db = await this.open();
     const recs = await req(db.transaction(META, 'readonly').objectStore(META).getAll() as IDBRequest<MetaRecord[]>);
     return recs
-      .map((r) => ({ id: r.id, savedAt: r.meta.savedAt, dayTime: r.meta.dayTime, generatorVersion: r.meta.generatorVersion }))
+      .map((r) => summarize(r.id, r.meta))
       .sort((a, b) => b.savedAt - a.savedAt);
   }
 

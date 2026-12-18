@@ -1,4 +1,5 @@
 import type { ItemStack } from '../items/Items';
+import { parseGameMode, type GameMode } from '../core/GameMode';
 import type { SavedChunk } from './chunkCodec';
 
 /** Zustand des Spielers, wie er beim Speichern festgehalten wird. */
@@ -20,6 +21,8 @@ export interface WorldMeta {
   savedAt: number;
   dayTime: number;
   player: PlayerSave | null;
+  /** Spielmodus der Welt; fehlt bei älteren Speicherständen (dann Überleben). */
+  gameMode?: GameMode;
 }
 
 export interface StoredChunk {
@@ -34,6 +37,7 @@ export interface WorldSummary {
   savedAt: number;
   dayTime: number;
   generatorVersion: number;
+  gameMode: GameMode;
 }
 
 /** Ablage für Welten. Die Browser-Variante nutzt IndexedDB, Tests nutzen den Speicher. */
@@ -48,8 +52,14 @@ export interface SaveStore {
   deleteWorld(worldId: string): Promise<void>;
 }
 
-function summarize(id: string, meta: WorldMeta): WorldSummary {
-  return { id, savedAt: meta.savedAt, dayTime: meta.dayTime, generatorVersion: meta.generatorVersion };
+export function summarize(id: string, meta: WorldMeta): WorldSummary {
+  return {
+    id,
+    savedAt: meta.savedAt,
+    dayTime: meta.dayTime,
+    generatorVersion: meta.generatorVersion,
+    gameMode: parseGameMode(meta.gameMode),
+  };
 }
 
 /** Reine Speicher-Variante, für Tests und als Ersatz, wenn IndexedDB fehlt. Speichert nichts dauerhaft. */
