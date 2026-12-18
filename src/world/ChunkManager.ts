@@ -61,6 +61,7 @@ export class ChunkManager {
       const saved = this.world.takeSaved(cx, cz);
       if (saved) { // früher veränderter Chunk: nicht neu generieren
         chunk.blocks = saved;
+        chunk.entities = this.world.takeSavedEntities(cx, cz) ?? new Map();
         chunk.state = 'ready';
         chunk.modified = true;
         continue;

@@ -10,6 +10,9 @@ const overlay = document.getElementById('overlay')!;
 const game = new Game(canvas, seed, rd);
 (window as any).__game = game;
 
+// Das Startmenü erscheint nur, wenn weder die Maus gefangen ist noch ein Bildschirm offen ist
+const syncOverlay = () => { overlay.style.display = game.input.locked || game.screens.isOpen ? 'none' : 'flex'; };
 overlay.addEventListener('click', () => game.input.lock());
-game.input.onLockChange = (locked) => { overlay.style.display = locked ? 'none' : 'flex'; };
+game.input.onLockChange = syncOverlay;
+game.onUiChange = syncOverlay;
 game.start();

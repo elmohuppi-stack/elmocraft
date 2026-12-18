@@ -1,6 +1,9 @@
 import { BlockType } from './BlockTypes';
 import { tileIndex, type TileName } from './TextureAtlas';
 
+/** Werkzeugart, die die Abbauzeit verkürzt und (mit minTier) den Drop freigibt. */
+export type ToolKind = 'pickaxe' | 'axe' | 'shovel';
+
 export interface BlockDefinition {
   id: BlockType;
   name: string;
@@ -8,7 +11,10 @@ export interface BlockDefinition {
   opaque: boolean; // verdeckt dahinterliegende Flächen
   liquid: boolean;
   targetable: boolean; // vom Fadenkreuz auswählbar
-  hardness: number;
+  hardness: number; // Abbauzeit = hardness / Werkzeuggeschwindigkeit
+  tool?: ToolKind; // passende Werkzeugart
+  minTier?: number; // Mindeststufe des passenden Werkzeugs, damit etwas fällt
+  drops?: string[]; // Item-Schlüssel; undefined = der Block selbst (falls platzierbar)
   tiles: { top: TileName; bottom: TileName; side: TileName };
 }
 
@@ -19,22 +25,25 @@ function def(id: BlockType, name: string, tiles: BlockDefinition['tiles'], o: Pa
 }
 
 const DEFINITIONS: BlockDefinition[] = [
-  def(BlockType.AIR, 'Luft', all('stone'), { solid: false, opaque: false, targetable: false, hardness: 0 }),
-  def(BlockType.GRASS, 'Gras', { top: 'grass_top', bottom: 'dirt', side: 'grass_side' }, { hardness: 0.6 }),
-  def(BlockType.DIRT, 'Erde', all('dirt'), { hardness: 0.5 }),
-  def(BlockType.STONE, 'Stein', all('stone'), { hardness: 1.5 }),
-  def(BlockType.SAND, 'Sand', all('sand'), { hardness: 0.5 }),
-  def(BlockType.WATER, 'Wasser', all('water'), { solid: false, opaque: false, liquid: true, targetable: false, hardness: 0 }),
-  def(BlockType.WOOD, 'Holz', { top: 'log_top', bottom: 'log_top', side: 'log_side' }, { hardness: 1 }),
-  def(BlockType.LEAVES, 'Blätter', all('leaves'), { hardness: 0.2 }),
-  def(BlockType.COAL_ORE, 'Kohle', all('coal_ore'), { hardness: 2 }),
-  def(BlockType.IRON_ORE, 'Eisenerz', all('iron_ore'), { hardness: 2.5 }),
-  def(BlockType.SNOW, 'Schnee', all('snow'), { hardness: 0.3 }),
+  def(BlockType.AIR, 'Luft', all('stone'), { solid: false, opaque: false, targetable: false, hardness: 0, drops: [] }),
+  def(BlockType.GRASS, 'Gras', { top: 'grass_top', bottom: 'dirt', side: 'grass_side' }, { hardness: 0.6, tool: 'shovel', drops: ['voxel:dirt'] }),
+  def(BlockType.DIRT, 'Erde', all('dirt'), { hardness: 0.5, tool: 'shovel' }),
+  def(BlockType.STONE, 'Stein', all('stone'), { hardness: 1.5, tool: 'pickaxe', minTier: 1 }),
+  def(BlockType.SAND, 'Sand', all('sand'), { hardness: 0.5, tool: 'shovel' }),
+  def(BlockType.WATER, 'Wasser', all('water'), { solid: false, opaque: false, liquid: true, targetable: false, hardness: 0, drops: [] }),
+  def(BlockType.WOOD, 'Holz', { top: 'log_top', bottom: 'log_top', side: 'log_side' }, { hardness: 1, tool: 'axe' }),
+  def(BlockType.LEAVES, 'Blätter', all('leaves'), { hardness: 0.2, drops: [] }),
+  def(BlockType.COAL_ORE, 'Kohleerz', all('coal_ore'), { hardness: 2, tool: 'pickaxe', minTier: 1, drops: ['voxel:coal'] }),
+  def(BlockType.IRON_ORE, 'Eisenerz', all('iron_ore'), { hardness: 2.5, tool: 'pickaxe', minTier: 2 }),
+  def(BlockType.SNOW, 'Schnee', all('snow'), { hardness: 0.3, tool: 'shovel' }),
   def(BlockType.CACTUS, 'Kaktus', { top: 'cactus_top', bottom: 'cactus_top', side: 'cactus_side' }, { hardness: 0.4 }),
-  def(BlockType.PLANKS, 'Bretter', all('planks'), { hardness: 1 }),
-  def(BlockType.GLASS, 'Glas', all('glass'), { opaque: false, hardness: 0.3 }),
+  def(BlockType.PLANKS, 'Bretter', all('planks'), { hardness: 1, tool: 'axe' }),
+  def(BlockType.GLASS, 'Glas', all('glass'), { opaque: false, hardness: 0.3, drops: [] }),
   def(BlockType.BEDROCK, 'Grundgestein', all('bedrock'), { hardness: Infinity }),
-  def(BlockType.GRAVEL, 'Kies', all('gravel'), { hardness: 0.6 }),
+  def(BlockType.GRAVEL, 'Kies', all('gravel'), { hardness: 0.6, tool: 'shovel' }),
+  def(BlockType.WORKBENCH, 'Werkbank', { top: 'workbench_top', bottom: 'planks', side: 'workbench_side' }, { hardness: 2.5, tool: 'axe' }),
+  def(BlockType.FURNACE, 'Ofen', { top: 'furnace_side', bottom: 'furnace_side', side: 'furnace_front' }, { hardness: 3.5, tool: 'pickaxe', minTier: 1 }),
+  def(BlockType.CHEST, 'Truhe', { top: 'chest_top', bottom: 'planks', side: 'chest_side' }, { hardness: 2.5, tool: 'axe' }),
 ];
 
 export const BLOCK_COUNT = DEFINITIONS.length;
@@ -53,6 +62,20 @@ for (const d of DEFINITIONS) {
   FACE_LAYER[d.id * 3] = tileIndex(d.tiles.top);
   FACE_LAYER[d.id * 3 + 1] = tileIndex(d.tiles.bottom);
   FACE_LAYER[d.id * 3 + 2] = tileIndex(d.tiles.side);
+}
+
+/** Item-Schlüssel eines Blocks, z. B. `voxel:iron_ore`. */
+export const blockKey = (id: number): string => `voxel:${BlockType[id].toLowerCase()}`;
+
+/** Blöcke, die man aus dem Inventar platzieren kann (Luft, Wasser und Grundgestein nicht). */
+export const isPlaceable = (id: number): boolean =>
+  id !== BlockType.AIR && id !== BlockType.WATER && id !== BlockType.BEDROCK;
+
+/** Item-Schlüssel, die ein Block beim Abbau liefert. */
+export function dropKeys(id: number): string[] {
+  const d = DEFINITIONS[id];
+  if (d.drops) return d.drops;
+  return isPlaceable(id) ? [blockKey(id)] : [];
 }
 
 export const BlockRegistry = {

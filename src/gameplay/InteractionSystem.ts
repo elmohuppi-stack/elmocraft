@@ -1,28 +1,61 @@
 import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Scene } from 'three';
-import { IS_SOLID, IS_TARGETABLE } from '../blocks/BlockRegistry';
+import { blockKey, IS_SOLID, IS_TARGETABLE } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import type { InputManager } from '../engine/InputManager';
+import type { ItemContainer } from '../inventory/ItemContainer';
+import { item, type ItemStack, type ToolProps } from '../items/Items';
 import type { Player } from '../player/Player';
+import { CHUNK_HEIGHT } from '../core/Config';
+import { entityKindFor, stationFor } from '../world/BlockEntities';
 import type { World } from '../world/World';
 import { raycast, type RayHit } from './Raycast';
+import { breakTime, dropsFor } from './Mining';
 
 export const REACH = 6;
+/** Die ersten Inventarplätze sind die Hotbar. */
+export const HOTBAR_SIZE = 9;
 
-/** Abbauen (links) und Platzieren (rechts) auf Basis des DDA-Raycasts. */
+export interface InteractionHooks {
+  onSelect(i: number): void;
+  /** Rechtsklick auf eine Werkbank, einen Ofen oder eine Truhe. */
+  onStation(id: number, x: number, y: number, z: number): void;
+  notify(text: string): void;
+}
+
+/** Abbauen (links halten), Platzieren und Öffnen (rechts) auf Basis des DDA-Raycasts. */
 export class InteractionSystem {
   target: RayHit | null = null;
-  hotbar: BlockType[] = [BlockType.GRASS, BlockType.DIRT, BlockType.STONE, BlockType.SAND, BlockType.WOOD, BlockType.PLANKS, BlockType.GLASS, BlockType.LEAVES, BlockType.SNOW];
   selected = 0;
-  onSelect: ((i: number) => void) | null = null;
   private highlight: LineSegments;
   private cooldown = 0;
+  /** Sperre für den Abbau nach einem abgelehnten Drop (volles Inventar). */
+  private stall = 0;
+  private breakKey = '';
+  private progress = 0;
+  private need = 0;
 
-  constructor(private world: World, private player: Player, scene: Scene) {
+  constructor(
+    private world: World,
+    private player: Player,
+    scene: Scene,
+    private inv: ItemContainer,
+    private hooks: InteractionHooks,
+  ) {
     const edges = new EdgesGeometry(new BoxGeometry(1.004, 1.004, 1.004));
     this.highlight = new LineSegments(edges, new LineBasicMaterial({ color: 0x000000 }));
     this.highlight.visible = false;
     this.highlight.renderOrder = 2;
     scene.add(this.highlight);
+  }
+
+  /** Anteil des laufenden Abbaus, 0 bis 1 (für die Fortschrittsanzeige). */
+  get breakRatio(): number {
+    return this.breakKey && Number.isFinite(this.need) && this.need > 0 ? Math.min(1, this.progress / this.need) : 0;
+  }
+
+  /** Stapel in der gewählten Hotbar-Zelle. */
+  get held(): ItemStack | null {
+    return this.inv.get(this.selected);
   }
 
   /** Blickrichtung aus Yaw/Pitch. */
@@ -43,38 +76,121 @@ export class InteractionSystem {
       this.highlight.position.set(this.target.x + 0.5, this.target.y + 0.5, this.target.z + 0.5);
     } else this.highlight.visible = false;
 
-    for (let i = 0; i < 9; i++) if (input.wasPressed(`Digit${i + 1}`)) this.select(i);
-    if (input.wheel) this.select((this.selected + input.wheel + 9) % 9);
+    for (let i = 0; i < HOTBAR_SIZE; i++) if (input.wasPressed(`Digit${i + 1}`)) this.select(i);
+    if (input.wheel) this.select((this.selected + input.wheel + HOTBAR_SIZE) % HOTBAR_SIZE);
 
     this.cooldown -= dt;
+    this.stall -= dt;
     const t = this.target;
-    if (!t) return;
-    if (input.buttons.has(0) && this.cooldown <= 0) {
-      if (this.world.getBlock(t.x, t.y, t.z) !== BlockType.BEDROCK) this.world.setBlock(t.x, t.y, t.z, BlockType.AIR);
-      this.cooldown = 0.18;
-    } else if (input.buttons.has(2) && this.cooldown <= 0) {
-      this.tryPlace(t);
-      this.cooldown = 0.2;
-    } else if (input.buttons.has(1)) {
-      // Mittlere Maustaste: Block aufnehmen
+    if (!t) {
+      this.resetBreak();
+      return;
+    }
+
+    if (input.buttons.has(0)) this.mine(dt, t.x, t.y, t.z);
+    else this.resetBreak();
+
+    if (input.buttons.has(1)) {
+      this.pick(this.world.getBlock(t.x, t.y, t.z));
+    }
+    if (input.buttons.has(2) && this.cooldown <= 0) {
       const id = this.world.getBlock(t.x, t.y, t.z);
-      const idx = this.hotbar.indexOf(id);
-      if (idx >= 0) this.select(idx);
-      else { this.hotbar[this.selected] = id; this.select(this.selected); }
+      if (stationFor(id) !== null) {
+        this.hooks.onStation(id, t.x, t.y, t.z);
+        this.cooldown = 0.3;
+      } else {
+        this.tryPlace(t);
+        this.cooldown = 0.2;
+      }
     }
   }
 
+  private toolProps(): ToolProps | null {
+    const s = this.held;
+    return s ? item(s.key).tool ?? null : null;
+  }
+
+  private resetBreak(): void {
+    this.breakKey = '';
+    this.progress = 0;
+  }
+
+  private mine(dt: number, x: number, y: number, z: number): void {
+    if (this.stall > 0) return;
+    const id = this.world.getBlock(x, y, z);
+    const key = `${x},${y},${z}`;
+    if (key !== this.breakKey) {
+      this.breakKey = key;
+      this.progress = 0;
+    }
+    this.need = breakTime(id, this.toolProps());
+    if (!Number.isFinite(this.need)) return;
+    this.progress += dt;
+    if (this.progress >= this.need) this.breakBlock(x, y, z, id);
+  }
+
+  private breakBlock(x: number, y: number, z: number, id: number): void {
+    const drops = dropsFor(id, this.toolProps());
+    const e = this.world.entityAt(x, y, z);
+    if (e) drops.push(...e.inv.contents());
+    if (!this.inv.canAddAll(drops)) {
+      // Nichts abbauen, wenn der Drop nicht ins Inventar passt, sonst gingen Items verloren
+      this.hooks.notify('Inventar voll');
+      this.resetBreak();
+      this.stall = 0.5;
+      return;
+    }
+    for (const d of drops) this.inv.add(d);
+
+    const tool = this.held;
+    if (tool && tool.durability !== undefined) {
+      tool.durability -= 1;
+      if (tool.durability <= 0) this.inv.set(this.selected, null);
+    }
+    this.world.setBlock(x, y, z, BlockType.AIR);
+    this.resetBreak();
+  }
+
   private tryPlace(t: RayHit): void {
+    const s = this.held;
+    if (!s) return;
+    const placed = item(s.key).placesBlock;
+    if (placed === undefined) return;
     const bx = t.x + t.nx, by = t.y + t.ny, bz = t.z + t.nz;
-    if (by < 0 || by > 127) return;
+    if (by < 0 || by >= CHUNK_HEIGHT) return;
     const existing = this.world.getBlock(bx, by, bz);
     if (existing !== BlockType.AIR && existing !== BlockType.WATER) return;
-    if (this.player.intersectsBlock(bx, by, bz) && IS_SOLID[this.hotbar[this.selected]]) return;
-    this.world.setBlock(bx, by, bz, this.hotbar[this.selected]);
+    if (this.player.intersectsBlock(bx, by, bz) && IS_SOLID[placed]) return;
+    this.world.setBlock(bx, by, bz, placed);
+    const kind = entityKindFor(placed);
+    if (kind) this.world.ensureEntity(bx, by, bz, kind);
+    this.inv.consume(this.selected, 1);
+  }
+
+  /** Mittlere Maustaste: Block aus dem Inventar in die gewählte Hotbar-Zelle holen. */
+  private pick(id: number): void {
+    const key = blockKey(id);
+    let j = -1;
+    for (let i = 0; i < this.inv.size; i++) {
+      if (this.inv.get(i)?.key === key) {
+        j = i;
+        break;
+      }
+    }
+    if (j < 0) return;
+    if (j < HOTBAR_SIZE) {
+      this.select(j);
+      return;
+    }
+    const sel = this.selected;
+    const a = this.inv.get(sel);
+    this.inv.set(sel, this.inv.get(j));
+    this.inv.set(j, a);
+    this.select(sel);
   }
 
   private select(i: number) {
     this.selected = i;
-    this.onSelect?.(i);
+    this.hooks.onSelect(i);
   }
 }

@@ -8,12 +8,18 @@ Dieses Dokument beschreibt, wie der aktuelle Prototyp gebaut ist und welche Ents
 Game (Render-Loop)
  ├─ InputManager        Tastatur, Maus, Pointer Lock
  ├─ Player              Physik und Kollision gegen World
- ├─ InteractionSystem   DDA-Raycast, Abbauen, Platzieren, Hotbar
- ├─ World               Blockdaten der geladenen Chunks (get/setBlock)
+ ├─ InteractionSystem   DDA-Raycast, Abbauen mit Fortschritt, Platzieren, Hotbar
+ │    └─ Mining         Abbauzeit und Drops (reine Funktionen)
+ ├─ Inventory           ItemContainer (36 Plätze), Stapel, Klick-Logik
+ ├─ ScreenController    Bildschirme: Inventar, Werkbank, Ofen, Truhe (DOM)
+ ├─ World               Blockdaten und Block-Entities der geladenen Chunks
+ │    └─ BlockEntities  Truhe und Ofen (Schmelzlogik, Tick)
  ├─ ChunkManager        Streaming, Jobs an WorkerPool, Three.js-Meshes
  │    └─ WorkerPool ──► WorldWorker: TerrainGenerator + GreedyMesher
- └─ HUD                 FPS, Statistik, Hotbar
+ └─ HUD                 FPS, Statistik, Hotbar, Abbaubalken, Meldungen
 ```
+
+Items, Rezepte und Blockdaten liegen in `src/items`, `src/crafting` und `src/blocks`. Die Spiellogik (`Mining`, `Recipes`, `BlockEntities`) ist ohne DOM testbar.
 
 `World` kennt nur Daten, kein Three.js. `ChunkManager` verbindet Daten, Worker und Szene. Spiellogik (`Player`, `InteractionSystem`) hängt nur von `World` ab, nicht von UI oder Renderer.
 
@@ -25,7 +31,8 @@ Chunk 16 × 16 × 128, Meeresspiegel Y = 42, Standard-Sichtweite 6 Chunks, Gener
 
 - `BlockType` (Enum) vergibt die numerischen IDs, `BlockRegistry` definiert Eigenschaften zentral: solid, opaque, liquid, targetable, Härte, Kacheln für oben/unten/seitlich.
 - Aus den Definitionen werden flache Lookup-Tabellen (`IS_OPAQUE`, `IS_SOLID`, `FACE_LAYER`) erzeugt, die der Mesher im Worker direkt nutzt. Neue Blocktypen erfordern nur einen Eintrag im Enum, eine Definition und ggf. eine Kachel.
-- Es gibt 16 Typen (Luft, Gras, Erde, Stein, Sand, Wasser, Holz, Blätter, Kohle, Eisenerz, Schnee, Kaktus, Bretter, Glas, Grundgestein, Kies). Das Ziel von ca. 30 Typen inklusive Items ist noch offen.
+- Es gibt 19 Typen (Luft, Gras, Erde, Stein, Sand, Wasser, Holz, Blätter, Kohleerz, Eisenerz, Schnee, Kaktus, Bretter, Glas, Grundgestein, Kies, Werkbank, Ofen, Truhe). Neue Typen werden nur hinten angehängt, damit IDs für Spielstände stabil bleiben.
+- Jeder Block hat optional eine passende Werkzeugart (`tool`), eine Mindeststufe für den Drop (`minTier`) und eine Drop-Liste (`drops`, Item-Schlüssel). Ohne Angabe fällt der Block selbst, wenn er platzierbar ist.
 - Texturen entstehen zur Laufzeit prozedural (`TextureAtlas.ts`, 16×16-Kacheln) und werden als `DataArrayTexture` hochgeladen. Ein Texture-Array statt eines Atlas erlaubt, dass sich Texturen auf großen Greedy-Flächen mit `RepeatWrapping` wiederholen, ohne Bluten zwischen Kacheln.
 
 ## Weltgenerierung
@@ -82,9 +89,38 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und e
 
 ## Interaktion
 
-`raycast()` implementiert Voxel-Traversal nach Amanatides & Woo (DDA) und liefert getroffenen Block, Flächennormale und Distanz (Reichweite 6). Daraus ergeben sich Abbauen (0,18 s Wiederholung), Platzieren auf der Nachbarzelle (nicht im eigenen Körper, nur in Luft oder Wasser) und das Aufnehmen mit der mittleren Taste. Grundgestein ist nicht abbaubar. `World.setBlock` markiert den Chunk und bei Randblöcken auch den Nachbarn zum Neu-Meshen; nur diese Chunks werden neu gebaut.
+`raycast()` implementiert Voxel-Traversal nach Amanatides & Woo (DDA) und liefert getroffenen Block, Flächennormale und Distanz (Reichweite 6). Daraus ergeben sich Abbauen mit Fortschritt (linke Taste halten), Platzieren auf der Nachbarzelle (nicht im eigenen Körper, nur in Luft oder Wasser, aus dem Inventar) und das Aufnehmen mit der mittleren Taste (holt einen Block aus dem Inventar in die Hotbar). Rechtsklick auf Werkbank, Ofen oder Truhe öffnet deren Bildschirm. Grundgestein ist nicht abbaubar. `World.setBlock` markiert den Chunk und bei Randblöcken auch den Nachbarn zum Neu-Meshen; nur diese Chunks werden neu gebaut.
 
-Im Prototyp gibt es kein Inventar: die Hotbar enthält feste Blöcke mit unbegrenztem Vorrat, Abbauen liefert keine Drops.
+## Items und Inventar
+
+- `src/items/Items.ts`: Item-Registry mit String-Schlüsseln (`voxel:iron_pickaxe`). Jeder platzierbare Block ist automatisch ein Item mit gleichem Schlüssel. Dazu kommen Stock, Kohle, Eisenbarren und 9 Werkzeuge (Spitzhacke, Axt, Schaufel in drei Stufen). Werkzeuge tragen Stufe, Geschwindigkeit und Haltbarkeit.
+- `ItemContainer` ist die gemeinsame Basis für Inventar (36 Plätze: 0–8 Hotbar, 9–35 Hauptinventar), Truhe (27), Ofen (3) und Crafting-Raster. Stapelgrenzen kommen aus der Definition (64 für Blöcke und Material, 1 für Werkzeuge).
+- `add` gibt den nicht passenden Rest zurück. `canAddAll` prüft vorab ohne Änderung. Abbau und Truhen-Inhalt werden nur ausgeführt, wenn alles ins Inventar passt, sonst bleibt der Block stehen („Inventar voll“).
+- `clickSlot` implementiert die Mausbedienung: Links aufnehmen, ablegen, stapeln oder tauschen; rechts halbieren bzw. eins ablegen. Ein `accept`-Filter verhindert falsche Ablage (z. B. Holz im Ofen-Eingang).
+
+## Abbau (`gameplay/Mining.ts`)
+
+- Abbauzeit = Härte ÷ Werkzeuggeschwindigkeit (Hand 1, Holz 2, Stein 4, Eisen 6). Nur die passende Werkzeugart beschleunigt.
+- Drops hängen an der Mindeststufe: Kohleerz braucht Holzspitzhacke, Eisenerz und Ofen brauchen Steinspitzhacke. Ohne passendes Werkzeug fällt nichts.
+- Jeder Abbau mit Werkzeug kostet eine Haltbarkeit, bei 0 verschwindet das Werkzeug.
+
+## Rezepte (`crafting/Recipes.ts`)
+
+- Rezepte sind Daten: geformte Muster mit Zeichen und formlose Zutatenlisten. Das Muster wird auf seine Bounding-Box zugeschnitten, deshalb funktioniert ein Rezept an jeder Stelle des Rasters.
+- Zwei Stationen: `hand` (2×2 im Inventar) und `workbench` (3×3). Ein 2×2-Rezept funktioniert auch an der Werkbank, umgekehrt nicht.
+- Schmelzrezepte: Eisenerz → Eisenbarren (10 s), Sand → Glas (8 s). Brennstoff: Kohle (80 s), Bretter und Holz (15 s), Stock (5 s).
+
+## Block-Entities (`world/BlockEntities.ts`)
+
+- Truhe und Ofen liegen als `BlockEntity` pro Zellenindex im Chunk. Sie werden zusammen mit dem Chunk gespeichert, wenn der Chunk verändert ist, und beim Laden wiederhergestellt.
+- Ein Block-Wechsel entfernt die Entity an dieser Stelle. Beim Abbau wandert der Inhalt ins Inventar.
+- Der Ofen tickt nur in geladenen Chunks. Brennstoff wird nur nachgelegt, wenn etwas zu schmelzen ist und die Ausgabe Platz hat.
+
+## Bildschirme (`ui/ScreenController.ts`)
+
+- E öffnet das Inventar, Rechtsklick auf Werkbank, Ofen oder Truhe öffnet deren Bildschirm. Dabei wird die Maus freigegeben. E oder Esc schließt, nicht gelegte Items gehen zurück ins Inventar.
+- Bewegung und Abbau stehen still, solange ein Bildschirm offen ist. Das Overlay bleibt dann ausgeblendet.
+- Die Slots (`ui/SlotView.ts`) aktualisieren nur geänderte Teile, damit der Render-Loop nicht jede Frame den DOM neu baut. Items ohne Block-Kachel zeigen eine farbige Kurzbeschriftung.
 
 ## Tests (`tests/`, Vitest)
 
@@ -93,6 +129,10 @@ Im Prototyp gibt es kein Inventar: die Hotbar enthält feste Blöcke mit unbegre
 - Terrain: gleicher Seed und Chunk ergeben identische Daten, unabhängig von der Reihenfolge; unterschiedliche Seeds unterscheiden sich; Grundgestein unten, Luft oben; Bäume entstehen.
 - Mesher: ein Block ergibt 6 Flächen; Platten werden zusammengefasst; Innenflächen und Chunk-Grenzen werden korrekt behandelt; Wasser landet im transparenten Mesh.
 - Raycast: Treffer samt Normale, diagonal/negativ, Reichweite.
+- Inventar: Stapeln, Rest bei vollem Inventar, `canAddAll`, Slot-Klicks (aufnehmen, tauschen, halbieren, Filter).
+- Rezepte: Muster unabhängig von der Position, Zutatenliste, Werkbank-Rezepte nicht im 2×2-Raster, Verbrauch und Werkzeug-Haltbarkeit.
+- Abbau: Abbauzeit mit und ohne Werkzeug, Mindeststufen für Drops, Grundgestein.
+- Block-Entities: Ofen-Schmelzen und Brennstoff, Ausgabegrenze, Entity bleibt mit verändertem Chunk erhalten, Blockwechsel entfernt Entity.
 
 Ausgeführt mit `npm test`. Playwright-Browsertests sind geplant, aber noch nicht eingerichtet.
 
@@ -102,4 +142,6 @@ Ausgeführt mit `npm test`. Playwright-Browsertests sind geplant, aber noch nich
 
 **Nicht geprüft:** Steuerung mit echter Maus und Pointer Lock, reale Framerate und Speicherverlauf über längere Zeit (das Preview-Fenster erreichte nur etwa 10 FPS), Schwächen beim Biome-Übergang und Spawn-Auswahl in verschiedenen Seeds.
 
-**Bekannte Vereinfachungen:** Wasser ist statisch (kein Fließen); Blätter sind opak; keine Persistenz; Weltgrenzen nur nach oben und unten; Meshing neu bei jeder Änderung des ganzen Chunks.
+**Sprint 5 (Inventar, Rezepte, Stationen) im Browser geprüft:** Herstellen im Raster, Werkbank öffnet 3×3, Ofen schmilzt Eisenerz mit Kohle, Abbau liefert Drop und senkt die Haltbarkeit, Platzieren verbraucht ein Item, Konsole ohne Fehler. Nicht geprüft: echte Maussteuerung mit Pointer Lock, Verhalten bei vollem Inventar im Spiel.
+
+**Bekannte Vereinfachungen:** Wasser ist statisch (kein Fließen); Blätter sind opak; keine Persistenz (auch Inventar und Truhen gehen beim Neuladen verloren, Speichern ist Sprint 7); Start mit leerem Inventar; keine Item-Objekte in der Welt, Drops landen direkt im Inventar; Ofen zeigt an allen vier Seiten die Vorderseite; Blätter liefern keine Äpfel (kommen mit Survival in Sprint 6b); Weltgrenzen nur nach oben und unten; Meshing neu bei jeder Änderung des ganzen Chunks.

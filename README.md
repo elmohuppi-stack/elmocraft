@@ -31,9 +31,10 @@ URL-Parameter:
 | Space | Springen (im Wasser: schwimmen) |
 | Shift | Rennen |
 | C | Schleichen (Strg ist bewusst nicht belegt: Strg+W schließt den Browser-Tab, Strg+Klick ist auf dem Mac ein Rechtsklick) |
-| Linke Maustaste | Block abbauen |
-| Rechte Maustaste | Block platzieren |
-| Mittlere Maustaste | Block aufnehmen |
+| Linke Maustaste (halten) | Block abbauen (Dauer hängt von Härte und Werkzeug ab) |
+| Rechte Maustaste | Block platzieren; auf Werkbank, Ofen oder Truhe öffnet den Bildschirm |
+| Mittlere Maustaste | Block aus dem Inventar in die Hotbar holen |
+| E | Inventar öffnen oder schließen |
 | 1–9 / Mausrad | Hotbar-Slot wählen |
 | G | Flugmodus (Space hoch, C runter) |
 | ESC | Pause / Maus freigeben (Browser-Vorgabe; danach zum Weiterspielen ins Fenster klicken) |
@@ -57,12 +58,15 @@ src/
   player/     Player (Physik, Kollision)
   gameplay/   Raycast (DDA), InteractionSystem
   workers/    WorldWorker (Terrain + Meshing)
-  ui/         HUD, Hotbar
-tests/        Vitest: Terrain-Determinismus, Mesher, Raycast
+  ui/         HUD, Hotbar, Bildschirme (Inventar, Werkbank, Ofen, Truhe)
+  items/      Item-Registry mit String-Schlüsseln, Werkzeuge, Brennstoff
+  inventory/  ItemContainer (Stapel, Klick-Logik)
+  crafting/   Rezepte als Daten, Schmelzen
+tests/        Vitest: Terrain-Determinismus, Mesher, Raycast, Inventar, Rezepte, Abbau, Ofen
 ```
 
 ## Aktueller Stand
 
-Enthalten: Chunk-Streaming, seed-basierte Welt mit 5 Biomen, Höhlen, Erzen und Bäumen, Greedy Meshing in Web Workers, Spielerphysik, Abbauen und Platzieren, HUD mit Performance-Anzeige.
+Enthalten: Chunk-Streaming, seed-basierte Welt mit 5 Biomen, Höhlen, Erzen und Bäumen, Greedy Meshing in Web Workers, Spielerphysik, Abbauen mit Fortschritt und Drops, Platzieren, Inventar mit 36 Plätzen, Rezepte an Inventar und Werkbank, Werkzeuge mit Haltbarkeit, Ofen zum Schmelzen, Truhe, HUD mit Performance-Anzeige.
 
-Noch nicht enthalten: Inventar, Crafting, Survival-Werte, Tag/Nacht, Tiere und Gegner, Speichern (IndexedDB), Menüs, Sound, Ambient Occlusion.
+Noch nicht enthalten: Speichern (IndexedDB, damit auch Inventar und Truhen erhalten bleiben), Survival-Werte, Tag/Nacht, Tiere und Gegner, Menüs, Sound, Ambient Occlusion.

@@ -1,0 +1,98 @@
+import { BlockRegistry, blockKey, isPlaceable, type ToolKind } from '../blocks/BlockRegistry';
+import type { BlockType } from '../blocks/BlockTypes';
+
+export interface ToolProps {
+  kind: ToolKind;
+  tier: number; // Holz 1, Stein 2, Eisen 3
+  speed: number; // Divisor der Abbauzeit bei passender Werkzeugart
+  durability: number; // Abnutzung bis zum Bruch
+}
+
+export interface ItemDefinition {
+  key: string; // z. B. 'voxel:iron_pickaxe'
+  name: string;
+  maxStack: number;
+  placesBlock?: BlockType;
+  tool?: ToolProps;
+  label: string; // Kurzbeschriftung im Slot, wenn kein Block-Icon existiert
+  color: string;
+}
+
+/** Ein Stapel im Inventar. `durability` gibt es nur bei Werkzeugen. */
+export interface ItemStack {
+  key: string;
+  count: number;
+  durability?: number;
+}
+
+const ITEMS = new Map<string, ItemDefinition>();
+
+function register(def: ItemDefinition): void {
+  if (ITEMS.has(def.key)) throw new Error(`Item-Schlüssel doppelt vergeben: ${def.key}`);
+  ITEMS.set(def.key, def);
+}
+
+// Blöcke, die man platzieren kann, sind automatisch auch Items.
+for (const b of BlockRegistry.all()) {
+  if (!isPlaceable(b.id)) continue;
+  register({ key: blockKey(b.id), name: b.name, maxStack: 64, placesBlock: b.id, label: '', color: '' });
+}
+
+register({ key: 'voxel:stick', name: 'Stock', maxStack: 64, label: 'St', color: '#8a6a3c' });
+register({ key: 'voxel:coal', name: 'Kohle', maxStack: 64, label: 'Ko', color: '#2e2e33' });
+register({ key: 'voxel:iron_ingot', name: 'Eisenbarren', maxStack: 64, label: 'Ei', color: '#d4d4da' });
+
+const MATERIAL_TIERS = [
+  { id: 'wood', name: 'Holz', tier: 1, speed: 2, durability: 60, color: '#b8925c' },
+  { id: 'stone', name: 'Stein', tier: 2, speed: 4, durability: 132, color: '#8e8e96' },
+  { id: 'iron', name: 'Eisen', tier: 3, speed: 6, durability: 251, color: '#e2e2e8' },
+] as const;
+
+const TOOL_KINDS = [
+  { kind: 'pickaxe', name: 'Spitzhacke', label: 'Sp' },
+  { kind: 'axe', name: 'Axt', label: 'Ax' },
+  { kind: 'shovel', name: 'Schaufel', label: 'Sc' },
+] as const;
+
+for (const m of MATERIAL_TIERS) {
+  for (const t of TOOL_KINDS) {
+    register({
+      key: `voxel:${m.id}_${t.kind}`,
+      name: `${m.name}-${t.name}`,
+      maxStack: 1,
+      tool: { kind: t.kind, tier: m.tier, speed: m.speed, durability: m.durability },
+      label: t.label,
+      color: m.color,
+    });
+  }
+}
+
+/** Brennzeit in Sekunden je Brennstoff im Ofen. */
+export const FUEL_TIME: Record<string, number> = {
+  'voxel:coal': 80,
+  'voxel:planks': 15,
+  'voxel:wood': 15,
+  'voxel:stick': 5,
+};
+
+/** Brennzeit eines Items in Sekunden, 0 wenn es nicht brennt. */
+export function fuelTime(key: string): number {
+  return FUEL_TIME[key] ?? 0;
+}
+
+/** Liefert die Definition eines Items; unbekannte Schlüssel sind ein Programmierfehler. */
+export function item(key: string): ItemDefinition {
+  const def = ITEMS.get(key);
+  if (!def) throw new Error(`Unbekanntes Item: ${key}`);
+  return def;
+}
+
+export const ITEM_LIST: readonly ItemDefinition[] = [...ITEMS.values()];
+
+/** Neuer Stapel; Werkzeuge bekommen volle Haltbarkeit. */
+export function makeStack(key: string, count = 1, durability?: number): ItemStack {
+  const def = item(key);
+  const s: ItemStack = { key, count };
+  if (def.tool) s.durability = durability ?? def.tool.durability;
+  return s;
+}

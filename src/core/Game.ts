@@ -2,16 +2,21 @@ import { Color, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { BlockRegistry } from '../blocks/BlockRegistry';
 import { DEFAULT_VIEW_DISTANCE, CHUNK_SIZE } from './Config';
 import { InputManager } from '../engine/InputManager';
-import { InteractionSystem } from '../gameplay/InteractionSystem';
+import { InteractionSystem, HOTBAR_SIZE } from '../gameplay/InteractionSystem';
+import { ItemContainer, type Cursor } from '../inventory/ItemContainer';
 import { WorkerPool } from '../meshing/WorkerPool';
 import { Player } from '../player/Player';
 import { HUD } from '../ui/HUD';
+import { ScreenController, type Pos } from '../ui/ScreenController';
 import { ChunkManager } from '../world/ChunkManager';
 import { createChunkMaterials } from '../world/ChunkMaterials';
+import { tickBlockEntities, stationFor } from '../world/BlockEntities';
 import { TerrainGenerator, Biome } from '../world/TerrainGenerator';
 import { World } from '../world/World';
 
 const SKY = new Color(0x9fc8f0);
+/** Hauptinventar (27) plus Hotbar (9). */
+const INVENTORY_SIZE = 36;
 
 export class Game {
   readonly renderer: WebGLRenderer;
@@ -20,9 +25,14 @@ export class Game {
   readonly world = new World();
   readonly player = new Player();
   readonly input: InputManager;
+  readonly inventory = new ItemContainer(INVENTORY_SIZE);
+  readonly cursor: Cursor = { stack: null };
   readonly interaction: InteractionSystem;
   readonly chunks: ChunkManager;
-  readonly hud = new HUD();
+  readonly hud = new HUD(HOTBAR_SIZE);
+  readonly screens: ScreenController;
+  /** Wird aufgerufen, wenn sich der Zustand von Bildschirm oder Maus-Sperre ändert (Overlay). */
+  onUiChange: (() => void) | null = null;
   private pool: WorkerPool;
   private materials = createChunkMaterials();
   private spawned = false;
@@ -39,10 +49,21 @@ export class Game {
     this.pool = new WorkerPool(workers);
     this.chunks = new ChunkManager(this.world, this.scene, this.pool, this.materials, seed, viewDistance);
     this.setViewDistance(viewDistance);
-    this.interaction = new InteractionSystem(this.world, this.player, this.scene);
-    this.hud.buildHotbar(this.interaction.hotbar);
-    this.hud.select(0);
-    this.interaction.onSelect = (i) => this.hud.select(i);
+    this.interaction = new InteractionSystem(this.world, this.player, this.scene, this.inventory, {
+      onSelect: () => {},
+      onStation: (id, x, y, z) => this.openStation(id, x, y, z),
+      notify: (text) => this.hud.notify(text),
+    });
+    this.screens = new ScreenController({
+      inventory: this.inventory,
+      cursor: this.cursor,
+      onOpenChange: (open) => {
+        if (open && document.pointerLockElement) document.exitPointerLock();
+        this.onUiChange?.();
+      },
+      onClose: (pos) => this.onScreenClosed(pos),
+      lock: () => this.input.lock(),
+    });
 
     this.spawnTarget = this.findLandNear();
     this.player.pos = [this.spawnTarget[0] + 0.5, 90, this.spawnTarget[1] + 0.5];
@@ -57,6 +78,19 @@ export class Game {
     this.materials.setFog([SKY.r, SKY.g, SKY.b], dist * 0.55, dist * 0.95);
     this.camera.far = dist * 2 + 200;
     this.camera.updateProjectionMatrix();
+  }
+
+  private openStation(id: number, x: number, y: number, z: number) {
+    const kind = stationFor(id);
+    if (!kind) return;
+    const entity = kind === 'workbench' ? null : this.world.ensureEntity(x, y, z, kind) ?? null;
+    this.screens.open(kind, entity, { x, y, z });
+  }
+
+  private onScreenClosed(pos: Pos | null) {
+    // Inhalt kann sich geändert haben: Chunk als verändert markieren, damit er beim Entladen erhalten bleibt
+    if (pos) this.world.markEntityChanged(pos.x, pos.y, pos.z);
+    this.onUiChange?.();
   }
 
   /** Spiralförmig nach einem Landpunkt (Gras/Sand über Meer) suchen. */
@@ -101,20 +135,30 @@ export class Game {
       }
     }
 
-    if (inp.locked && this.spawned) {
-      p.yaw -= inp.mouseDX * 0.0022;
-      p.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p.pitch - inp.mouseDY * 0.0022));
-      if (inp.wasPressed('KeyG')) p.flying = !p.flying;
-      p.update(dt, {
-        forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
-        strafe: (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0),
-        jump: inp.down('Space'),
-        sprint: inp.down('ShiftLeft') || inp.down('ShiftRight'),
-        sneak: inp.down('KeyC'),
-      }, this.world);
-      this.interaction.update(dt, inp);
+    // Bei geöffnetem Bildschirm stehen Bewegung und Interaktion still
+    if (inp.locked && this.spawned && !this.screens.isOpen) {
+      if (inp.wasPressed('KeyE')) {
+        this.screens.open('inventory');
+      } else {
+        p.yaw -= inp.mouseDX * 0.0022;
+        p.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p.pitch - inp.mouseDY * 0.0022));
+        if (inp.wasPressed('KeyG')) p.flying = !p.flying;
+        p.update(dt, {
+          forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
+          strafe: (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0),
+          jump: inp.down('Space'),
+          sprint: inp.down('ShiftLeft') || inp.down('ShiftRight'),
+          sneak: inp.down('KeyC'),
+        }, this.world);
+        this.interaction.update(dt, inp);
+      }
     }
     inp.endFrame();
+
+    tickBlockEntities(this.world, dt);
+    this.screens.tick();
+    this.hud.updateHotbar(this.inventory, this.interaction.selected);
+    this.hud.setBreak(this.interaction.breakRatio);
 
     this.camera.position.set(p.pos[0], p.pos[1] + p.eyeHeight, p.pos[2]);
     this.camera.rotation.set(p.pitch, p.yaw, 0, 'YXZ');

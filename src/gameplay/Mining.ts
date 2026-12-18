@@ -1,0 +1,25 @@
+import { BlockRegistry, dropKeys } from '../blocks/BlockRegistry';
+import { makeStack, type ItemStack, type ToolProps } from '../items/Items';
+
+/** Geschwindigkeit der bloßen Hand. */
+export const HAND_SPEED = 1;
+
+/** Abbauzeit in Sekunden: Härte geteilt durch die Werkzeuggeschwindigkeit (Faust 1). */
+export function breakTime(blockId: number, tool: ToolProps | null): number {
+  const d = BlockRegistry.get(blockId);
+  if (!Number.isFinite(d.hardness)) return Infinity;
+  const speed = tool && d.tool === tool.kind ? tool.speed : HAND_SPEED;
+  return d.hardness / speed;
+}
+
+/**
+ * Was ein Block beim Abbau liefert. Blöcke mit Mindeststufe fallen nur,
+ * wenn das passende Werkzeug mindestens diese Stufe hat (z. B. Eisenerz mit Steinspitzhacke).
+ */
+export function dropsFor(blockId: number, tool: ToolProps | null): ItemStack[] {
+  const d = BlockRegistry.get(blockId);
+  if (d.tool && d.minTier) {
+    if (!tool || tool.kind !== d.tool || tool.tier < d.minTier) return [];
+  }
+  return dropKeys(blockId).map((key) => makeStack(key, 1));
+}

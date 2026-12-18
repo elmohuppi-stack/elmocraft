@@ -5,6 +5,7 @@ export const TILE_NAMES = [
   'grass_top', 'grass_side', 'dirt', 'stone', 'sand', 'water', 'log_top', 'log_side',
   'leaves', 'coal_ore', 'iron_ore', 'snow', 'cactus_top', 'cactus_side', 'planks',
   'glass', 'bedrock', 'gravel',
+  'workbench_top', 'workbench_side', 'furnace_side', 'furnace_front', 'chest_top', 'chest_side',
 ] as const;
 export type TileName = (typeof TILE_NAMES)[number];
 
@@ -58,6 +59,30 @@ function pixel(name: TileName, x: number, y: number): RGBA {
     case 'glass': return x === 0 || y === 0 || x === 15 || y === 15 ? shade([220, 240, 250], 1, 230) : (x + y === 5 || x + y === 6 ? shade([255, 255, 255], 1, 150) : shade([200, 230, 245], 1, 45));
     case 'bedrock': return shade([48, 48, 52], vary(s, x, y, 0.5));
     case 'gravel': return shade([138, 134, 132], vary(s, x, y, 0.22));
+    case 'workbench_top': {
+      const seam = x === 5 || x === 10 || y === 5 || y === 10;
+      return shade([180, 140, 88], seam ? 0.6 : vary(s, x, y, 0.05));
+    }
+    case 'workbench_side': {
+      const tool = y >= 4 && y <= 11 && x >= 3 && x <= 12 && (x + y) % 4 === 0;
+      return shade([160, 120, 72], tool ? 0.55 : vary(s, x, y, 0.05));
+    }
+    case 'furnace_side': return shade(STONE, (y % 4 === 0 ? 0.8 : 1) * vary(s, x, y, 0.08));
+    case 'furnace_front': {
+      if (x >= 4 && x <= 11 && y >= 4 && y <= 10) {
+        return x >= 6 && x <= 9 && y >= 5 && y <= 8 ? shade([255, 140, 40], 1) : shade([30, 30, 32], 1);
+      }
+      return shade(STONE, (y % 4 === 0 ? 0.8 : 1) * vary(s, x, y, 0.08));
+    }
+    case 'chest_top': {
+      const edge = x === 0 || x === 15 || y === 0 || y === 15;
+      return shade([180, 140, 88], (edge ? 0.7 : 1) * vary(s, x, y, 0.05));
+    }
+    case 'chest_side': {
+      const band = y === 7 || y === 8;
+      if (x >= 7 && x <= 8 && y >= 6 && y <= 9) return shade([220, 190, 60], 1);
+      return shade([180, 140, 88], (band ? 0.6 : x === 0 || x === 15 ? 0.8 : 1) * vary(s, x, y, 0.05));
+    }
   }
 }
 

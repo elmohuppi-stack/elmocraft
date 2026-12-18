@@ -1,7 +1,10 @@
 import type { Mesh } from 'three';
+import type { BlockEntity } from './BlockEntities';
 
 export class Chunk {
   blocks: Uint16Array | null = null;
+  /** Block-Entities (Truhe, Ofen) je Zellenindex, gleiche Indizierung wie `blocks`. */
+  entities = new Map<number, BlockEntity>();
   state: 'generating' | 'ready' = 'generating';
   /** Mesh ist veraltet / fehlt. */
   dirty = true;

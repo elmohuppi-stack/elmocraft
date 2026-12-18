@@ -41,7 +41,7 @@ Die meiste technische Sorgfalt gehört in die Voxel-Engine, nicht in die ersten 
 | 2 Voxel-Engine (Woche 2–3) | Block-Registry, Chunks, Greedy Meshing, DDA-Raycast, Abbauen/Platzieren | Welt veränderbar | erledigt (Prototyp); Änderungen überleben das Entladen (nur im Arbeitsspeicher, nicht persistent) |
 | 3 Weltgenerierung (Woche 4–5) | Seed, Noise, Biome, Bäume, Höhlen, Streaming | Große prozedurale Landschaft | erledigt (Prototyp) |
 | 4 Spieler und Physik (Woche 6) | Bewegung, Kollision, Springen, Schwerkraft | Grundlegendes Spielgefühl | erledigt (Prototyp), Feinschliff offen |
-| 5 Inventar und Crafting | Item-Registry mit String-Schlüsseln, Inventar 36 Plätze (27 + 9 Hotbar), Abbauzeit und Drops, Rezepte als Daten, Werkbank, Ofen mit Brennstoff, Truhe | Erstes Gameplay-System | offen, beschlossen (L4) |
+| 5 Inventar und Crafting | Item-Registry mit String-Schlüsseln, Inventar 36 Plätze (27 + 9 Hotbar), Abbauzeit und Drops, Rezepte als Daten, Werkbank, Ofen mit Brennstoff, Truhe | Erstes Gameplay-System | umgesetzt (L4); Inventar wird noch nicht gespeichert, Sprint 7 |
 | 6a Voxel-Licht | Licht Stufe 1 (Flood-Fill, Himmel und Block), Nicht-Würfel-Geometrie für Fackeln | Lichtabhängige Welt | offen, beschlossen (L1) |
 | 6b Survival und Atmosphäre | Gesundheit, Hunger, Nahrung, Tag/Nacht, Entity-Grundgerüst mit Tieren, Sound | Erstes Survival-Spiel | offen, beschlossen (L5) |
 | 7 Speicherung und Polish | IndexedDB mit Weltpalette, Block-Entities, Menüs, Einstellungen, Performance | Dauerhaft spielbarer MVP | offen |
@@ -52,7 +52,7 @@ Die Wochenangaben des ursprünglichen Plans sind durch die neue Reihenfolge erse
 ## Nächste Schritte
 
 1. **Prototyp absichern:** FPS und Speicherverbrauch im normalen Browser messen, Steuerung mit echter Maus testen, Fehler beheben.
-2. **Sprint 5:** Item-Registry mit String-Schlüsseln, Inventar (36 Plätze inkl. 9 Hotbar, Stapel, Haltbarkeit), Abbau-Drops, Rezeptsystem als Daten, Werkbank, Ofen mit Brennstoff, Truhe als Block-Entity, Inventar-UI in HTML/CSS.
+2. ~~**Sprint 5:**~~ umgesetzt (Item-Registry, Inventar, Abbau, Rezepte, Werkbank, Ofen, Truhe, Inventar-UI). Offen daraus: Weltpalette und Persistenz von Inventar und Block-Entities (Sprint 7).
 3. **Sprint 6a:** Voxel-Licht Stufe 1 (Flood-Fill), Nicht-Würfel-Geometrie für Fackeln.
 4. **Sprint 6b:** Survival-Werte, Tag/Nacht, Nahrung, Entity-Grundgerüst mit Tieren, Sounds.
 5. **Sprint 7:** Persistenz mit Generatorversion und Weltpalette, Hauptmenü, Einstellungen.

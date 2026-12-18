@@ -15,4 +15,8 @@ export enum BlockType {
   GLASS = 13,
   BEDROCK = 14,
   GRAVEL = 15,
+  // Neue Typen nur anhängen, nie umsortieren (Spielstände, siehe docs/DECISIONS.md, L4)
+  WORKBENCH = 16,
+  FURNACE = 17,
+  CHEST = 18,
 }

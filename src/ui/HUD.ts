@@ -1,35 +1,48 @@
-import { generateTile, TILE_SIZE } from '../blocks/TextureAtlas';
-import { BlockRegistry } from '../blocks/BlockRegistry';
-import type { BlockType } from '../blocks/BlockTypes';
+import type { ItemContainer } from '../inventory/ItemContainer';
+import { SlotView } from './SlotView';
 
 export class HUD {
   private text = document.getElementById('hud')!;
   private bar = document.getElementById('hotbar')!;
-  private slots: HTMLElement[] = [];
+  private breakEl = document.getElementById('break')!;
+  private breakFill = this.breakEl.firstElementChild as HTMLElement;
+  private noticeEl = document.getElementById('notice')!;
+  private noticeTimer = 0;
+  private hotbar: SlotView[] = [];
   private frames = 0;
   private acc = 0;
   fps = 0;
 
-  buildHotbar(blocks: BlockType[]) {
-    this.bar.innerHTML = '';
-    this.slots = blocks.map((id, i) => {
-      const el = document.createElement('div');
-      el.className = 'slot';
-      const cv = document.createElement('canvas');
-      cv.width = cv.height = TILE_SIZE;
-      const img = new ImageData(new Uint8ClampedArray(generateTile(BlockRegistry.get(id).tiles.side)), TILE_SIZE, TILE_SIZE);
-      cv.getContext('2d')!.putImageData(img, 0, 0);
-      el.title = BlockRegistry.get(id).name;
+  constructor(hotbarSize: number) {
+    for (let i = 0; i < hotbarSize; i++) {
+      const view = new SlotView('slot');
       const n = document.createElement('span');
+      n.className = 'num';
       n.textContent = String(i + 1);
-      el.append(cv, n);
-      this.bar.append(el);
-      return el;
+      view.el.prepend(n);
+      this.bar.append(view.el);
+      this.hotbar.push(view);
+    }
+  }
+
+  /** Hotbar an die ersten Inventarplätze binden und die gewählte Zelle hervorheben. */
+  updateHotbar(inv: ItemContainer, selected: number) {
+    this.hotbar.forEach((view, i) => {
+      view.set(inv.get(i));
+      view.el.classList.toggle('sel', i === selected);
     });
   }
 
-  select(i: number) {
-    this.slots.forEach((s, k) => s.classList.toggle('sel', k === i));
+  setBreak(ratio: number) {
+    this.breakEl.style.opacity = ratio > 0 ? '1' : '0';
+    this.breakFill.style.width = `${ratio * 100}%`;
+  }
+
+  /** Kurze Meldung unten am Bildschirm, z. B. „Inventar voll“. */
+  notify(message: string) {
+    this.noticeEl.textContent = message;
+    window.clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => (this.noticeEl.textContent = ''), 1500);
   }
 
   tick(dt: number, lines: () => string) {
