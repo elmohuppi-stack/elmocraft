@@ -12,6 +12,10 @@ export interface PlayerSave {
   health: number;
   hunger: number;
   inventory: (ItemStack | null)[];
+  /** Bett als Respawnpunkt; fehlt bei älteren Speicherständen (dann der Spawnpunkt). */
+  bed?: [number, number, number] | null;
+  /** Rüstung in den Plätzen Kopf, Brust, Beine, Füße; fehlt bei älteren Speicherständen. */
+  armor?: (ItemStack | null)[];
 }
 
 /** Metadaten einer Welt. Sie stehen zusammen mit den Chunks in einer Transaktion. */

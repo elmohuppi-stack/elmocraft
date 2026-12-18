@@ -31,6 +31,15 @@ const GOLDEN: Record<number, Record<string, string>> = {
     '-60,-60': '0c3ca8d7',
     '120,90': 'af170b56',
   },
+  // Version 2: Gold- und Kristallerz (Sprint 10). Chunks ohne tiefe Erze bleiben gleich.
+  2: {
+    '0,0': '1b304b11',
+    '10,5': '31884c9d',
+    '-7,3': '9d56f792',
+    '40,-25': '1623431d',
+    '-60,-60': '0c3ca8d7',
+    '120,90': 'eb920f35',
+  },
 };
 
 describe('Generator-Stabilität', () => {

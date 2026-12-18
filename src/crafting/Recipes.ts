@@ -65,6 +65,7 @@ const TOOL_MATERIALS = [
   { id: 'wood', material: PLANKS },
   { id: 'stone', material: STONE },
   { id: 'iron', material: IRON },
+  { id: 'crystal', material: v('crystal') },
 ];
 
 export const RECIPES: Recipe[] = [
@@ -74,6 +75,7 @@ export const RECIPES: Recipe[] = [
   shaped('chest', 'workbench', ['PPP', 'P P', 'PPP'], { P: PLANKS }, v('chest')),
   shaped('furnace', 'workbench', ['SSS', 'S S', 'SSS'], { S: STONE }, v('furnace')),
   shaped('torch', 'hand', ['C', 'S'], { C: v('coal'), S: STICK }, v('torch'), 4),
+  shaped('bed', 'workbench', ['WWW', 'PPP'], { W: v('wool'), P: PLANKS }, v('bed')),
 ];
 
 for (const m of TOOL_MATERIALS) {
@@ -82,11 +84,27 @@ for (const m of TOOL_MATERIALS) {
     shaped(`${m.id}_pickaxe`, 'workbench', ['MMM', ' T ', ' T '], keys, v(`${m.id}_pickaxe`)),
     shaped(`${m.id}_axe`, 'workbench', ['MM', 'MT', ' T'], keys, v(`${m.id}_axe`)),
     shaped(`${m.id}_shovel`, 'workbench', ['M', 'T', 'T'], keys, v(`${m.id}_shovel`)),
+    shaped(`${m.id}_sword`, 'workbench', ['M', 'M', 'T'], keys, v(`${m.id}_sword`)),
   );
+}
+
+/** Rüstung aus Barren bzw. Kristall, je Teil in dieser Reihenfolge: Helm, Brustpanzer, Beinschienen, Stiefel. */
+const ARMOR_PATTERNS = [
+  ['MMM', 'M M'],
+  ['M M', 'MMM', 'MMM'],
+  ['MMM', 'M M', 'M M'],
+  ['M M', 'M M'],
+];
+const ARMOR_NAMES = ['helmet', 'chestplate', 'leggings', 'boots'];
+for (const m of [{ id: 'iron', material: IRON }, { id: 'crystal', material: v('crystal') }]) {
+  ARMOR_PATTERNS.forEach((pattern, i) => {
+    RECIPES.push(shaped(`${m.id}_${ARMOR_NAMES[i]}`, 'workbench', pattern, { M: m.material }, v(`${m.id}_${ARMOR_NAMES[i]}`)));
+  });
 }
 
 export const SMELTING: SmeltRecipe[] = [
   { input: v('iron_ore'), result: IRON, time: 10 },
+  { input: v('gold_ore'), result: v('gold_ingot'), time: 10 },
   { input: v('sand'), result: v('glass'), time: 8 },
   { input: v('raw_meat'), result: v('cooked_meat'), time: 10 },
 ];

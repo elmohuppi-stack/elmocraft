@@ -20,4 +20,7 @@ export enum BlockType {
   FURNACE = 17,
   CHEST = 18,
   TORCH = 19,
+  BED = 20,
+  GOLD_ORE = 21,
+  CRYSTAL_ORE = 22,
 }

@@ -1,6 +1,6 @@
 import { generateTile, TILE_SIZE } from '../blocks/TextureAtlas';
 import { BlockRegistry } from '../blocks/BlockRegistry';
-import { item, type ItemStack } from '../items/Items';
+import { item, maxDurability, type ItemStack } from '../items/Items';
 
 /** Icon eines Items: Block-Kachel bei platzierbaren Blöcken, sonst farbige Kurzbeschriftung. */
 function makeIcon(key: string): HTMLElement {
@@ -65,7 +65,7 @@ export class SlotView {
         this.barEl.style.display = 'none';
       } else {
         this.barEl.style.display = '';
-        this.fillEl.style.width = `${Math.max(0, dur / item(key).tool!.durability) * 100}%`;
+        this.fillEl.style.width = `${Math.max(0, dur / maxDurability(key)) * 100}%`;
       }
     }
   }

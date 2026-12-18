@@ -2,7 +2,7 @@
 
 Sammlung von Erweiterungen, die das Spielen nach dem MVP (Sprint 1–8) besser machen. Ausgangspunkt ist ein Vergleich mit Minecraft: Was macht dort den Reiz aus, und was davon passt zu unserer [Vision](VISION.md)? Ziel ist **keine Minecraft-Kopie**, sondern ein Grund, weiterzuspielen: Spannung, Fortschritt und Entdeckung.
 
-Stand: 18.12.2026, Ideensammlung. Noch nichts beschlossen oder umgesetzt.
+Stand: 18.12.2026. Sprint 9 (F1 Nachtgegner, F2 Schwert, F3 Bett) und Sprint 10 (F4 Erze und Werkzeuge, F5 Rüstung, F14 Items und Partikel) sind umgesetzt, Details in [IMPLEMENTATION.md](IMPLEMENTATION.md). Alle anderen Features sind noch offen.
 
 ## Ausgangslage
 

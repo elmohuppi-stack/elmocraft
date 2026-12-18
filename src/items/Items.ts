@@ -17,6 +17,10 @@ export interface ItemDefinition {
   label: string; // Kurzbeschriftung im Slot, wenn kein Block-Icon existiert
   color: string;
   food?: number; // Hunger-Punkte, die das Essen stillt
+  /** Waffe: Schaden je Schlag auf ein Tier oder einen Gegner, Haltbarkeit in Schlägen. */
+  weapon?: { damage: number; durability: number };
+  /** Rüstungsteil: Platz (0 Kopf, 1 Brust, 2 Beine, 3 Füße) und Schutzpunkte. */
+  armor?: { slot: number; protection: number };
 }
 
 /** Ein Stapel im Inventar. `durability` gibt es nur bei Werkzeugen. */
@@ -45,12 +49,45 @@ register({ key: 'voxel:iron_ingot', name: 'Eisenbarren', maxStack: 64, label: 'E
 register({ key: 'voxel:apple', name: 'Apfel', maxStack: 64, label: 'Ap', color: '#c8322e', food: 4 });
 register({ key: 'voxel:raw_meat', name: 'Rohes Fleisch', maxStack: 64, label: 'Ro', color: '#e07a7a', food: 2 });
 register({ key: 'voxel:cooked_meat', name: 'Gebratenes Fleisch', maxStack: 64, label: 'Ge', color: '#8a4a20', food: 8 });
+register({ key: 'voxel:wool', name: 'Wolle', maxStack: 64, label: 'Wo', color: '#f2f2ee' });
+register({ key: 'voxel:gold_ingot', name: 'Goldbarren', maxStack: 64, label: 'Gb', color: '#f2c94c' });
+register({ key: 'voxel:crystal', name: 'Kristallsplitter', maxStack: 64, label: 'Kr', color: '#9ff0ff' });
 
 const MATERIAL_TIERS = [
   { id: 'wood', name: 'Holz', tier: 1, speed: 2, durability: 60, color: '#b8925c' },
   { id: 'stone', name: 'Stein', tier: 2, speed: 4, durability: 132, color: '#8e8e96' },
   { id: 'iron', name: 'Eisen', tier: 3, speed: 6, durability: 251, color: '#e2e2e8' },
+  { id: 'crystal', name: 'Kristall', tier: 4, speed: 8, durability: 400, color: '#9ff0ff' },
 ] as const;
+
+/** Schaden je Schwert-Stufe. Mit bloßer Hand sind es 1 Punkt. */
+const SWORD_DAMAGE: Record<(typeof MATERIAL_TIERS)[number]['id'], number> = { wood: 4, stone: 5, iron: 7, crystal: 9 };
+
+/** Schutzpunkte je Rüstungsteil (Kopf, Brust, Beine, Füße) aus Eisen und Kristall. */
+const ARMOR_MATERIALS = [
+  { id: 'iron', name: 'Eisen', color: '#e2e2e8', points: [2, 6, 5, 2] },
+  { id: 'crystal', name: 'Kristall', color: '#9ff0ff', points: [3, 8, 6, 3] },
+] as const;
+
+const ARMOR_PARTS = [
+  { kind: 'helmet', name: 'Helm', label: 'Hm' },
+  { kind: 'chestplate', name: 'Brustpanzer', label: 'Br' },
+  { kind: 'leggings', name: 'Beinschienen', label: 'Be' },
+  { kind: 'boots', name: 'Stiefel', label: 'St' },
+] as const;
+
+for (const m of ARMOR_MATERIALS) {
+  ARMOR_PARTS.forEach((part, slot) => {
+    register({
+      key: `voxel:${m.id}_${part.kind}`,
+      name: `${m.name}-${part.name}`,
+      maxStack: 1,
+      armor: { slot, protection: m.points[slot] },
+      label: part.label,
+      color: m.color,
+    });
+  });
+}
 
 const TOOL_KINDS = [
   { kind: 'pickaxe', name: 'Spitzhacke', label: 'Sp' },
@@ -69,6 +106,14 @@ for (const m of MATERIAL_TIERS) {
       color: m.color,
     });
   }
+  register({
+    key: `voxel:${m.id}_sword`,
+    name: `${m.name}-Schwert`,
+    maxStack: 1,
+    weapon: { damage: SWORD_DAMAGE[m.id], durability: m.durability },
+    label: 'Sw',
+    color: m.color,
+  });
 }
 
 /** Brennzeit in Sekunden je Brennstoff im Ofen. */
@@ -98,15 +143,27 @@ export function item(key: string): ItemDefinition {
 
 export const ITEM_LIST: readonly ItemDefinition[] = [...ITEMS.values()];
 
+/** Haltbarkeit eines Werkzeugs oder einer Waffe, 0 bei allem anderen. */
+export function maxDurability(key: string): number {
+  const def = ITEMS.get(key);
+  return def?.tool?.durability ?? def?.weapon?.durability ?? 0;
+}
+
+/** Schaden eines Schlags mit diesem Item, 0 wenn es keine Waffe ist. */
+export function attackDamage(key: string): number {
+  return ITEMS.get(key)?.weapon?.damage ?? 0;
+}
+
 /** Hunger-Punkte eines Items, 0 wenn es nicht essbar ist. */
 export function foodPoints(key: string): number {
   return ITEMS.get(key)?.food ?? 0;
 }
 
-/** Neuer Stapel; Werkzeuge bekommen volle Haltbarkeit. */
+/** Neuer Stapel; Werkzeuge und Waffen bekommen volle Haltbarkeit. */
 export function makeStack(key: string, count = 1, durability?: number): ItemStack {
   const def = item(key);
   const s: ItemStack = { key, count };
-  if (def.tool) s.durability = durability ?? def.tool.durability;
+  const wear = def.tool?.durability ?? def.weapon?.durability;
+  if (wear !== undefined) s.durability = durability ?? wear;
   return s;
 }

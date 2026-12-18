@@ -131,6 +131,13 @@ export class World {
     return c.blocks[(y * CHUNK_SIZE + (z - cz * CHUNK_SIZE)) * CHUNK_SIZE + (x - cx * CHUNK_SIZE)];
   }
 
+  /** Gepacktes Licht (Himmel und Block, siehe Lighting.ts) an dieser Stelle; null, wenn unbekannt. */
+  lightAt(x: number, y: number, z: number): number | null {
+    const loc = this.locate(x, y, z);
+    if (!loc || !loc.chunk.light) return null;
+    return loc.chunk.light[loc.index];
+  }
+
   /** Block-Entity an einer Position, falls vorhanden. */
   entityAt(x: number, y: number, z: number): BlockEntity | undefined {
     const loc = this.locate(x, y, z);

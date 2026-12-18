@@ -3,12 +3,18 @@ import { BlockRegistry } from '../blocks/BlockRegistry';
 import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, GENERATOR_VERSION } from './Config';
 import { parseGameMode, type GameMode } from './GameMode';
 import { playSfx } from '../audio/SoundFx';
-import { Animals } from '../entities/Animals';
+import { Animals, type AnimalKind } from '../entities/Animals';
+import { Hostiles } from '../entities/Hostiles';
+import { bedSpawnPoint, MORNING_TIME, parseBed, sleepBlocker, SLEEP_SAFE_RADIUS, type BedPos } from '../gameplay/Bed';
 import { InputManager } from '../engine/InputManager';
 import { InteractionSystem, HOTBAR_SIZE } from '../gameplay/InteractionSystem';
 import { MAX_HEALTH, MAX_HUNGER, Survival } from '../gameplay/Survival';
 import { ItemContainer, type Cursor } from '../inventory/ItemContainer';
-import { hasItem, makeStack } from '../items/Items';
+import { hasItem, makeStack, type ItemStack } from '../items/Items';
+import { armorSlotOf, damageAfterArmor, protectionOf } from '../gameplay/Armor';
+import { ItemDrops } from '../entities/ItemDrops';
+import { BreakParticles } from '../entities/Particles';
+import { tileAverageColor } from '../blocks/TextureAtlas';
 import { WorldPersistence } from '../persistence/WorldPersistence';
 import type { PlayerSave, SaveStore, WorldMeta } from '../persistence/SaveStore';
 import { WorkerPool } from '../meshing/WorkerPool';
@@ -45,6 +51,13 @@ export class Game {
   readonly survival = new Survival();
   readonly day = new DayCycle();
   readonly animals: Animals;
+  readonly hostiles: Hostiles;
+  /** Gegenstände in der Welt (abgebaute Blöcke, fallen gelassene Items). */
+  readonly drops: ItemDrops;
+  /** Bruchstücke beim Abbauen. */
+  readonly fx: BreakParticles;
+  /** Rüstung: Kopf, Brust, Beine, Füße. */
+  readonly armor = new ItemContainer(4);
   /** Faktor auf die Mausbewegung (Einstellung). */
   mouseSensitivity = 1;
   /** Spielmodus der Welt; wird beim Laden festgelegt (siehe `enablePersistence`). */
@@ -65,6 +78,8 @@ export class Game {
   /** Gespeicherte Stelle, an der das Spiel fortgesetzt wird (nur bis zum ersten Start). */
   private resumeTarget: [number, number] | null = null;
   private persistence: WorldPersistence | null = null;
+  /** Bett, auf dem man nach dem Tod erscheint (null = am Spawnpunkt). */
+  private bedSpawn: BedPos | null = null;
 
   constructor(canvas: HTMLCanvasElement, readonly seed: string, viewDistance = DEFAULT_VIEW_DISTANCE) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -77,16 +92,22 @@ export class Game {
     this.pool = new WorkerPool(workers);
     this.chunks = new ChunkManager(this.world, this.scene, this.pool, this.materials, seed, viewDistance);
     this.setViewDistance(viewDistance);
-    this.animals = new Animals(this.scene, this.world, () => this.onAnimalKilled());
+    this.animals = new Animals(this.scene, this.world, (kind) => this.onAnimalKilled(kind));
+    this.hostiles = new Hostiles(this.scene, this.world, { onHitPlayer: (n) => this.hurtPlayer(n) });
+    this.drops = new ItemDrops(this.scene, this.world);
+    this.fx = new BreakParticles(this.scene);
     this.interaction = new InteractionSystem(this.world, this.player, this.scene, this.inventory, {
       onSelect: () => {},
       onStation: (id, x, y, z) => this.openStation(id, x, y, z),
+      onBed: (x, y, z) => this.onBed(x, y, z),
+      onBroken: (x, y, z, id, drops) => this.onBroken(x, y, z, id, drops),
       onEat: (points) => this.eat(points),
       notify: (text) => this.hud.notify(text),
-    }, this.animals);
+    }, this.animals, this.hostiles);
     this.screens = new ScreenController({
       inventory: this.inventory,
       cursor: this.cursor,
+      armor: this.armor,
       onOpenChange: (open) => {
         if (open && document.pointerLockElement) document.exitPointerLock();
         this.onUiChange?.();
@@ -136,6 +157,8 @@ export class Game {
       health: this.survival.health,
       hunger: this.survival.hunger,
       inventory: this.inventory.slots.map((s) => (s ? { ...s } : null)),
+      bed: this.bedSpawn,
+      armor: this.armor.slots.map((s) => (s ? { ...s } : null)),
     };
     return this.persistence.save(player, this.day.time, this.gameMode).catch(() => this.hud.notify('Speichern fehlgeschlagen'));
   }
@@ -161,6 +184,10 @@ export class Game {
         if (s && hasItem(s.key)) this.inventory.set(i, { ...s });
       });
       this.fallPeak = this.player.pos[1];
+      this.bedSpawn = parseBed(pl.bed);
+      pl.armor?.slice(0, this.armor.size).forEach((s, i) => {
+        if (s && armorSlotOf(s.key) === i) this.armor.set(i, { ...s });
+      });
     }
     this.day.time = meta.dayTime;
     if (meta.generatorVersion !== GENERATOR_VERSION) {
@@ -195,10 +222,60 @@ export class Game {
     return false;
   }
 
-  /** Tiere geben rohes Fleisch, 1 bis 3 Stück. */
-  private onAnimalKilled(): void {
+  /** Tiere geben rohes Fleisch, 1 bis 3 Stück; Schafe zusätzlich Wolle, 1 bis 2 Stück. */
+  private onAnimalKilled(kind: AnimalKind): void {
     const n = 1 + Math.floor(Math.random() * 3);
     if (this.inventory.add(makeStack('voxel:raw_meat', n))) this.hud.notify('Inventar voll');
+    if (kind === 'sheep') {
+      const w = 1 + Math.floor(Math.random() * 2);
+      if (this.inventory.add(makeStack('voxel:wool', w))) this.hud.notify('Inventar voll');
+    }
+  }
+
+  /** Abgebauter Block: Bruchstücke fliegen auf, die Items fallen in die Welt. */
+  private onBroken(x: number, y: number, z: number, id: number, drops: ItemStack[]): void {
+    this.fx.burst(x + 0.5, y + 0.5, z + 0.5, tileAverageColor(BlockRegistry.get(id).tiles.side), 12);
+    for (const d of drops) {
+      this.drops.spawn(d, x + 0.25 + Math.random() * 0.5, y + 0.3, z + 0.25 + Math.random() * 0.5, [0, 1.5, 0], 0.5);
+    }
+  }
+
+  /** Q: einen Gegenstand aus der gewählten Hotbar-Zelle fallen lassen, in Blickrichtung. */
+  private dropHeld(): void {
+    const sel = this.interaction.selected;
+    const s = this.inventory.get(sel);
+    if (!s) return;
+    const p = this.player;
+    const cp = Math.cos(p.pitch);
+    const dir: [number, number, number] = [-Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp];
+    this.inventory.consume(sel, 1);
+    this.drops.spawn({ ...s, count: 1 }, p.pos[0], p.pos[1] + p.eyeHeight - 0.3, p.pos[2],
+      [dir[0] * 4, dir[1] * 4 + 1, dir[2] * 4], 1.2);
+  }
+
+  /** Schaden für den Spieler: Rüstung mindert ihn, dann Treffer-Geräusch und rotes Aufblinken. */
+  private hurtPlayer(amount: number): void {
+    const reduced = damageAfterArmor(amount, protectionOf(this.armor.slots));
+    if (this.survival.damage(reduced)) {
+      playSfx('hurt');
+      this.hud.flashHurt();
+    }
+  }
+
+  /**
+   * Rechtsklick auf ein Bett: setzt den Respawnpunkt. Nachts und ohne Gegner in der Nähe wird geschlafen,
+   * die Zeit springt dann zum Morgen.
+   */
+  private onBed(x: number, y: number, z: number): void {
+    this.bedSpawn = [x, y, z];
+    const p = this.player.pos;
+    const blocker = sleepBlocker(this.day.daylight, this.hostiles.nearby(p[0], p[2], SLEEP_SAFE_RADIUS));
+    if (blocker) {
+      this.hud.notify(`Respawnpunkt gesetzt · ${blocker}`);
+    } else {
+      this.day.time = MORNING_TIME;
+      this.hud.notify('Du hast geschlafen – ein neuer Morgen');
+    }
   }
 
   /**
@@ -267,7 +344,7 @@ export class Game {
     if (p.onGround || p.flying || p.inWater) {
       if (this.airborne && p.onGround) {
         const dmg = Math.ceil(this.fallPeak - p.pos[1] - SAFE_FALL);
-        if (dmg > 0 && this.survival.damage(dmg)) playSfx('hurt');
+        if (dmg > 0) this.hurtPlayer(dmg);
       }
       this.airborne = false;
       this.fallPeak = p.pos[1];
@@ -279,12 +356,16 @@ export class Game {
 
   /** Nach dem Tod: Neustart am Spawnpunkt mit vollen Werten. Das Inventar bleibt. */
   private respawn() {
-    this.player.pos = [this.spawnTarget[0] + 0.5, 90, this.spawnTarget[1] + 0.5];
+    // Am Bett, wenn es noch steht und sein Chunk geladen ist; sonst am Spawnpunkt
+    const bed = bedSpawnPoint(this.bedSpawn, (x, y, z) => this.world.getBlock(x, y, z));
+    const [x, z] = bed ? [bed[0], bed[2]] : [this.spawnTarget[0] + 0.5, this.spawnTarget[1] + 0.5];
+    this.player.pos = [x, bed ? bed[1] : 90, z];
     this.player.vel = [0, 0, 0];
     this.survival.reset();
+    this.hostiles.clear();
     this.fallPeak = this.player.pos[1];
     this.airborne = false;
-    this.hud.notify('Du bist gestorben – Neustart am Spawnpunkt');
+    this.hud.notify(bed ? 'Du bist gestorben – Neustart am Bett' : 'Du bist gestorben – Neustart am Spawnpunkt');
   }
 
   private frame() {
@@ -319,6 +400,7 @@ export class Game {
         p.yaw -= inp.mouseDX * sens;
         p.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p.pitch - inp.mouseDY * sens));
         if (inp.wasPressed('KeyG')) p.flying = !p.flying;
+        if (inp.wasPressed('KeyQ')) this.dropHeld();
         p.update(dt, {
           forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
           strafe: (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0),
@@ -337,6 +419,9 @@ export class Game {
       this.survival.tick(dt, p.moving, sprinting);
       this.trackFall();
       this.animals.update(dt, p.pos[0], p.pos[2], this.chunks.viewDistance);
+      this.drops.update(dt, p.pos[0], p.pos[1], p.pos[2], this.inventory);
+      this.fx.update(dt);
+      this.hostiles.update(dt, p.pos[0], p.pos[1], p.pos[2], this.chunks.viewDistance, this.day.daylight, this.gameMode === 'survival');
       if (this.survival.dead) this.respawn();
     }
     this.applyAtmosphere();
@@ -359,7 +444,7 @@ export class Game {
         `Chunks geladen ${this.world.chunks.size} · Meshes ${s.meshed} · gen ${s.generating} · mesh ${s.meshing} · Warteschl. ${s.queued}`,
         `Draw Calls ${i.render.calls} · Dreiecke ${i.render.triangles} · Geometrien ${i.memory.geometries}`,
         mem ? `JS-Heap ${(mem / 1048576).toFixed(0)} MB` : '',
-        `Tageszeit ${this.day.label} · Tiere ${this.animals.list.length}`,
+        `Tageszeit ${this.day.label} · Tiere ${this.animals.list.length} · Gegner ${this.hostiles.list.length}`,
         `Ziel ${this.interaction.target ? BlockRegistry.get(this.world.getBlock(this.interaction.target.x, this.interaction.target.y, this.interaction.target.z)).name : '-'} · Seed "${this.seed}"`,
       ].filter(Boolean).join('\n');
     });
