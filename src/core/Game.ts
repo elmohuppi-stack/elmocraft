@@ -25,6 +25,8 @@ import { World } from '../world/World';
 const INVENTORY_SIZE = 36;
 /** Ab so viel Höhe (in Blöcken) fügt ein Sturz Schaden zu. */
 const SAFE_FALL = 3;
+/** Wie weit (in Blöcken) rund um den Startpunkt nach einer freien Stelle gesucht wird. */
+const SPAWN_SEARCH_RADIUS = 24;
 
 export class Game {
   readonly renderer: WebGLRenderer;
@@ -185,6 +187,27 @@ export class Game {
     if (this.inventory.add(makeStack('voxel:raw_meat', n))) this.hud.notify('Inventar voll');
   }
 
+  /**
+   * Sucht einen Spawnpunkt rund um (sx, sz): zuerst eine freie Stelle, im zweiten Durchlauf
+   * irgendeinen begehbaren Untergrund. Ringe werden von innen nach außen durchsucht. Ist ein
+   * Feld noch nicht geladen, wird gewartet, damit nicht eine schlechtere Stelle gewählt wird.
+   */
+  private findSpawnSpot(p: Player, sx: number, sz: number): boolean {
+    for (const strict of [true, false]) {
+      for (let r = 0; r <= SPAWN_SEARCH_RADIUS; r++) {
+        for (let dz = -r; dz <= r; dz++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+            const x = sx + dx, z = sz + dz;
+            if (!this.world.isLoadedAt(x, z)) return false;
+            if (p.spawnAt(this.world, x, z, strict)) return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   /** Spiralförmig nach einem Landpunkt (Gras/Sand über Meer) suchen. */
   private findLandNear(): [number, number] {
     const t = new TerrainGenerator(this.seed);
@@ -261,7 +284,7 @@ export class Game {
     const [sx, sz] = this.resumeTarget ?? this.spawnTarget;
     if (!this.spawned && this.world.isLoadedAt(sx, sz)
         && this.world.getChunk(Math.floor(sx / 16), Math.floor(sz / 16))!.opaque) {
-      if (p.spawnAt(this.world, sx, sz)) {
+      if (this.findSpawnSpot(p, sx, sz)) {
         this.spawned = true;
         this.resumeTarget = null;
         this.fallPeak = p.pos[1];

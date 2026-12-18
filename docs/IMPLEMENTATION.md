@@ -86,7 +86,7 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - Aufrechte AABB (0,6 × 1,8), Augenhöhe 1,62 (geschlichen 1,37). Schleichen liegt auf C, nicht auf Strg: Strg+W schließt den Browser-Tab und Strg+Klick ist auf dem Mac ein Rechtsklick.
 - Bewegung achsenweise (X, Z, Y) in Teilschritten von höchstens 0,4 Blöcken, damit hohe Geschwindigkeiten keine Blöcke überspringen. Kollision direkt gegen die Voxel-Daten.
 - Schwerkraft, Sprung, Fallgeschwindigkeitslimit, Rennen, Schleichen, Schwimmen (reduzierte Schwerkraft, Widerstand) und ein Flugmodus zum Testen.
-- Steht der Spieler über einem nicht geladenen Chunk, pausiert die Physik. Der Spawn erfolgt erst, wenn der Chunk geladen und gemesht ist, auf dem obersten festen Block eines nahen Landpunkts.
+- Steht der Spieler über einem nicht geladenen Chunk, pausiert die Physik. Der Spawn erfolgt erst, wenn der Chunk geladen und gemesht ist, auf dem obersten festen Block eines nahen Landpunkts. Die Suche (`Game.findSpawnSpot`, Radius 24) nimmt zuerst eine freie Stelle: auf dem Untergrund kein Laub und kein Holz, und im Umkreis von zwei Blöcken kein fester Block auf Körperhöhe (sonst steht man zwischen Stämmen). Gibt es keine solche Stelle, nimmt sie irgendeinen begehbaren Untergrund. Die Suche wartet, bis alle Felder im Radius geladen sind.
 - Noch offen: Stufen-/Hangbehandlung, Kantenschutz beim Schleichen, Fallschaden.
 
 ## Interaktion
