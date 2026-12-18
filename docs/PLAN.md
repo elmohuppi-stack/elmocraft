@@ -57,6 +57,7 @@ Die Wochenangaben des ursprünglichen Plans sind durch die neue Reihenfolge erse
 4. ~~**Sprint 6b:**~~ umgesetzt: Gesundheit und Hunger, Fallschaden, Tag/Nacht, Apfel, rohes und gebratenes Fleisch, Entity-Grundgerüst (`VoxelBody`) mit Schwein und Schaf, Soundeffekte. Offen: Balancing (Hungerrate, Tierspawn), Tiere sehen noch aus wie Quader, Tiere sind nicht mit Blocklicht beleuchtet.
 5. **Sprint 7:** erledigt. Persistenz (IndexedDB, Weltpalette, Generatorversion, Block-Entities, Inventar, Spielerstand, Autosave alle 30 s), Hauptmenü mit gespeicherten Welten, neuer Welt und Löschen, Einstellungen (Sichtweite, Mausempfindlichkeit, Soundeffekte) und Performance-Messung. Ergebnisse siehe [IMPLEMENTATION.md](IMPLEMENTATION.md).
 6. **Sprint 8:** Browser-Tests mit echter Maus, Balancing, Deployment, Doku.
+7. **Nach dem MVP:** Ideen und Reihenfolge für Sprint 9 ff. (Gegner, Erze, Bauen, lebendige Welt) siehe [FEATURE-IDEEN.md](FEATURE-IDEEN.md).
 
 ## Risiken
 
