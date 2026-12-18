@@ -6,7 +6,7 @@ export const TILE_NAMES = [
   'leaves', 'coal_ore', 'iron_ore', 'snow', 'cactus_top', 'cactus_side', 'planks',
   'glass', 'bedrock', 'gravel',
   'workbench_top', 'workbench_side', 'furnace_side', 'furnace_front', 'chest_top', 'chest_side',
-  'torch',
+  'torch', 'bed_top', 'bed_side',
 ] as const;
 export type TileName = (typeof TILE_NAMES)[number];
 
@@ -86,6 +86,17 @@ function pixel(name: TileName, x: number, y: number): RGBA {
         return y <= 3 ? shade([255, 230, 120], 1) : shade([255, 150, 40], 1);
       }
       return shade([0, 0, 0], 1, 0);
+    }
+    case 'bed_top': {
+      // Kissen oben, Decke darunter; y = Abstand von oben
+      const pillow = y <= 4 && x >= 2 && x <= 13;
+      const edge = x === 0 || x === 15 || y === 0 || y === 15;
+      return pillow ? shade([240, 236, 230], vary(s, x, y, 0.03)) : shade([176, 44, 44], (edge ? 0.7 : 1) * vary(s, x, y, 0.05));
+    }
+    case 'bed_side': {
+      // Unten Holzrahmen, oben die rote Decke
+      const frame = y >= 11;
+      return frame ? shade([140, 100, 62], (y === 11 ? 0.8 : 1) * vary(s, x, y, 0.05)) : shade([176, 44, 44], (x % 6 === 0 ? 0.85 : 1) * vary(s, x, y, 0.05));
     }
     case 'chest_side': {
       const band = y === 7 || y === 8;

@@ -1,6 +1,7 @@
 import { BoxGeometry, Color, Group, Mesh, MeshLambertMaterial, Scene } from 'three';
 import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
+import { rayBox } from '../engine/rayBox';
 import { VoxelBody } from '../engine/VoxelBody';
 import type { World } from '../world/World';
 
@@ -200,22 +201,12 @@ export class Animals {
     let best: RayBeast | null = null;
     const hw = WIDTH / 2;
     for (const a of this.list) {
-      const min = [a.pos[0] - hw, a.pos[1], a.pos[2] - hw];
-      const max = [a.pos[0] + hw, a.pos[1] + HEIGHT, a.pos[2] + hw];
-      const o = [ox, oy, oz], d = [dx, dy, dz];
-      let tmin = 0, tmax = maxDist, ok = true;
-      for (let i = 0; i < 3 && ok; i++) {
-        if (Math.abs(d[i]) < 1e-9) {
-          if (o[i] < min[i] || o[i] > max[i]) ok = false;
-        } else {
-          let t1 = (min[i] - o[i]) / d[i], t2 = (max[i] - o[i]) / d[i];
-          if (t1 > t2) [t1, t2] = [t2, t1];
-          tmin = Math.max(tmin, t1);
-          tmax = Math.min(tmax, t2);
-          if (tmin > tmax) ok = false;
-        }
-      }
-      if (ok && (!best || tmin < best.dist)) best = { animal: a, dist: tmin };
+      const dist = rayBox(
+        [ox, oy, oz], [dx, dy, dz],
+        [a.pos[0] - hw, a.pos[1], a.pos[2] - hw], [a.pos[0] + hw, a.pos[1] + HEIGHT, a.pos[2] + hw],
+        maxDist,
+      );
+      if (dist !== null && (!best || dist < best.dist)) best = { animal: a, dist };
     }
     return best;
   }

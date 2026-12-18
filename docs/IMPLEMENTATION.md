@@ -199,6 +199,16 @@ Gemessen in der eingebauten Browser-Ansicht (Chromium, kein echter Pointer Lock,
 
 Beim Laden neuer Chunks sinkt die Bildrate kurzzeitig; sobald die Warteschlange leer ist, läuft das Spiel wieder mit dem Anzeigetakt. Langzeittest (`e2e/longrun.e2e.ts`, 10 Minuten, Spieler fliegt im Kreis um den Spawn, dadurch laden und entladen sich ständig Chunks): Nach einer Aufwärmphase von rund 40 s bleibt der Speicher flach. JS-Heap plus Typed-Array-Speicher schwankt zwischen 54 und 72 MB ohne Trend, die Chunk-Zahl bleibt bei 246 bis 255, die GPU-Geometrien schwanken zwischen 120 und 270. Keine Seitenfehler. Die Bildrate im Headless-Chromium mit SwiftShader lag bei etwa 48 pro Sekunde und ist nicht mit Referenzhardware vergleichbar. Ergebnisse werden in `test-results/longrun.json` geschrieben.
 
+## Sprint 9: Gefahr (`entities/Hostiles.ts`, `gameplay/Bed.ts`)
+
+Umsetzung der Features F1 bis F3 aus [FEATURE-IDEEN.md](FEATURE-IDEEN.md).
+
+- **Nachtgegner (F1):** Gegner „Schleicher“, dunkle Figur mit roten Augen, 10 Lebenspunkte, Angriff mit 2 Punkten (ein Herz) alle 1 s im Nahkampf. Sie spawnen nur an Standflächen (fester Block mit zwei freien Blöcken darüber, auch Höhlenböden) im Dunkeln: Blocklicht ≤ 7 und Himmelslicht ≤ 7, oder Tageslicht unter 0,35. Verfolgung ab 14 Blöcken, sonst Umherirren. Im Hellen verschwinden sie nach 4 s, ab 48 Blöcken Entfernung ebenfalls. Obergrenze 8. Im Kreativmodus gibt es keine Gegner. Gegner werden nicht gespeichert (wie Tiere).
+- **Schwert und Kampf (F2):** Holz-, Stein- und Eisenschwert (Schaden 4, 5, 7; Haltbarkeit wie die Werkzeuge). Ein Schlag mit dem Schwert nutzt es ab. Gegner und Tiere reagieren gleich: Rückstoß und rotes Aufblinken beim Gegner. Der Spieler blinkt rot, wenn er Schaden nimmt (HUD-Schleier).
+- **Bett (F3):** Rezept an der Werkbank aus drei Wolle und drei Brettern. Wolle fällt beim Schaf (1 bis 2 Stück) zusätzlich zum Fleisch. Rechtsklick auf das Bett setzt den Respawnpunkt. Nachts (Tageslicht unter 0,5) und ohne Gegner im Umkreis von 24 Blöcken springt die Zeit zum Morgen. Nach dem Tod erscheint man auf dem Bett, wenn es noch steht und sein Chunk geladen ist; sonst am Spawnpunkt. Die Bettposition wird im Spielerstand gespeichert.
+
+Entscheidungen: Gegner-Schaden und Werte sind Vorschläge zum Ausprobieren, nicht balanciert. Das Bett ist ein voller Würfel mit eigener Textur, keine halbe Höhe wie in Minecraft (Nicht-Würfel-Geometrie folgt mit F11). Der Friedlich-Schalter aus F1 fehlt noch.
+
 ## Tests (`tests/`, Vitest)
 
 - Generator-Stabilität: Golden-Hashes je `GENERATOR_VERSION`; Verbot engine-abhängiger `Math`-Funktionen im Generator.
@@ -209,7 +219,7 @@ Beim Laden neuer Chunks sinkt die Bildrate kurzzeitig; sobald die Warteschlange 
 - Inventar: Stapeln, Rest bei vollem Inventar, `canAddAll`, Slot-Klicks (aufnehmen, tauschen, halbieren, Filter).
 - Rezepte: Muster unabhängig von der Position, Zutatenliste, Werkbank-Rezepte nicht im 2×2-Raster, Verbrauch und Werkzeug-Haltbarkeit.
 - Abbau: Abbauzeit mit und ohne Werkzeug, Mindeststufen für Drops, Grundgestein.
-- Überleben: Hunger und Heilung, Schaden mit Schutzzeit, Essen, Tod. Tag-Nacht: Tageszeit, Tageslicht und Bezeichnung. `VoxelBody`: Fall auf den Boden, Wand, Kollision. Tiere: Treffer-Raycast, Schaden und Tod, Drop.
+- Überleben: Hunger und Heilung, Schaden mit Schutzzeit, Essen, Tod. Tag-Nacht: Tageszeit, Tageslicht und Bezeichnung. `VoxelBody`: Fall auf den Boden, Wand, Kollision. Tiere: Treffer-Raycast, Schaden und Tod, Drop. Gegner (Sprint 9): Dunkelheit-Regel, Spawn nur im Dunkeln, Angriff und Abklingzeit, Verschwinden im Hellen, Kreativmodus ohne Gegner. Bett: Schlaf-Sperren, Respawnpunkt aus gespeicherten Daten. Schwerter: Rezepte, Schaden je Material, Haltbarkeit.
 - Licht: Himmelslicht in Säulen, Dach und Schatten, Wasser, Übergabe über die Chunk-Grenze, Blocklicht mit Abnahme, Wände blockieren, Lichtkante erkennt nur Randänderungen.
 - Mesher mit Licht: unterschiedliches Licht trennt Flächen, Fackeln als gekreuzte Flächen im transparenten Mesh, Stein neben Fackel bleibt sichtbar.
 - Block-Entities: Ofen-Schmelzen und Brennstoff, Ausgabegrenze, Entity bleibt mit verändertem Chunk erhalten, Blockwechsel entfernt Entity.

@@ -3,7 +3,9 @@ import { BlockRegistry } from '../blocks/BlockRegistry';
 import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, GENERATOR_VERSION } from './Config';
 import { parseGameMode, type GameMode } from './GameMode';
 import { playSfx } from '../audio/SoundFx';
-import { Animals } from '../entities/Animals';
+import { Animals, type AnimalKind } from '../entities/Animals';
+import { Hostiles } from '../entities/Hostiles';
+import { bedSpawnPoint, MORNING_TIME, parseBed, sleepBlocker, SLEEP_SAFE_RADIUS, type BedPos } from '../gameplay/Bed';
 import { InputManager } from '../engine/InputManager';
 import { InteractionSystem, HOTBAR_SIZE } from '../gameplay/InteractionSystem';
 import { MAX_HEALTH, MAX_HUNGER, Survival } from '../gameplay/Survival';
@@ -45,6 +47,7 @@ export class Game {
   readonly survival = new Survival();
   readonly day = new DayCycle();
   readonly animals: Animals;
+  readonly hostiles: Hostiles;
   /** Faktor auf die Mausbewegung (Einstellung). */
   mouseSensitivity = 1;
   /** Spielmodus der Welt; wird beim Laden festgelegt (siehe `enablePersistence`). */
@@ -65,6 +68,8 @@ export class Game {
   /** Gespeicherte Stelle, an der das Spiel fortgesetzt wird (nur bis zum ersten Start). */
   private resumeTarget: [number, number] | null = null;
   private persistence: WorldPersistence | null = null;
+  /** Bett, auf dem man nach dem Tod erscheint (null = am Spawnpunkt). */
+  private bedSpawn: BedPos | null = null;
 
   constructor(canvas: HTMLCanvasElement, readonly seed: string, viewDistance = DEFAULT_VIEW_DISTANCE) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -77,13 +82,15 @@ export class Game {
     this.pool = new WorkerPool(workers);
     this.chunks = new ChunkManager(this.world, this.scene, this.pool, this.materials, seed, viewDistance);
     this.setViewDistance(viewDistance);
-    this.animals = new Animals(this.scene, this.world, () => this.onAnimalKilled());
+    this.animals = new Animals(this.scene, this.world, (kind) => this.onAnimalKilled(kind));
+    this.hostiles = new Hostiles(this.scene, this.world, { onHitPlayer: (n) => this.hurtPlayer(n) });
     this.interaction = new InteractionSystem(this.world, this.player, this.scene, this.inventory, {
       onSelect: () => {},
       onStation: (id, x, y, z) => this.openStation(id, x, y, z),
+      onBed: (x, y, z) => this.onBed(x, y, z),
       onEat: (points) => this.eat(points),
       notify: (text) => this.hud.notify(text),
-    }, this.animals);
+    }, this.animals, this.hostiles);
     this.screens = new ScreenController({
       inventory: this.inventory,
       cursor: this.cursor,
@@ -136,6 +143,7 @@ export class Game {
       health: this.survival.health,
       hunger: this.survival.hunger,
       inventory: this.inventory.slots.map((s) => (s ? { ...s } : null)),
+      bed: this.bedSpawn,
     };
     return this.persistence.save(player, this.day.time, this.gameMode).catch(() => this.hud.notify('Speichern fehlgeschlagen'));
   }
@@ -161,6 +169,7 @@ export class Game {
         if (s && hasItem(s.key)) this.inventory.set(i, { ...s });
       });
       this.fallPeak = this.player.pos[1];
+      this.bedSpawn = parseBed(pl.bed);
     }
     this.day.time = meta.dayTime;
     if (meta.generatorVersion !== GENERATOR_VERSION) {
@@ -195,10 +204,38 @@ export class Game {
     return false;
   }
 
-  /** Tiere geben rohes Fleisch, 1 bis 3 Stück. */
-  private onAnimalKilled(): void {
+  /** Tiere geben rohes Fleisch, 1 bis 3 Stück; Schafe zusätzlich Wolle, 1 bis 2 Stück. */
+  private onAnimalKilled(kind: AnimalKind): void {
     const n = 1 + Math.floor(Math.random() * 3);
     if (this.inventory.add(makeStack('voxel:raw_meat', n))) this.hud.notify('Inventar voll');
+    if (kind === 'sheep') {
+      const w = 1 + Math.floor(Math.random() * 2);
+      if (this.inventory.add(makeStack('voxel:wool', w))) this.hud.notify('Inventar voll');
+    }
+  }
+
+  /** Schaden für den Spieler: Treffer-Geräusch und rotes Aufblinken. */
+  private hurtPlayer(amount: number): void {
+    if (this.survival.damage(amount)) {
+      playSfx('hurt');
+      this.hud.flashHurt();
+    }
+  }
+
+  /**
+   * Rechtsklick auf ein Bett: setzt den Respawnpunkt. Nachts und ohne Gegner in der Nähe wird geschlafen,
+   * die Zeit springt dann zum Morgen.
+   */
+  private onBed(x: number, y: number, z: number): void {
+    this.bedSpawn = [x, y, z];
+    const p = this.player.pos;
+    const blocker = sleepBlocker(this.day.daylight, this.hostiles.nearby(p[0], p[2], SLEEP_SAFE_RADIUS));
+    if (blocker) {
+      this.hud.notify(`Respawnpunkt gesetzt · ${blocker}`);
+    } else {
+      this.day.time = MORNING_TIME;
+      this.hud.notify('Du hast geschlafen – ein neuer Morgen');
+    }
   }
 
   /**
@@ -267,7 +304,7 @@ export class Game {
     if (p.onGround || p.flying || p.inWater) {
       if (this.airborne && p.onGround) {
         const dmg = Math.ceil(this.fallPeak - p.pos[1] - SAFE_FALL);
-        if (dmg > 0 && this.survival.damage(dmg)) playSfx('hurt');
+        if (dmg > 0) this.hurtPlayer(dmg);
       }
       this.airborne = false;
       this.fallPeak = p.pos[1];
@@ -279,12 +316,16 @@ export class Game {
 
   /** Nach dem Tod: Neustart am Spawnpunkt mit vollen Werten. Das Inventar bleibt. */
   private respawn() {
-    this.player.pos = [this.spawnTarget[0] + 0.5, 90, this.spawnTarget[1] + 0.5];
+    // Am Bett, wenn es noch steht und sein Chunk geladen ist; sonst am Spawnpunkt
+    const bed = bedSpawnPoint(this.bedSpawn, (x, y, z) => this.world.getBlock(x, y, z));
+    const [x, z] = bed ? [bed[0], bed[2]] : [this.spawnTarget[0] + 0.5, this.spawnTarget[1] + 0.5];
+    this.player.pos = [x, bed ? bed[1] : 90, z];
     this.player.vel = [0, 0, 0];
     this.survival.reset();
+    this.hostiles.clear();
     this.fallPeak = this.player.pos[1];
     this.airborne = false;
-    this.hud.notify('Du bist gestorben – Neustart am Spawnpunkt');
+    this.hud.notify(bed ? 'Du bist gestorben – Neustart am Bett' : 'Du bist gestorben – Neustart am Spawnpunkt');
   }
 
   private frame() {
@@ -337,6 +378,7 @@ export class Game {
       this.survival.tick(dt, p.moving, sprinting);
       this.trackFall();
       this.animals.update(dt, p.pos[0], p.pos[2], this.chunks.viewDistance);
+      this.hostiles.update(dt, p.pos[0], p.pos[1], p.pos[2], this.chunks.viewDistance, this.day.daylight, this.gameMode === 'survival');
       if (this.survival.dead) this.respawn();
     }
     this.applyAtmosphere();
@@ -359,7 +401,7 @@ export class Game {
         `Chunks geladen ${this.world.chunks.size} · Meshes ${s.meshed} · gen ${s.generating} · mesh ${s.meshing} · Warteschl. ${s.queued}`,
         `Draw Calls ${i.render.calls} · Dreiecke ${i.render.triangles} · Geometrien ${i.memory.geometries}`,
         mem ? `JS-Heap ${(mem / 1048576).toFixed(0)} MB` : '',
-        `Tageszeit ${this.day.label} · Tiere ${this.animals.list.length}`,
+        `Tageszeit ${this.day.label} · Tiere ${this.animals.list.length} · Gegner ${this.hostiles.list.length}`,
         `Ziel ${this.interaction.target ? BlockRegistry.get(this.world.getBlock(this.interaction.target.x, this.interaction.target.y, this.interaction.target.z)).name : '-'} · Seed "${this.seed}"`,
       ].filter(Boolean).join('\n');
     });

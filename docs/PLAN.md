@@ -46,6 +46,7 @@ Die meiste technische Sorgfalt gehört in die Voxel-Engine, nicht in die ersten 
 | 6b Survival und Atmosphäre | Gesundheit, Hunger, Nahrung, Tag/Nacht, Entity-Grundgerüst mit Tieren, Sound | Erstes Survival-Spiel | umgesetzt (L5); Feinschliff offen |
 | 7 Speicherung und Polish | IndexedDB mit Weltpalette, Block-Entities, Menüs, Einstellungen, Performance | Dauerhaft spielbarer MVP | erledigt (L7): Persistenz, Hauptmenü mit Welt-Verwaltung, Einstellungen, Performance gemessen |
 | 8 Test und Release | Browser-/Performance-Tests, Balance, Deployment, Doku | Erste Veröffentlichung | offen (nächster Sprint) |
+| 9 Gefahr | Nachtgegner, Schwert, Bett (F1–F3 aus [FEATURE-IDEEN.md](FEATURE-IDEEN.md)) | Die Nacht ist spannend | umgesetzt (Prototyp); Balancing und Friedlich-Schalter offen |
 
 Die Wochenangaben des ursprünglichen Plans sind durch die neue Reihenfolge ersetzt. Realistisch liegt der MVP bei etwa 16–20 Wochen (siehe [DECISIONS.md](DECISIONS.md)).
 

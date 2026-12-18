@@ -11,6 +11,14 @@ export class HUD {
   private foodFill = document.querySelector<HTMLElement>('#stats .food > div')!;
   private noticeEl = document.getElementById('notice')!;
   private noticeTimer = 0;
+  /** Roter Schleier beim Treffer. */
+  private hurtEl = (() => {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;inset:0;background:rgba(200,0,0,0.35);pointer-events:none;opacity:0;transition:opacity 0.3s;z-index:5';
+    document.body.append(el);
+    return el;
+  })();
+  private hurtTimer = 0;
   private hotbar: SlotView[] = [];
   private frames = 0;
   private acc = 0;
@@ -45,6 +53,13 @@ export class HUD {
   setStats(health: number, hunger: number) {
     this.hpFill.style.width = `${Math.max(0, (health / MAX_HEALTH) * 100)}%`;
     this.foodFill.style.width = `${Math.max(0, (hunger / MAX_HUNGER) * 100)}%`;
+  }
+
+  /** Kurzes rotes Aufblinken, wenn der Spieler Schaden nimmt. */
+  flashHurt() {
+    this.hurtEl.style.opacity = '1';
+    window.clearTimeout(this.hurtTimer);
+    this.hurtTimer = window.setTimeout(() => (this.hurtEl.style.opacity = '0'), 150);
   }
 
   /** Kurze Meldung unten am Bildschirm, z. B. „Inventar voll“. */

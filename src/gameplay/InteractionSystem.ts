@@ -4,8 +4,9 @@ import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
 import type { InputManager } from '../engine/InputManager';
 import type { Animals } from '../entities/Animals';
+import type { Hostiles } from '../entities/Hostiles';
 import type { ItemContainer } from '../inventory/ItemContainer';
-import { foodPoints, hasItem, item, makeStack, type ItemStack, type ToolProps } from '../items/Items';
+import { attackDamage, foodPoints, hasItem, item, makeStack, type ItemStack, type ToolProps } from '../items/Items';
 import type { Player } from '../player/Player';
 import { CHUNK_HEIGHT } from '../core/Config';
 import { entityKindFor, stationFor } from '../world/BlockEntities';
@@ -25,6 +26,8 @@ export interface InteractionHooks {
   onSelect(i: number): void;
   /** Rechtsklick auf eine Werkbank, einen Ofen oder eine Truhe. */
   onStation(id: number, x: number, y: number, z: number): void;
+  /** Rechtsklick auf ein Bett: Respawnpunkt setzen und, nachts, schlafen. */
+  onBed(x: number, y: number, z: number): void;
   /** Essen mit `points` Hunger-Punkten. false = man ist schon satt. */
   onEat(points: number): boolean;
   notify(text: string): void;
@@ -52,6 +55,7 @@ export class InteractionSystem {
     private inv: ItemContainer,
     private hooks: InteractionHooks,
     private animals: Animals,
+    private hostiles: Hostiles,
   ) {
     const edges = new EdgesGeometry(new BoxGeometry(1.004, 1.004, 1.004));
     this.highlight = new LineSegments(edges, new LineBasicMaterial({ color: 0x000000 }));
@@ -96,12 +100,17 @@ export class InteractionSystem {
     this.stall -= dt;
     this.attackCooldown -= dt;
 
-    // Ein Tier, das näher ist als der Block, hat Vorrang: draufschlagen statt abbauen
+    // Ein Tier oder Gegner, der näher ist als der Block, hat Vorrang: draufschlagen statt abbauen
     const beast = this.animals.raycast(eyeX, eyeY, eyeZ, dx, dy, dz, REACH);
-    if (beast && beast.dist < (this.target?.dist ?? Infinity)) {
+    const foe = this.hostiles.raycast(eyeX, eyeY, eyeZ, dx, dy, dz, REACH);
+    const foeFirst = foe !== null && (beast === null || foe.dist <= beast.dist);
+    const mobDist = foeFirst ? foe!.dist : (beast?.dist ?? Infinity);
+    if (mobDist < (this.target?.dist ?? Infinity)) {
       this.resetBreak();
       if (input.buttons.has(0) && this.attackCooldown <= 0) {
-        this.animals.attack(beast.animal, HAND_DAMAGE, p.pos[0], p.pos[2]);
+        const damage = this.strike();
+        if (foeFirst) this.hostiles.attack(foe!.hostile, damage, p.pos[0], p.pos[2]);
+        else this.animals.attack(beast!.animal, damage, p.pos[0], p.pos[2]);
         this.attackCooldown = ATTACK_SECONDS;
       }
       return;
@@ -121,7 +130,10 @@ export class InteractionSystem {
     }
     if (input.buttons.has(2) && this.cooldown <= 0) {
       const id = this.world.getBlock(t.x, t.y, t.z);
-      if (stationFor(id) !== null) {
+      if (id === BlockType.BED) {
+        this.hooks.onBed(t.x, t.y, t.z);
+        this.cooldown = 0.3;
+      } else if (stationFor(id) !== null) {
         this.hooks.onStation(id, t.x, t.y, t.z);
         this.cooldown = 0.3;
       } else if (this.tryEat()) {
@@ -131,6 +143,21 @@ export class InteractionSystem {
         this.cooldown = 0.2;
       }
     }
+  }
+
+  /**
+   * Schaden des nächsten Schlags: die Waffe in der Hand oder die bloße Hand. Eine Waffe nutzt sich
+   * dabei ab und zerbricht bei null Haltbarkeit (nicht im Kreativmodus).
+   */
+  private strike(): number {
+    const s = this.held;
+    const damage = s ? attackDamage(s.key) : 0;
+    if (!s || damage <= 0) return HAND_DAMAGE;
+    if (!this.creative && s.durability !== undefined) {
+      s.durability -= 1;
+      if (s.durability <= 0) this.inv.set(this.selected, null);
+    }
+    return damage;
   }
 
   private toolProps(): ToolProps | null {

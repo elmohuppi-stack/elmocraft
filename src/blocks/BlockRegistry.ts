@@ -50,6 +50,7 @@ const DEFINITIONS: BlockDefinition[] = [
   def(BlockType.FURNACE, 'Ofen', { top: 'furnace_side', bottom: 'furnace_side', side: 'furnace_front' }, { hardness: 3.5, tool: 'pickaxe', minTier: 1 }),
   def(BlockType.CHEST, 'Truhe', { top: 'chest_top', bottom: 'planks', side: 'chest_side' }, { hardness: 2.5, tool: 'axe' }),
   def(BlockType.TORCH, 'Fackel', all('torch'), { solid: false, opaque: false, hardness: 0, light: 14, cross: true }),
+  def(BlockType.BED, 'Bett', { top: 'bed_top', bottom: 'planks', side: 'bed_side' }, { hardness: 1, tool: 'axe' }),
 ];
 
 export const BLOCK_COUNT = DEFINITIONS.length;
