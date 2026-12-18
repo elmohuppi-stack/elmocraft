@@ -16,6 +16,10 @@ export interface BlockDefinition {
   minTier?: number; // Mindeststufe des passenden Werkzeugs, damit etwas fällt
   drops?: string[]; // Item-Schlüssel; undefined = der Block selbst (falls platzierbar)
   tiles: { top: TileName; bottom: TileName; side: TileName };
+  /** Blocklicht, das dieser Block abstrahlt (0 bis 15). */
+  light?: number;
+  /** Keine Würfelform, sondern gekreuzte Flächen (z. B. Fackel). */
+  cross?: boolean;
 }
 
 const all = (t: TileName) => ({ top: t, bottom: t, side: t });
@@ -44,6 +48,7 @@ const DEFINITIONS: BlockDefinition[] = [
   def(BlockType.WORKBENCH, 'Werkbank', { top: 'workbench_top', bottom: 'planks', side: 'workbench_side' }, { hardness: 2.5, tool: 'axe' }),
   def(BlockType.FURNACE, 'Ofen', { top: 'furnace_side', bottom: 'furnace_side', side: 'furnace_front' }, { hardness: 3.5, tool: 'pickaxe', minTier: 1 }),
   def(BlockType.CHEST, 'Truhe', { top: 'chest_top', bottom: 'planks', side: 'chest_side' }, { hardness: 2.5, tool: 'axe' }),
+  def(BlockType.TORCH, 'Fackel', all('torch'), { solid: false, opaque: false, hardness: 0, light: 14, cross: true }),
 ];
 
 export const BLOCK_COUNT = DEFINITIONS.length;
@@ -52,6 +57,10 @@ export const BLOCK_COUNT = DEFINITIONS.length;
 export const IS_OPAQUE = new Uint8Array(BLOCK_COUNT);
 export const IS_SOLID = new Uint8Array(BLOCK_COUNT);
 export const IS_TARGETABLE = new Uint8Array(BLOCK_COUNT);
+/** Gekreuzte Flächen statt Würfel (Fackel). */
+export const IS_CROSS = new Uint8Array(BLOCK_COUNT);
+/** Blocklicht-Quelle je Block-ID (0 = keine). */
+export const LIGHT_EMIT = new Uint8Array(BLOCK_COUNT);
 /** Index: id*3 + (0=top, 1=bottom, 2=side) */
 export const FACE_LAYER = new Float32Array(BLOCK_COUNT * 3);
 
@@ -59,6 +68,8 @@ for (const d of DEFINITIONS) {
   IS_OPAQUE[d.id] = d.opaque ? 1 : 0;
   IS_SOLID[d.id] = d.solid ? 1 : 0;
   IS_TARGETABLE[d.id] = d.targetable ? 1 : 0;
+  IS_CROSS[d.id] = d.cross ? 1 : 0;
+  LIGHT_EMIT[d.id] = d.light ?? 0;
   FACE_LAYER[d.id * 3] = tileIndex(d.tiles.top);
   FACE_LAYER[d.id * 3 + 1] = tileIndex(d.tiles.bottom);
   FACE_LAYER[d.id * 3 + 2] = tileIndex(d.tiles.side);

@@ -53,6 +53,8 @@
     #overlay p { margin: 4px; opacity: .85; }
     #overlay .keys { margin-top: 18px; font: 13px/1.7 ui-monospace, Menlo, monospace; opacity: .8; }
     #loading { margin-top: 14px; font: 13px ui-monospace, monospace; color: #9fd; }
+    #musicbtn { margin-top: 16px; padding: 6px 14px; background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font: 13px system-ui; cursor: pointer; }
+    #musicbtn:hover { background: rgba(255,255,255,.22); }
     #legal { position: fixed; right: 8px; bottom: 6px; z-index: 20; font: 11px system-ui; text-shadow: 0 1px 2px #000; }
     #legal a { color: #cfe; }
   </style>
@@ -77,10 +79,11 @@
     <p>Prototype 01 – Voxel Engine</p>
     <p><b>Klicken zum Spielen</b></p>
     <div id="loading">Welt wird generiert …</div>
+    <button id="musicbtn" type="button">Musik: an (M)</button>
     <div class="keys">
       WASD Bewegen · Space Springen · Shift Rennen · C Schleichen<br />
       Linke Maustaste (halten) Abbauen · Rechte Maustaste Platzieren / Öffnen<br />
-      E Inventar · 1–9 / Mausrad Hotbar · G Flugmodus · ESC Pause (zum Weiterspielen klicken)<br />
+      E Inventar · 1–9 / Mausrad Hotbar · G Flugmodus · M Musik an/aus · ESC Pause (zum Weiterspielen klicken)<br />
       URL-Parameter: ?seed=abc&amp;rd=6
     </div>
   </div>

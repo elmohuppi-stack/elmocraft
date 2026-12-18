@@ -44,6 +44,38 @@ describe('GreedyMesher', () => {
     p[paddedIndex(16, 3, 3)] = BlockType.STONE; // Block im Nachbar-Chunk
     expect(meshChunk(p).opaque!.index.length / 6).toBe(5);
   });
+
+  it('Flächen mit unterschiedlichem Licht werden nicht zusammengefasst', () => {
+    // Eine Reihe Steine am Boden: Oberseite plus vier Seiten = 5 Flächen bei gleichmäßigem Licht
+    const p = empty();
+    for (let x = 0; x < 16; x++) p[paddedIndex(x, 0, 0)] = BlockType.STONE;
+    expect(meshChunk(p).opaque!.index.length / 6).toBe(5);
+    // Über der rechten Hälfte ist es dunkel: die Oberseite zerfällt in zwei Flächen -> 6
+    const light = new Uint8Array(PADDED_SIZE).fill(0xf0);
+    for (let x = 8; x < 16; x++) light[paddedIndex(x, 1, 0)] = 0x00;
+    const m = meshChunk(p, light).opaque!;
+    expect(m.index.length / 6).toBe(6);
+    // Jede Fläche trägt das Licht ihrer Luftzelle
+    expect(new Set(Array.from(m.light))).toEqual(new Set([0xf0, 0x00]));
+  });
+
+  it('Fackel: gekreuzte Flächen im transparenten Mesh, ohne Würfelflächen', () => {
+    const p = empty();
+    p[paddedIndex(5, 10, 5)] = BlockType.TORCH;
+    const m = meshChunk(p);
+    expect(m.opaque).toBeNull();
+    expect(m.transparent!.index.length / 6).toBe(2); // zwei Flächen, je 6 Indizes
+    // Die Fackel trägt ihr eigenes Licht (Blocklicht 14 steht hier nicht, Pad ist voller Himmel)
+    expect(new Set(Array.from(m.transparent!.light))).toEqual(new Set([0xf0]));
+  });
+
+  it('Fackel neben Stein: Stein zeigt seine Fläche zur Fackel', () => {
+    const p = empty();
+    p[paddedIndex(5, 10, 5)] = BlockType.STONE;
+    p[paddedIndex(6, 10, 5)] = BlockType.TORCH;
+    const m = meshChunk(p);
+    expect(m.opaque!.index.length / 6).toBe(6); // Würfel mit allen sechs Seiten, da die Fackel nicht verdeckt
+  });
 });
 
 describe('raycast (DDA)', () => {

@@ -111,12 +111,18 @@ export class World {
     return { chunk: c, index: (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx, lx, lz, cx, cz };
   }
 
+  /** Nachbar an der Grenze: nur neu meshen. Sein Licht ändert sich erst, wenn die Grenze sich ändert. */
   private markNeighbor(cx: number, cz: number) {
     const n = this.getChunk(cx, cz);
-    if (n && n.state === 'ready') this.markDirty(n);
+    if (n && n.state === 'ready') {
+      n.dirty = true;
+      n.urgent = true;
+    }
   }
+  /** Eigener Chunk verändert: neu meshen und Licht berechnen. */
   private markDirty(c: Chunk) {
     c.dirty = true;
     c.urgent = true;
+    c.lightDirty = true;
   }
 }

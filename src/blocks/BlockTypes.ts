@@ -19,4 +19,5 @@ export enum BlockType {
   WORKBENCH = 16,
   FURNACE = 17,
   CHEST = 18,
+  TORCH = 19,
 }

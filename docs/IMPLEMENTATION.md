@@ -31,7 +31,7 @@ Chunk 16 × 16 × 128, Meeresspiegel Y = 42, Standard-Sichtweite 6 Chunks, Gener
 
 - `BlockType` (Enum) vergibt die numerischen IDs, `BlockRegistry` definiert Eigenschaften zentral: solid, opaque, liquid, targetable, Härte, Kacheln für oben/unten/seitlich.
 - Aus den Definitionen werden flache Lookup-Tabellen (`IS_OPAQUE`, `IS_SOLID`, `FACE_LAYER`) erzeugt, die der Mesher im Worker direkt nutzt. Neue Blocktypen erfordern nur einen Eintrag im Enum, eine Definition und ggf. eine Kachel.
-- Es gibt 19 Typen (Luft, Gras, Erde, Stein, Sand, Wasser, Holz, Blätter, Kohleerz, Eisenerz, Schnee, Kaktus, Bretter, Glas, Grundgestein, Kies, Werkbank, Ofen, Truhe). Neue Typen werden nur hinten angehängt, damit IDs für Spielstände stabil bleiben.
+- Es gibt 20 Typen (Luft, Gras, Erde, Stein, Sand, Wasser, Holz, Blätter, Kohleerz, Eisenerz, Schnee, Kaktus, Bretter, Glas, Grundgestein, Kies, Werkbank, Ofen, Truhe, Fackel). Neue Typen werden nur hinten angehängt, damit IDs für Spielstände stabil bleiben.
 - Jeder Block hat optional eine passende Werkzeugart (`tool`), eine Mindeststufe für den Drop (`minTier`) und eine Drop-Liste (`drops`, Item-Schlüssel). Ohne Angabe fällt der Block selbst, wenn er platzierbar ist.
 - Texturen entstehen zur Laufzeit prozedural (`TextureAtlas.ts`, 16×16-Kacheln) und werden als `DataArrayTexture` hochgeladen. Ein Texture-Array statt eines Atlas erlaubt, dass sich Texturen auf großen Greedy-Flächen mit `RepeatWrapping` wiederholen, ohne Bluten zwischen Kacheln.
 
@@ -60,7 +60,7 @@ Noch nicht umgesetzt: Blumen, Pilze, Kristalle, Lava, Seen unter der Erde, Struk
 2. Generiert wird in einem Quadrat der Sichtweite + 1 (nächste zuerst), gemesht in der Sichtweite. Der Extra-Ring liefert die Nachbardaten fürs Meshing.
 3. Entladen wird ab Sichtweite + 2. Dabei werden Geometrien mit `dispose()` freigegeben. Unveränderte Chunks werden verworfen (sie lassen sich deterministisch neu erzeugen). **Veränderte Chunks** (`Chunk.modified`, gesetzt in `World.setBlock`) behält `World` als Blockdaten (`removeChunk` / `takeSaved`) und stellt sie beim erneuten Laden wieder her, statt neu zu generieren. Diese Map ist später die Quelle für die Persistenz.
 4. Pro Frame werden Mesh-Jobs vor Generier-Jobs vergeben. Chunks mit Spieleränderung (`urgent`) haben höchste Priorität.
-5. Ein Chunk wird erst gemesht, wenn seine vier Nachbarn Daten haben. Pro Chunk läuft höchstens ein Mesh-Job; wurde er währenddessen geändert, folgt direkt ein neuer.
+5. Ein Chunk wird erst gemesht, wenn seine vier Nachbarn Daten **und Licht** haben (siehe Licht). Pro Chunk läuft höchstens ein Mesh-Job; wurde er währenddessen geändert, folgt direkt ein neuer.
 6. Ergebnisse für inzwischen entladene Chunks werden verworfen.
 
 ## Meshing (`GreedyMesher`)
@@ -68,7 +68,9 @@ Noch nicht umgesetzt: Blumen, Pilze, Kristalle, Lava, Seen unter der Erde, Struk
 - Eingabe: Blockdaten mit 1 Block Rand in X/Z aus den Nachbar-Chunks (18 × 128 × 18), damit Chunk-Grenzen korrekt sind. In Y gilt unter der Welt „keine Fläche", über der Welt Luft.
 - Pro Achse und Schicht wird eine Maske aus Block-ID und Richtung gebildet und rechteckig zusammengefasst. Flächen verdeckter Seiten entstehen nicht.
 - Zwei Durchläufe: **opak** und **transparent** (Wasser, Glas), je mit eigener Geometrie. Das transparente Material ist doppelseitig, schreibt keine Tiefe und wird danach gerendert.
-- Vertex-Attribute: Position, UV in Blockeinheiten, Texturlayer, Schattierung pro Seite (oben 1.0, Seiten 0.8/0.68, unten 0.55). Ambient Occlusion gibt es noch nicht.
+- Vertex-Attribute: Position, UV in Blockeinheiten, Texturlayer, Schattierung pro Seite (oben 1.0, Seiten 0.8/0.68, unten 0.55) und das Licht der angrenzenden Zelle. Ambient Occlusion gibt es noch nicht.
+- Flächen werden nur zusammengefasst, wenn Block **und** Licht gleich sind. Dadurch entstehen bei unterschiedlichem Licht mehr Quads (zu messen).
+- Fackeln (`cross`) erzeugen keine Würfelflächen, sondern zwei gekreuzte Flächen im transparenten Durchlauf (doppelseitig, Alpha-Test).
 - Der Mesher ist eine reine Funktion, läuft im Worker und ist ohne Browser testbar.
 
 ## Worker
@@ -77,7 +79,7 @@ Noch nicht umgesetzt: Blumen, Pilze, Kristalle, Lava, Seen unter der Erde, Struk
 
 ## Rendering (`ChunkMaterials`)
 
-Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und einem Licht-Uniform für den späteren Tag/Nacht-Zyklus. Pro Chunk höchstens zwei Meshes; Frustum Culling über manuell gesetzte Bounding Sphere und Box. Kein Mesh pro Block.
+Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und Voxel-Licht pro Vertex. `uDaylight` skaliert das Himmelslicht und ist der Ansatzpunkt für den Tag/Nacht-Zyklus. Pro Chunk höchstens zwei Meshes; Frustum Culling über manuell gesetzte Bounding Sphere und Box. Kein Mesh pro Block.
 
 ## Spieler (`Player`)
 
@@ -122,6 +124,22 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und e
 - Bewegung und Abbau stehen still, solange ein Bildschirm offen ist. Das Overlay bleibt dann ausgeblendet.
 - Die Slots (`ui/SlotView.ts`) aktualisieren nur geänderte Teile, damit der Render-Loop nicht jede Frame den DOM neu baut. Items ohne Block-Kachel zeigen eine farbige Kurzbeschriftung.
 
+## Licht (`world/Lighting.ts`, Stufe 1)
+
+- Pro Block zwei Werte 0–15: Himmelslicht und Blocklicht, gepackt in ein Byte (oberes Nibble Himmel, unteres Nibble Block). Ein Chunk hat 32 KiB Licht.
+- `computeLight(blocks, Nachbarlicht)` ist eine reine Funktion. Himmelslicht: je Säule von oben, Luft lässt 15 durch, andere Transparente (Wasser, Glas, Fackel) schwächen um eine Stufe. Opake Blöcke blockieren. Blocklicht kommt von Quellen (`light` in der Block-Definition, Fackel 14). Danach Breitensuche: jeder Schritt minus eins.
+- Licht wird **nicht gespeichert**, sondern nach dem Laden aus den Blockdaten berechnet. Geänderte Chunks bekommen ihre Blöcke zurück und berechnen das Licht neu.
+- Die Ränder: Licht, das von einem Nachbarn über die Grenze kommt, wird als Startwert übernommen. Ändert sich die Lichtkante eines Chunks (`edgeChanged`), werden seine Nachbarn ebenfalls neu berechnet. Die Schleife endet, weil Licht bei jedem Schritt schwächer wird.
+- `ChunkManager` berechnet pro Frame höchstens 3 Chunks (`LIGHT_PER_FRAME`), nähere zuerst. Gemesht wird erst, wenn der Chunk und seine Nachbarn gültiges Licht haben. Der Mesh-Job bekommt das Licht des gepolsterten Rands mit, wie die Blöcke.
+- Änderungen: `World.setBlock` markiert den eigenen Chunk zur Neuberechnung. Die volle Neuberechnung eines Chunks ist günstiger und einfacher als ein Entfernen von Licht über Ketten; bei Stufe 2 wird das ggf. inkrementell.
+
+## Hintergrundmusik (`audio/AmbientMusic.ts`)
+
+- Keine Audiodateien: die Musik entsteht per Web Audio. Ein Akkordteppich (Cmaj7, Am7, Fmaj7, G6, alle 9 s weiter) aus je zwei leicht verstimmten Oszillatoren, dazu gelegentliche Einzeltöne aus der C-Dur-Pentatonik. Hall über einen Faltungsbus.
+- Schalter: **M** im Spiel, Schaltfläche im Startmenü. Die Wahl bleibt in `localStorage` (Schlüssel `voxel-worlds:music`), Standard ist an.
+- Browser erlauben Ton erst nach einer Eingabe. `unlock()` wird bei jedem Klick oder Tastendruck aufgerufen und startet die Musik nur, wenn sie an ist und noch nicht läuft.
+- Ausschalten blendet aus und hält den Audiokontext nach 2,5 s an, damit er keine Rechenzeit verbraucht.
+
 ## Tests (`tests/`, Vitest)
 
 - Generator-Stabilität: Golden-Hashes je `GENERATOR_VERSION`; Verbot engine-abhängiger `Math`-Funktionen im Generator.
@@ -132,6 +150,8 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und e
 - Inventar: Stapeln, Rest bei vollem Inventar, `canAddAll`, Slot-Klicks (aufnehmen, tauschen, halbieren, Filter).
 - Rezepte: Muster unabhängig von der Position, Zutatenliste, Werkbank-Rezepte nicht im 2×2-Raster, Verbrauch und Werkzeug-Haltbarkeit.
 - Abbau: Abbauzeit mit und ohne Werkzeug, Mindeststufen für Drops, Grundgestein.
+- Licht: Himmelslicht in Säulen, Dach und Schatten, Wasser, Übergabe über die Chunk-Grenze, Blocklicht mit Abnahme, Wände blockieren, Lichtkante erkennt nur Randänderungen.
+- Mesher mit Licht: unterschiedliches Licht trennt Flächen, Fackeln als gekreuzte Flächen im transparenten Mesh, Stein neben Fackel bleibt sichtbar.
 - Block-Entities: Ofen-Schmelzen und Brennstoff, Ausgabegrenze, Entity bleibt mit verändertem Chunk erhalten, Blockwechsel entfernt Entity.
 
 Ausgeführt mit `npm test`. Playwright-Browsertests sind geplant, aber noch nicht eingerichtet.
@@ -144,4 +164,4 @@ Ausgeführt mit `npm test`. Playwright-Browsertests sind geplant, aber noch nich
 
 **Sprint 5 (Inventar, Rezepte, Stationen) im Browser geprüft:** Herstellen im Raster, Werkbank öffnet 3×3, Ofen schmilzt Eisenerz mit Kohle, Abbau liefert Drop und senkt die Haltbarkeit, Platzieren verbraucht ein Item, Konsole ohne Fehler. Nicht geprüft: echte Maussteuerung mit Pointer Lock, Verhalten bei vollem Inventar im Spiel.
 
-**Bekannte Vereinfachungen:** Wasser ist statisch (kein Fließen); Blätter sind opak; keine Persistenz (auch Inventar und Truhen gehen beim Neuladen verloren, Speichern ist Sprint 7); Start mit leerem Inventar; keine Item-Objekte in der Welt, Drops landen direkt im Inventar; Ofen zeigt an allen vier Seiten die Vorderseite; Blätter liefern keine Äpfel (kommen mit Survival in Sprint 6b); Weltgrenzen nur nach oben und unten; Meshing neu bei jeder Änderung des ganzen Chunks.
+**Bekannte Vereinfachungen:** Wasser ist statisch (kein Fließen); Blätter sind opak; keine Persistenz (auch Inventar und Truhen gehen beim Neuladen verloren, Speichern ist Sprint 7); Start mit leerem Inventar; keine Item-Objekte in der Welt, Drops landen direkt im Inventar; Ofen zeigt an allen vier Seiten die Vorderseite; Blätter liefern keine Äpfel (kommen mit Survival in Sprint 6b); Weltgrenzen nur nach oben und unten; Meshing neu bei jeder Änderung des ganzen Chunks. Licht Stufe 1: kein Smooth Lighting, Licht ist pro Fläche konstant; an Chunk-Grenzen kann es um einige Stufen abweichen, weil Nachbarn erst im nächsten Berechnungsschritt nachziehen; Licht wird nicht gespeichert. Fackeln stehen mittig in der Zelle und sind noch nicht dreidimensional.

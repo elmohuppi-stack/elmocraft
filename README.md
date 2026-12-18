@@ -37,6 +37,7 @@ URL-Parameter:
 | E | Inventar öffnen oder schließen |
 | 1–9 / Mausrad | Hotbar-Slot wählen |
 | G | Flugmodus (Space hoch, C runter) |
+| M | Hintergrundmusik an oder aus (die Wahl bleibt im Browser gespeichert; auch im Startmenü als Schalter) |
 | ESC | Pause / Maus freigeben (Browser-Vorgabe; danach zum Weiterspielen ins Fenster klicken) |
 
 ## Dokumentation
@@ -67,6 +68,6 @@ tests/        Vitest: Terrain-Determinismus, Mesher, Raycast, Inventar, Rezepte,
 
 ## Aktueller Stand
 
-Enthalten: Chunk-Streaming, seed-basierte Welt mit 5 Biomen, Höhlen, Erzen und Bäumen, Greedy Meshing in Web Workers, Spielerphysik, Abbauen mit Fortschritt und Drops, Platzieren, Inventar mit 36 Plätzen, Rezepte an Inventar und Werkbank, Werkzeuge mit Haltbarkeit, Ofen zum Schmelzen, Truhe, HUD mit Performance-Anzeige.
+Enthalten: Chunk-Streaming, seed-basierte Welt mit 5 Biomen, Höhlen, Erzen und Bäumen, Greedy Meshing in Web Workers, Voxel-Licht (Himmel und Blöcke, Fackeln als Lichtquelle), Spielerphysik, Abbauen mit Fortschritt und Drops, Platzieren, Inventar mit 36 Plätzen, Rezepte an Inventar und Werkbank, Werkzeuge mit Haltbarkeit, Ofen zum Schmelzen, Truhe, ruhige Hintergrundmusik (abschaltbar), HUD mit Performance-Anzeige.
 
-Noch nicht enthalten: Speichern (IndexedDB, damit auch Inventar und Truhen erhalten bleiben), Survival-Werte, Tag/Nacht, Tiere und Gegner, Menüs, Sound, Ambient Occlusion.
+Noch nicht enthalten: Speichern (IndexedDB, damit auch Inventar und Truhen erhalten bleiben), Survival-Werte, Tag/Nacht, Tiere und Gegner, Menüs, Soundeffekte, Smooth Lighting und Ambient Occlusion.
