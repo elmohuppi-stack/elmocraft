@@ -1,52 +1,52 @@
 import { Game } from './core/Game';
 import { DEFAULT_VIEW_DISTANCE } from './core/Config';
+import { loadSettings, saveSettings, SETTINGS_LIMITS, type Settings } from './core/Settings';
 import { AmbientMusic } from './audio/AmbientMusic';
 import { resumeAudio } from './audio/audioContext';
+import { setSfxEnabled } from './audio/SoundFx';
 import { createSaveStore } from './persistence/IndexedDbStore';
+import type { SaveStore, WorldSummary } from './persistence/SaveStore';
 
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') ?? 'voxel';
-const rd = Math.max(2, Math.min(12, Number(params.get('rd')) || DEFAULT_VIEW_DISTANCE));
+const urlRd = Number(params.get('rd')) || 0;
+const settings: Settings = loadSettings();
+const rd = urlRd
+  ? Math.max(SETTINGS_LIMITS.viewDistance.min, Math.min(SETTINGS_LIMITS.viewDistance.max, urlRd))
+  : settings.viewDistance || DEFAULT_VIEW_DISTANCE;
 
-const canvas = document.getElementById('game') as HTMLCanvasElement;
-const overlay = document.getElementById('overlay')!;
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = $<HTMLCanvasElement>('game');
+const overlay = $('overlay');
+const menu = $('menu');
 const game = new Game(canvas, seed, rd);
 (window as any).__game = game;
 
-// Das Startmenü erscheint nur, wenn weder die Maus gefangen ist noch ein Bildschirm offen ist
+// Das Menü erscheint, wenn weder die Maus gefangen ist noch ein Bildschirm offen ist
 const syncOverlay = () => { overlay.style.display = game.input.locked || game.screens.isOpen ? 'none' : 'flex'; };
-overlay.addEventListener('click', () => game.input.lock());
+const play = () => game.input.lock();
+overlay.addEventListener('click', play); // Klick außerhalb des Menüs startet das Spiel
+menu.addEventListener('click', (e) => e.stopPropagation()); // Klicks im Menü nicht
 game.input.onLockChange = syncOverlay;
 game.onUiChange = syncOverlay;
+$('play').addEventListener('click', play);
+$('curworld').textContent = `Aktuelle Welt: ${seed}`;
 
-// Hintergrundmusik: M schaltet, der Schalter im Startmenü ebenso
+// Hintergrundmusik: M schaltet, der Schalter im Menü ebenso
 const music = new AmbientMusic();
-const musicBtn = document.getElementById('musicbtn') as HTMLButtonElement;
-const syncMusic = (on: boolean) => { musicBtn.textContent = `Musik: ${on ? 'an' : 'aus'} (M)`; };
+const musicBtn = $<HTMLButtonElement>('musicbtn');
+const syncMusic = (on: boolean) => { musicBtn.textContent = `Musik: ${on ? 'an' : 'aus'}`; };
 music.onChange = (on) => {
   syncMusic(on);
   game.hud.notify(`Musik ${on ? 'an' : 'aus'}`);
 };
 syncMusic(music.enabled);
-musicBtn.addEventListener('click', (e) => {
-  e.stopPropagation(); // Klick auf den Schalter soll das Spiel nicht starten
-  music.toggle();
-});
+musicBtn.addEventListener('click', () => music.toggle());
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyM' && !e.repeat) music.toggle();
+  if (isTyping(e) || e.repeat) return;
+  if (e.code === 'KeyM') music.toggle();
 });
-// Welt-Auswahl: jeder Eintrag lädt die Seite mit dem zugehörigen Seed neu (rd bleibt erhalten)
-document.querySelectorAll<HTMLButtonElement>('#seeds button').forEach((b) => {
-  const s = b.dataset.seed!;
-  b.classList.toggle('cur', s === seed);
-  b.addEventListener('click', (e) => {
-    e.stopPropagation(); // Klick auf die Auswahl soll das Spiel nicht starten
-    if (s === seed) return;
-    const u = new URL(location.href);
-    u.searchParams.set('seed', s);
-    location.href = u.toString();
-  });
-});
+
 // Browser erlauben Ton erst nach einer Eingabe; die Musik startet bei der ersten Eingabe.
 const unlockAudio = () => {
   resumeAudio();
@@ -54,6 +54,127 @@ const unlockAudio = () => {
 };
 window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
+
+/** Eingabe in einem Textfeld soll keine Spielaktionen auslösen. */
+function isTyping(e: KeyboardEvent): boolean {
+  return e.target instanceof HTMLInputElement;
+}
+
+/** Lädt die Seite mit einem anderen Seed; die Sichtweite aus der URL bleibt erhalten. */
+function openWorld(name: string): void {
+  if (name === seed) return play();
+  const u = new URL(location.href);
+  u.searchParams.set('seed', name);
+  location.href = u.toString();
+}
+
+// Presets: feste Vorschläge für Welten
+document.querySelectorAll<HTMLButtonElement>('#seeds button').forEach((b) => {
+  const s = b.dataset.seed!;
+  b.classList.toggle('cur', s === seed);
+  b.addEventListener('click', () => openWorld(s));
+});
+
+// Neue Welt: Seed eingeben oder einen zufälligen wählen
+const seedInput = $<HTMLInputElement>('seedinput');
+const randomSeed = () => `welt-${Math.random().toString(36).slice(2, 8)}`;
+$('randseed').addEventListener('click', () => { seedInput.value = randomSeed(); });
+$('newworld').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = seedInput.value.trim().slice(0, 32) || randomSeed();
+  openWorld(name);
+});
+
+// Einstellungen: Sichtweite und Maus wirken sofort, Ton und Musik ebenso
+const viewInput = $<HTMLInputElement>('set-view');
+const sensInput = $<HTMLInputElement>('set-sens');
+const soundInput = $<HTMLInputElement>('set-sound');
+const hasUrlRd = urlRd > 0;
+const apply = () => {
+  saveSettings(settings);
+  game.mouseSensitivity = settings.mouseSensitivity;
+  setSfxEnabled(settings.sound);
+  $('set-view-v').textContent = hasUrlRd ? `${rd} (URL)` : `${settings.viewDistance} Chunks`;
+  $('set-sens-v').textContent = settings.mouseSensitivity.toFixed(1);
+};
+viewInput.min = String(SETTINGS_LIMITS.viewDistance.min);
+viewInput.max = String(SETTINGS_LIMITS.viewDistance.max);
+viewInput.value = String(settings.viewDistance);
+sensInput.min = String(SETTINGS_LIMITS.mouseSensitivity.min);
+sensInput.max = String(SETTINGS_LIMITS.mouseSensitivity.max);
+sensInput.value = String(settings.mouseSensitivity);
+soundInput.checked = settings.sound;
+viewInput.addEventListener('input', () => {
+  settings.viewDistance = Number(viewInput.value);
+  if (!hasUrlRd) game.setViewDistance(settings.viewDistance);
+  apply();
+});
+sensInput.addEventListener('input', () => {
+  settings.mouseSensitivity = Number(sensInput.value);
+  apply();
+});
+soundInput.addEventListener('change', () => {
+  settings.sound = soundInput.checked;
+  apply();
+});
+apply();
+
+/** Gespeicherte Welten als Liste im Menü. Die aktive Welt lässt sich nicht löschen. */
+async function renderWorlds(store: SaveStore): Promise<void> {
+  const box = $('worlds');
+  box.replaceChildren();
+  let list: WorldSummary[] = [];
+  try {
+    list = await store.listWorlds();
+  } catch (e) {
+    console.warn('Weltliste nicht lesbar', e);
+  }
+  if (list.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'meta';
+    empty.textContent = 'Noch keine gespeicherte Welt.';
+    box.append(empty);
+    return;
+  }
+  for (const w of list) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const info = document.createElement('div');
+    const name = document.createElement('div');
+    name.textContent = w.id + (w.id === seed ? '  (aktiv)' : '');
+    const when = document.createElement('div');
+    when.className = 'meta';
+    when.textContent = `gespeichert ${new Date(w.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}`;
+    info.append(name, when);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'btn';
+    open.textContent = 'Spielen';
+    open.addEventListener('click', () => openWorld(w.id));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn danger';
+    del.textContent = 'Löschen';
+    del.disabled = w.id === seed;
+    del.title = w.id === seed ? 'Die aktive Welt kann nicht gelöscht werden' : '';
+    del.addEventListener('click', async () => {
+      if (!confirm(`Welt "${w.id}" wirklich löschen? Das lässt sich nicht rückgängig machen.`)) return;
+      try {
+        await store.deleteWorld(w.id);
+        game.hud.notify(`Welt "${w.id}" gelöscht`);
+      } catch (e) {
+        console.error('Löschen fehlgeschlagen', e);
+        game.hud.notify('Löschen fehlgeschlagen');
+      }
+      await renderWorlds(store);
+    });
+    actions.append(open, del);
+    row.append(info, actions);
+    box.append(row);
+  }
+}
 
 // Speicherstand laden, bevor die Schleife startet: sonst entstehen Chunks ohne gespeicherte Änderungen
 const { store, persistent } = await createSaveStore();
@@ -65,5 +186,6 @@ try {
   game.hud.notify('Spielstand konnte nicht geladen werden');
 }
 if (!persistent) game.hud.notify('Kein dauerhafter Speicher: Fortschritt geht beim Neuladen verloren');
+await renderWorlds(store);
 
 game.start();

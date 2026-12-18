@@ -59,9 +59,16 @@ function burst(freq: number, dur: number, vol: number): void {
   src.start(t, Math.random() * 0.3, dur + 0.05);
 }
 
+let sfxEnabled = true;
+
+/** Schaltet die Soundeffekte (nicht die Musik) an oder aus. */
+export function setSfxEnabled(on: boolean): void {
+  sfxEnabled = on;
+}
+
 export function playSfx(name: Sfx): void {
   // Ohne Web Audio (z. B. in Tests oder alten Browsern) bleibt das Spiel stumm, läuft aber weiter.
-  if (typeof AudioContext === 'undefined') return;
+  if (!sfxEnabled || typeof AudioContext === 'undefined') return;
   switch (name) {
     case 'break': burst(900, 0.12, 0.5); break;
     case 'place': tone(220, 170, 0.09, 'sine', 0.35); break;

@@ -44,8 +44,8 @@ Die meiste technische Sorgfalt gehört in die Voxel-Engine, nicht in die ersten 
 | 5 Inventar und Crafting | Item-Registry mit String-Schlüsseln, Inventar 36 Plätze (27 + 9 Hotbar), Abbauzeit und Drops, Rezepte als Daten, Werkbank, Ofen mit Brennstoff, Truhe | Erstes Gameplay-System | umgesetzt (L4); Inventar wird noch nicht gespeichert, Sprint 7 |
 | 6a Voxel-Licht | Licht Stufe 1 (Flood-Fill, Himmel und Block), Nicht-Würfel-Geometrie für Fackeln | Lichtabhängige Welt | umgesetzt (L1, Stufe 1); Feinschliff offen |
 | 6b Survival und Atmosphäre | Gesundheit, Hunger, Nahrung, Tag/Nacht, Entity-Grundgerüst mit Tieren, Sound | Erstes Survival-Spiel | umgesetzt (L5); Feinschliff offen |
-| 7 Speicherung und Polish | IndexedDB mit Weltpalette, Block-Entities, Menüs, Einstellungen, Performance | Dauerhaft spielbarer MVP | Persistenz und Seed-Auswahl umgesetzt (L7); Hauptmenü mit Welt-Verwaltung, Einstellungen, Performance offen |
-| 8 Test und Release | Browser-/Performance-Tests, Balance, Deployment, Doku | Erste Veröffentlichung | offen |
+| 7 Speicherung und Polish | IndexedDB mit Weltpalette, Block-Entities, Menüs, Einstellungen, Performance | Dauerhaft spielbarer MVP | erledigt (L7): Persistenz, Hauptmenü mit Welt-Verwaltung, Einstellungen, Performance gemessen |
+| 8 Test und Release | Browser-/Performance-Tests, Balance, Deployment, Doku | Erste Veröffentlichung | offen (nächster Sprint) |
 
 Die Wochenangaben des ursprünglichen Plans sind durch die neue Reihenfolge ersetzt. Realistisch liegt der MVP bei etwa 16–20 Wochen (siehe [DECISIONS.md](DECISIONS.md)).
 
@@ -55,7 +55,8 @@ Die Wochenangaben des ursprünglichen Plans sind durch die neue Reihenfolge erse
 2. ~~**Sprint 5:**~~ umgesetzt (Item-Registry, Inventar, Abbau, Rezepte, Werkbank, Ofen, Truhe, Inventar-UI). Offen daraus: Weltpalette und Persistenz von Inventar und Block-Entities (Sprint 7).
 3. ~~**Sprint 6a:**~~ umgesetzt: Voxel-Licht Stufe 1 (Himmel und Block, Flood-Fill pro Chunk mit Grenzübergabe), Fackeln mit gekreuzten Flächen und Lichtquelle 14. Offen: Messung der Framerate beim Laden und bei Änderungen mit vielen Lichtquellen, Abweichungen an Chunk-Grenzen prüfen. Außerdem als Zwischenschritt: ruhige Hintergrundmusik, abschaltbar mit M.
 4. ~~**Sprint 6b:**~~ umgesetzt: Gesundheit und Hunger, Fallschaden, Tag/Nacht, Apfel, rohes und gebratenes Fleisch, Entity-Grundgerüst (`VoxelBody`) mit Schwein und Schaf, Soundeffekte. Offen: Balancing (Hungerrate, Tierspawn), Tiere sehen noch aus wie Quader, Tiere sind nicht mit Blocklicht beleuchtet.
-5. **Sprint 7:** Persistenz umgesetzt: IndexedDB, Weltpalette, Generatorversion, Block-Entities, Inventar und Spielerstand, Autosave alle 30 s. Startmenü mit vier Seed-Voreinstellungen und Spawn-Suche mit freier Stelle umgesetzt. Offen: Hauptmenü mit Welt-Verwaltung, Einstellungen, Messung der Performance.
+5. **Sprint 7:** erledigt. Persistenz (IndexedDB, Weltpalette, Generatorversion, Block-Entities, Inventar, Spielerstand, Autosave alle 30 s), Hauptmenü mit gespeicherten Welten, neuer Welt und Löschen, Einstellungen (Sichtweite, Mausempfindlichkeit, Soundeffekte) und Performance-Messung. Ergebnisse siehe [IMPLEMENTATION.md](IMPLEMENTATION.md).
+6. **Sprint 8:** Browser-Tests mit echter Maus, Balancing, Deployment, Doku.
 
 ## Risiken
 

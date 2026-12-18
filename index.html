@@ -58,15 +58,28 @@
     #overlay p { margin: 4px; opacity: .85; }
     #overlay .keys { margin-top: 18px; font: 13px/1.7 ui-monospace, Menlo, monospace; opacity: .8; }
     #loading { margin-top: 14px; font: 13px ui-monospace, monospace; color: #9fd; }
-    #musicbtn { margin-top: 16px; padding: 6px 14px; background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font: 13px system-ui; cursor: pointer; }
-    #musicbtn:hover { background: rgba(255,255,255,.22); }
-    #seeds { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 560px; }
+    #legal { position: fixed; right: 8px; bottom: 6px; z-index: 20; font: 11px system-ui; text-shadow: 0 1px 2px #000; }
+    #legal a { color: #cfe; }
+    #overlay { overflow-y: auto; padding: 12px 0; box-sizing: border-box; }
+    #menu { background: rgba(12,18,32,.92); border: 1px solid rgba(255,255,255,.2); border-radius: 8px; padding: 14px 18px; width: min(560px, 92vw); max-height: 70vh; overflow-y: auto; text-align: left; cursor: default; font: 13px system-ui; box-sizing: border-box; }
+    #menu h3 { margin: 0 0 6px; font: bold 11px system-ui; letter-spacing: 1px; text-transform: uppercase; opacity: .7; }
+    #menu .sec { margin-top: 14px; }
+    #menu .sec.top { margin-top: 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    #menu .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.1); }
+    #menu .row input[type=text] { flex: 1; padding: 6px 8px; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font: 13px system-ui; min-width: 0; }
+    #menu .meta { opacity: .65; font-size: 12px; }
+    #menu .actions { display: flex; gap: 6px; flex-shrink: 0; }
+    #menu .btn { padding: 5px 10px; background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font: 13px system-ui; cursor: pointer; }
+    #menu .btn:hover { background: rgba(255,255,255,.22); }
+    #menu .btn.big { padding: 8px 22px; font-size: 16px; background: rgba(255,255,255,.2); }
+    #menu .btn.danger:hover { background: rgba(200,60,60,.55); }
+    #menu .btn:disabled { opacity: .4; cursor: default; background: rgba(255,255,255,.12); }
+    #menu .set { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; gap: 12px; }
+    #menu .set input[type=range] { width: 180px; vertical-align: middle; }
+    #seeds { display: flex; flex-wrap: wrap; gap: 8px; }
     #seeds button { padding: 6px 12px; background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font: 13px system-ui; cursor: pointer; }
     #seeds button:hover { background: rgba(255,255,255,.22); }
     #seeds button.cur { background: rgba(255,255,255,.3); border-color: #fff; }
-    #seeds .label { width: 100%; font: 12px system-ui; opacity: .7; }
-    #legal { position: fixed; right: 8px; bottom: 6px; z-index: 20; font: 11px system-ui; text-shadow: 0 1px 2px #000; }
-    #legal a { color: #cfe; }
   </style>
 </head>
 <body>
@@ -88,15 +101,40 @@
   <div id="overlay">
     <h1>VOXEL WORLDS</h1>
     <p>Prototype 01 – Voxel Engine</p>
-    <p><b>Klicken zum Spielen</b></p>
     <div id="loading">Welt wird generiert …</div>
-    <button id="musicbtn" type="button">Musik: an (M)</button>
-    <div id="seeds">
-      <div class="label">Welt wählen</div>
-      <button type="button" data-seed="theta">Wüste und Gebirge</button>
-      <button type="button" data-seed="eta">Grasland und Gebirge</button>
-      <button type="button" data-seed="lambda">Gebirge mit Grasland</button>
-      <button type="button" data-seed="delta">Meer und Sumpf</button>
+    <div id="menu">
+      <div class="sec top">
+        <button id="play" class="btn big" type="button">Spielen</button>
+        <span id="curworld" class="meta"></span>
+      </div>
+      <div class="sec">
+        <h3>Gespeicherte Welten</h3>
+        <div id="worlds"></div>
+      </div>
+      <div class="sec">
+        <h3>Neue Welt</h3>
+        <form id="newworld" class="row">
+          <input id="seedinput" type="text" maxlength="32" placeholder="Seed (leer = zufällig)" autocomplete="off" />
+          <button id="randseed" class="btn" type="button">Zufall</button>
+          <button class="btn" type="submit">Erstellen</button>
+        </form>
+      </div>
+      <div class="sec">
+        <h3>Vorschläge</h3>
+        <div id="seeds">
+          <button type="button" data-seed="theta">Wüste und Gebirge</button>
+          <button type="button" data-seed="eta">Grasland und Gebirge</button>
+          <button type="button" data-seed="lambda">Gebirge mit Grasland</button>
+          <button type="button" data-seed="delta">Meer und Sumpf</button>
+        </div>
+      </div>
+      <div class="sec">
+        <h3>Einstellungen</h3>
+        <label class="set">Sichtweite <span><input id="set-view" type="range" step="1" /> <span id="set-view-v"></span></span></label>
+        <label class="set">Mausempfindlichkeit <span><input id="set-sens" type="range" step="0.1" /> <span id="set-sens-v"></span></span></label>
+        <label class="set">Soundeffekte <input id="set-sound" type="checkbox" /></label>
+        <label class="set">Musik (M) <button id="musicbtn" class="btn" type="button"></button></label>
+      </div>
     </div>
     <div class="keys">
       WASD Bewegen · Space Springen · Shift Rennen · C Schleichen<br />
