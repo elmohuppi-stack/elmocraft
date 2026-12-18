@@ -4,19 +4,24 @@ import { generateAllTiles, TILE_NAMES, TILE_SIZE } from '../blocks/TextureAtlas'
 const vertexShader = /* glsl */ `
 in float layer;
 in float shade;
+in float light;
 out vec2 vUv;
 out float vLayer;
 out float vShade;
+out float vLight;
 out float vDepth;
 void main() {
   vUv = uv;
   vLayer = layer;
   vShade = shade;
+  vLight = light;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   vDepth = length(mv.xyz);
   gl_Position = projectionMatrix * mv;
 }`;
 
+// Licht: oberes Nibble Himmel (0-15), unteres Nibble Block (0-15), siehe world/Lighting.ts.
+// Tageslicht ist ein Faktor auf das Himmelslicht (Tag/Nacht folgt in Sprint 6b).
 const fragmentShader = /* glsl */ `
 precision highp float;
 precision highp sampler2DArray;
@@ -24,16 +29,22 @@ uniform sampler2DArray uTex;
 uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
-uniform float uLight;
+uniform float uDaylight;
 in vec2 vUv;
 in float vLayer;
 in float vShade;
+in float vLight;
 in float vDepth;
 out highp vec4 pc_fragColor;
 void main() {
   vec4 c = texture(uTex, vec3(vUv, vLayer));
   if (c.a < 0.02) discard;
-  vec3 col = c.rgb * vShade * uLight;
+  float sky = floor(vLight / 16.0) / 15.0;
+  float blk = mod(vLight, 16.0) / 15.0;
+  float skyB = pow(sky, 1.3) * uDaylight;
+  float blkB = pow(blk, 1.2);
+  vec3 lit = max(vec3(skyB), blkB * vec3(1.0, 0.78, 0.5));
+  vec3 col = c.rgb * vShade * (0.07 + 0.93 * lit);
   float f = smoothstep(uFogNear, uFogFar, vDepth);
   pc_fragColor = vec4(mix(col, uFogColor, f), c.a);
 }`;
@@ -61,7 +72,7 @@ export function createChunkMaterials(): ChunkMaterials {
     uFogColor: { value: new Vector3(0.6, 0.78, 0.95) },
     uFogNear: { value: 60 },
     uFogFar: { value: 100 },
-    uLight: { value: 1 },
+    uDaylight: { value: 1 },
   };
   const make = (transparent: boolean) =>
     new ShaderMaterial({

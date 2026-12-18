@@ -73,6 +73,7 @@ export const RECIPES: Recipe[] = [
   shaped('workbench', 'hand', ['PP', 'PP'], { P: PLANKS }, v('workbench')),
   shaped('chest', 'workbench', ['PPP', 'P P', 'PPP'], { P: PLANKS }, v('chest')),
   shaped('furnace', 'workbench', ['SSS', 'S S', 'SSS'], { S: STONE }, v('furnace')),
+  shaped('torch', 'hand', ['C', 'S'], { C: v('coal'), S: STICK }, v('torch'), 4),
 ];
 
 for (const m of TOOL_MATERIALS) {

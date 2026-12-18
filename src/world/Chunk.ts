@@ -14,6 +14,10 @@ export class Chunk {
   urgent = false;
   /** Gegenüber dem generierten Zustand verändert -> darf nicht verworfen werden. */
   modified = false;
+  /** Gepacktes Licht (Himmel oben, Block unten), siehe world/Lighting.ts. null = noch nicht berechnet. */
+  light: Uint8Array | null = null;
+  /** Licht muss (neu) berechnet werden. */
+  lightDirty = true;
   opaque: Mesh | null = null;
   transparent: Mesh | null = null;
   constructor(readonly cx: number, readonly cz: number) {}

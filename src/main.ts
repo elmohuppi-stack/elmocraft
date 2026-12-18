@@ -1,5 +1,6 @@
 import { Game } from './core/Game';
 import { DEFAULT_VIEW_DISTANCE } from './core/Config';
+import { AmbientMusic } from './audio/AmbientMusic';
 
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') ?? 'voxel';
@@ -15,4 +16,26 @@ const syncOverlay = () => { overlay.style.display = game.input.locked || game.sc
 overlay.addEventListener('click', () => game.input.lock());
 game.input.onLockChange = syncOverlay;
 game.onUiChange = syncOverlay;
+
+// Hintergrundmusik: M schaltet, der Schalter im Startmenü ebenso
+const music = new AmbientMusic();
+const musicBtn = document.getElementById('musicbtn') as HTMLButtonElement;
+const syncMusic = (on: boolean) => { musicBtn.textContent = `Musik: ${on ? 'an' : 'aus'} (M)`; };
+music.onChange = (on) => {
+  syncMusic(on);
+  game.hud.notify(`Musik ${on ? 'an' : 'aus'}`);
+};
+syncMusic(music.enabled);
+musicBtn.addEventListener('click', (e) => {
+  e.stopPropagation(); // Klick auf den Schalter soll das Spiel nicht starten
+  music.toggle();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM' && !e.repeat) music.toggle();
+});
+// Browser erlauben Ton erst nach einer Eingabe; die Musik startet bei der ersten Eingabe.
+const unlockAudio = () => music.unlock();
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', unlockAudio);
+
 game.start();

@@ -1,15 +1,18 @@
 import { BufferAttribute, BufferGeometry, Mesh, Scene, Sphere, Box3, Vector3 } from 'three';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
-import { PAD, PADDED_SIZE, paddedIndex, type MeshArrays } from '../meshing/GreedyMesher';
+import { PADDED_SIZE, paddedIndex, type MeshArrays } from '../meshing/GreedyMesher';
 import { WorkerPool } from '../meshing/WorkerPool';
 import type { ChunkMaterials } from './ChunkMaterials';
 import { Chunk } from './Chunk';
+import { computeLight, edgeChanged } from './Lighting';
 import { chunkKey, World } from './World';
 
 const BOUNDS_SPHERE = new Sphere(new Vector3(CHUNK_SIZE / 2, CHUNK_HEIGHT / 2, CHUNK_SIZE / 2), Math.hypot(CHUNK_SIZE / 2, CHUNK_HEIGHT / 2, CHUNK_SIZE / 2) + 1);
 const BOUNDS_BOX = new Box3(new Vector3(0, 0, 0), new Vector3(CHUNK_SIZE, CHUNK_HEIGHT, CHUNK_SIZE));
+/** Wie viele Chunks pro Frame neu beleuchtet werden (Licht läuft auf dem Hauptthread). */
+const LIGHT_PER_FRAME = 3;
 
-/** Streaming: Chunks um den Spieler generieren (Worker), meshen (Worker), in die Szene hängen, entladen. */
+/** Streaming: Chunks um den Spieler generieren (Worker), beleuchten, meshen (Worker), in die Szene hängen, entladen. */
 export class ChunkManager {
   private genQueue: { cx: number; cz: number }[] = [];
   private lastPcx = NaN;
@@ -34,8 +37,9 @@ export class ChunkManager {
       this.unloadFar(pcx, pcz, R + 2);
       this.rebuildGenQueue(pcx, pcz, R + 1);
     }
-    this.submitMeshJobs(pcx, pcz, R);
     this.submitGenJobs();
+    this.processLight(pcx, pcz);
+    this.submitMeshJobs(pcx, pcz, R);
     this.stats.queued = this.genQueue.length;
   }
 
@@ -59,7 +63,7 @@ export class ChunkManager {
       const chunk = new Chunk(cx, cz);
       this.world.chunks.set(key, chunk);
       const saved = this.world.takeSaved(cx, cz);
-      if (saved) { // früher veränderter Chunk: nicht neu generieren
+      if (saved) { // früher veränderter Chunk: nicht neu generieren, Licht wird neu berechnet
         chunk.blocks = saved;
         chunk.entities = this.world.takeSavedEntities(cx, cz) ?? new Map();
         chunk.state = 'ready';
@@ -73,14 +77,60 @@ export class ChunkManager {
         chunk.blocks = data.blocks;
         chunk.state = 'ready';
         chunk.dirty = true;
+        chunk.lightDirty = true;
       });
     }
   }
 
-  private neighborsReady(cx: number, cz: number): boolean {
+  /**
+   * Licht berechnen: die nächsten Chunks mit veraltetem Licht, begrenzt pro Frame.
+   * Ändert sich die Lichtkante eines Chunks, werden seine Nachbarn ebenfalls neu berechnet.
+   */
+  private processLight(pcx: number, pcz: number) {
+    const cand: { c: Chunk; score: number }[] = [];
+    for (const c of this.world.chunks.values()) {
+      if (c.state !== 'ready' || !c.lightDirty || c.busy) continue;
+      const dx = c.cx - pcx, dz = c.cz - pcz;
+      cand.push({ c, score: dx * dx + dz * dz });
+    }
+    if (cand.length === 0) return;
+    cand.sort((a, b) => a.score - b.score);
+    for (let i = 0; i < Math.min(LIGHT_PER_FRAME, cand.length); i++) this.relight(cand[i].c);
+  }
+
+  private relight(c: Chunk) {
     const w = this.world;
-    const ok = (x: number, z: number) => w.getChunk(x, z)?.state === 'ready';
-    return ok(cx - 1, cz) && ok(cx + 1, cz) && ok(cx, cz - 1) && ok(cx, cz + 1);
+    const lightOf = (cx: number, cz: number) => w.getChunk(cx, cz)?.light ?? null;
+    const prev = c.light;
+    const next = computeLight(c.blocks!, {
+      west: lightOf(c.cx - 1, c.cz),
+      east: lightOf(c.cx + 1, c.cz),
+      north: lightOf(c.cx, c.cz - 1),
+      south: lightOf(c.cx, c.cz + 1),
+    });
+    c.light = next;
+    c.lightDirty = false;
+    c.dirty = true;
+    if (edgeChanged(prev, next)) {
+      for (const [nx, nz] of [[c.cx - 1, c.cz], [c.cx + 1, c.cz], [c.cx, c.cz - 1], [c.cx, c.cz + 1]]) {
+        const n = w.getChunk(nx, nz);
+        if (n && n.state === 'ready') {
+          n.lightDirty = true;
+          n.dirty = true;
+        }
+      }
+    }
+  }
+
+  /** Chunk hat gültiges Licht und alle Nachbarn ebenfalls: erst dann darf gemeshed werden. */
+  private lightReady(cx: number, cz: number): boolean {
+    const n = this.world.getChunk(cx, cz);
+    return !!n && n.state === 'ready' && n.light !== null && !n.lightDirty;
+  }
+
+  private neighborsReady(cx: number, cz: number): boolean {
+    return this.lightReady(cx - 1, cz) && this.lightReady(cx + 1, cz)
+      && this.lightReady(cx, cz - 1) && this.lightReady(cx, cz + 1);
   }
 
   private submitMeshJobs(pcx: number, pcz: number, R: number) {
@@ -90,19 +140,19 @@ export class ChunkManager {
       if (c.state !== 'ready' || !c.dirty || c.busy) continue;
       const dx = c.cx - pcx, dz = c.cz - pcz;
       if (Math.abs(dx) > R || Math.abs(dz) > R) continue;
-      if (!this.neighborsReady(c.cx, c.cz)) continue;
+      if (!this.lightReady(c.cx, c.cz) || !this.neighborsReady(c.cx, c.cz)) continue;
       cand.push({ c, score: dx * dx + dz * dz - (c.urgent ? 1e6 : 0) });
     }
     if (cand.length === 0) return;
     cand.sort((a, b) => a.score - b.score);
     for (const { c } of cand) {
       if (this.pool.freeSlots() <= 0) break;
-      const padded = this.buildPadded(c);
+      const { blocks, light } = this.buildPadded(c);
       c.dirty = false;
       c.urgent = false;
       c.busy = true;
       this.stats.meshing++;
-      this.pool.submit({ type: 'mesh', padded }, [padded.buffer], (data) => {
+      this.pool.submit({ type: 'mesh', padded: blocks, light }, [blocks.buffer, light.buffer], (data) => {
         this.stats.meshing--;
         c.busy = false;
         if (this.world.chunks.get(chunkKey(c.cx, c.cz)) !== c) return;
@@ -111,28 +161,36 @@ export class ChunkManager {
     }
   }
 
-  private buildPadded(c: Chunk): Uint16Array {
+  /** Gepolsterte Block- und Lichtdaten: der Rand kommt aus den Nachbar-Chunks. */
+  private buildPadded(c: Chunk): { blocks: Uint16Array; light: Uint8Array } {
     const out = new Uint16Array(PADDED_SIZE);
+    const lo = new Uint8Array(PADDED_SIZE);
     const w = this.world;
     const S = CHUNK_SIZE;
-    const own = c.blocks!;
-    const nW = w.getChunk(c.cx - 1, c.cz)!.blocks!, nE = w.getChunk(c.cx + 1, c.cz)!.blocks!;
-    const nN = w.getChunk(c.cx, c.cz - 1)!.blocks!, nS = w.getChunk(c.cx, c.cz + 1)!.blocks!;
+    const own = c.blocks!, ownL = c.light!;
+    const west = w.getChunk(c.cx - 1, c.cz)!, east = w.getChunk(c.cx + 1, c.cz)!;
+    const north = w.getChunk(c.cx, c.cz - 1)!, south = w.getChunk(c.cx, c.cz + 1)!;
+    const nW = west.blocks!, nE = east.blocks!, nN = north.blocks!, nS = south.blocks!;
+    const lW = west.light!, lE = east.light!, lN = north.light!, lS = south.light!;
     for (let y = 0; y < CHUNK_HEIGHT; y++) {
       for (let z = 0; z < S; z++) {
         const row = (y * S + z) * S;
         const o = paddedIndex(0, y, z);
         out.set(own.subarray(row, row + S), o);
+        lo.set(ownL.subarray(row, row + S), o);
         out[o - 1] = nW[row + S - 1];
+        lo[o - 1] = lW[row + S - 1];
         out[o + S] = nE[row];
+        lo[o + S] = lE[row];
       }
       for (let x = 0; x < S; x++) {
         out[paddedIndex(x, y, -1)] = nN[(y * S + S - 1) * S + x];
+        lo[paddedIndex(x, y, -1)] = lN[(y * S + S - 1) * S + x];
         out[paddedIndex(x, y, S)] = nS[(y * S) * S + x];
+        lo[paddedIndex(x, y, S)] = lS[(y * S) * S + x];
       }
     }
-    void PAD;
-    return out;
+    return { blocks: out, light: lo };
   }
 
   private makeMesh(c: Chunk, a: MeshArrays, transparent: boolean): Mesh {
@@ -141,6 +199,7 @@ export class ChunkManager {
     g.setAttribute('uv', new BufferAttribute(a.uv, 2));
     g.setAttribute('layer', new BufferAttribute(a.layer, 1));
     g.setAttribute('shade', new BufferAttribute(a.shade, 1));
+    g.setAttribute('light', new BufferAttribute(a.light, 1));
     g.setIndex(new BufferAttribute(a.index, 1));
     g.boundingSphere = BOUNDS_SPHERE.clone();
     g.boundingBox = BOUNDS_BOX.clone();
@@ -181,6 +240,7 @@ export class ChunkManager {
         this.replace(c, 'transparent', null);
         this.world.removeChunk(c);
         c.blocks = null;
+        c.light = null;
       }
     }
     this.stats.meshed = this.countMeshed();

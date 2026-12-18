@@ -3,7 +3,7 @@ import { collectBuffers, meshChunk } from '../meshing/GreedyMesher';
 
 export type WorkerRequest =
   | { type: 'gen'; id: number; seed: string; cx: number; cz: number }
-  | { type: 'mesh'; id: number; padded: Uint16Array };
+  | { type: 'mesh'; id: number; padded: Uint16Array; light: Uint8Array };
 
 const ctx = self as unknown as {
   postMessage(msg: unknown, transfer: Transferable[]): void;
@@ -20,7 +20,7 @@ ctx.onmessage = (e) => {
     const blocks = gen.generateChunk(m.cx, m.cz);
     ctx.postMessage({ type: 'gen', id: m.id, blocks }, [blocks.buffer]);
   } else {
-    const mesh = meshChunk(m.padded);
+    const mesh = meshChunk(m.padded, m.light);
     ctx.postMessage({ type: 'mesh', id: m.id, mesh }, collectBuffers(mesh));
   }
 };
