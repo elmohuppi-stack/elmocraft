@@ -2,7 +2,7 @@
 
 Drei Entscheidungen aus dem Plan-Review (L1, L4, L5) beeinflussen Datenformat, Mesh-Format und Umfang des MVP. Sie sollten fallen, bevor Sprint 5 beginnt, weil spätere Änderungen Chunk-Daten, Mesher und Speicherformat gleichzeitig betreffen. Jede Entscheidung hat Optionen, eine Empfehlung und offene Fragen.
 
-Stand: Entwurf, nichts davon ist beschlossen oder umgesetzt.
+Stand: beschlossen am 18.12.2026 (Empfehlungen übernommen, siehe Abschnitt „Beschlossen" am Ende). Umgesetzt ist noch nichts.
 
 ## Übersicht
 
@@ -159,8 +159,10 @@ Die Spezifikation ist widersprüchlich: Survival nennt „Gefahren durch Gegner"
 
 Damit verschiebt sich der MVP gegenüber dem ursprünglichen 12-Wochen-Plan realistisch auf etwa 16–20 Wochen.
 
-## Zu entscheiden
+## Beschlossen (18.12.2026)
 
-1. L1: Stufe-1-Voxel-Licht in einem eigenen Sprint 6a: ja/nein?
-2. L4: String-Schlüssel plus Weltpalette: ja/nein? Inventar 36 oder 45 Plätze? Ofen mit Brennstoff? Truhe im MVP?
-3. L5: Option A, B oder C?
+1. **L1 Beleuchtung:** Option C, Stufe 1 im eigenen Sprint 6a. Voxel-Licht (Himmel und Block, 0–15) per Flood-Fill, pro Fläche, ohne Smooth Lighting und AO. Dynamische Lichter wie Fackeln in der Hand sind im MVP ausgeschlossen.
+2. **L4 Item-Modell:** Option B. Getrennte `ItemRegistry` mit String-Schlüsseln, Weltpalette für die Speicherung, bis Sprint 7 gilt „IDs nur anhängen, nie ändern". Inventar mit 36 Plätzen insgesamt (27 + 9 Hotbar). Der Ofen braucht Brennstoff. Die Truhe ist im MVP als zweites Block-Entity enthalten.
+3. **L5 Gegner:** Option B. Friedliche Tiere (Schwein, Schaf) mit einem Entity-Grundgerüst, keine Gegner im MVP. Gegner folgen in Version 1.1 mit lichtabhängigem Spawn. Tiere werden nicht gespeichert.
+
+Die neue Reihenfolge der Sprints steht in „Vorgeschlagene neue Reihenfolge" und ist in [PLAN.md](PLAN.md) übernommen.
