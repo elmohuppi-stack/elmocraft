@@ -1,0 +1,94 @@
+import { Vector3, DataArrayTexture, GLSL3, NearestFilter, NearestMipmapLinearFilter, RepeatWrapping, RGBAFormat, ShaderMaterial, UnsignedByteType } from 'three';
+import { generateAllTiles, TILE_NAMES, TILE_SIZE } from '../blocks/TextureAtlas';
+
+const vertexShader = /* glsl */ `
+in float layer;
+in float shade;
+out vec2 vUv;
+out float vLayer;
+out float vShade;
+out float vDepth;
+void main() {
+  vUv = uv;
+  vLayer = layer;
+  vShade = shade;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vDepth = length(mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const fragmentShader = /* glsl */ `
+precision highp float;
+precision highp sampler2DArray;
+uniform sampler2DArray uTex;
+uniform vec3 uFogColor;
+uniform float uFogNear;
+uniform float uFogFar;
+uniform float uLight;
+in vec2 vUv;
+in float vLayer;
+in float vShade;
+in float vDepth;
+out highp vec4 pc_fragColor;
+void main() {
+  vec4 c = texture(uTex, vec3(vUv, vLayer));
+  if (c.a < 0.02) discard;
+  vec3 col = c.rgb * vShade * uLight;
+  float f = smoothstep(uFogNear, uFogFar, vDepth);
+  pc_fragColor = vec4(mix(col, uFogColor, f), c.a);
+}`;
+
+export interface ChunkMaterials {
+  opaque: ShaderMaterial;
+  transparent: ShaderMaterial;
+  texture: DataArrayTexture;
+  setFog(color: [number, number, number], near: number, far: number): void;
+  dispose(): void;
+}
+
+export function createChunkMaterials(): ChunkMaterials {
+  const texture = new DataArrayTexture(generateAllTiles(), TILE_SIZE, TILE_SIZE, TILE_NAMES.length);
+  texture.format = RGBAFormat;
+  texture.type = UnsignedByteType;
+  texture.magFilter = NearestFilter;
+  texture.minFilter = NearestMipmapLinearFilter;
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+
+  const uniforms = {
+    uTex: { value: texture },
+    uFogColor: { value: new Vector3(0.6, 0.78, 0.95) },
+    uFogNear: { value: 60 },
+    uFogFar: { value: 100 },
+    uLight: { value: 1 },
+  };
+  const make = (transparent: boolean) =>
+    new ShaderMaterial({
+      glslVersion: GLSL3,
+      uniforms, // gemeinsam genutzt
+      vertexShader,
+      fragmentShader,
+      transparent,
+      depthWrite: !transparent,
+    });
+  const opaque = make(false);
+  const transp = make(true);
+  transp.side = 2; // DoubleSide (Glas/Wasser von beiden Seiten)
+
+  return {
+    opaque,
+    transparent: transp,
+    texture,
+    setFog(color, near, far) {
+      uniforms.uFogColor.value.set(color[0], color[1], color[2]);
+      uniforms.uFogNear.value = near;
+      uniforms.uFogFar.value = far;
+    },
+    dispose() {
+      opaque.dispose();
+      transp.dispose();
+      texture.dispose();
+    },
+  };
+}

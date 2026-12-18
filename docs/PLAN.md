@@ -1,0 +1,74 @@
+# Projektplan
+
+Annahme: ein Entwickler mit intensiver KI-Unterstützung. Die Zeitangaben sind ein ambitionierter Plan, keine Zusage. Wenn Meshing, Chunk-Streaming oder Physik Schwierigkeiten machen, wird dort Zeit investiert statt neue Features aufzunehmen.
+
+## Leitsatz
+
+Die meiste technische Sorgfalt gehört in die Voxel-Engine, nicht in die ersten Spielinhalte: gute Chunk-Architektur, zuverlässiger Mesher, saubere Weltgenerierung. Inventar, Crafting, Tiere und neue Biome sind darauf aufbauend überschaubare Erweiterungen.
+
+## MVP-Umfang
+
+| Bereich | Funktion |
+| --- | --- |
+| Rendering | Three.js 3D-Welt |
+| Welt | Seed-basierte Generierung, 5 Biome, natürliche Höhlen |
+| Chunks | Streaming und Greedy Meshing |
+| Spieler | First Person, Bewegung, Springen, Schwerkraft, Blockkollision |
+| Interaktion | Blöcke abbauen und platzieren |
+| Ressourcen | ca. 30 Block-/Itemtypen |
+| Inventar | 36 Plätze und 9 Hotbar |
+| Crafting | Grundlegende, datengetriebene Rezepte |
+| Atmosphäre | Tag-Nacht-Zyklus |
+| Speicherung | IndexedDB (nur veränderte Chunks) |
+| UI | Hauptmenü, HUD, Inventar |
+
+## Abnahmekriterien des MVP
+
+- Neue Welt mit Seed erzeugbar; derselbe Seed liefert reproduzierbare Terrain-Daten.
+- Spieler fällt nicht durch den Boden.
+- Chunks laden und entladen beim Laufen automatisch.
+- Blöcke abbauen/platzieren; Chunk-Grenzen werden korrekt aktualisiert.
+- Inventar inklusive Stapelung und Crafting funktionieren.
+- Geänderte Welten lassen sich speichern und laden.
+- Längerer Spieltest ohne ständig wachsenden Speicherverbrauch.
+- Auf dem Referenzsystem (MacBook Air M2) möglichst 60 FPS bei normaler Sichtweite, mindestens 30 FPS auf schwächerer Hardware.
+
+## Sprints
+
+| Sprint | Inhalt | Ergebnis | Status |
+| --- | --- | --- | --- |
+| 1 Grundgerüst (Woche 1) | Vite, TS, Three.js, Game Loop, Eingabe | Begehbare 3D-Welt | erledigt (Prototyp) |
+| 2 Voxel-Engine (Woche 2–3) | Block-Registry, Chunks, Greedy Meshing, DDA-Raycast, Abbauen/Platzieren | Welt veränderbar | erledigt (Prototyp) |
+| 3 Weltgenerierung (Woche 4–5) | Seed, Noise, Biome, Bäume, Höhlen, Streaming | Große prozedurale Landschaft | erledigt (Prototyp) |
+| 4 Spieler und Physik (Woche 6) | Bewegung, Kollision, Springen, Schwerkraft | Grundlegendes Spielgefühl | erledigt (Prototyp), Feinschliff offen |
+| 5 Inventar und Crafting (Woche 7–8) | Inventar, Hotbar-Items, Werkzeuge, Rezepte | Erstes Gameplay-System | offen |
+| 6 Survival und Atmosphäre (Woche 9) | Gesundheit, Hunger, Nahrung, Tag/Nacht, Licht, Sound | Erstes Survival-Spiel | offen |
+| 7 Speicherung und Polish (Woche 10–11) | IndexedDB, Menüs, Einstellungen, Performance | Dauerhaft spielbarer MVP | offen |
+| 8 Test und Release (Woche 12) | Browser-/Performance-Tests, Balance, Deployment, Doku | Erste Veröffentlichung | offen |
+
+## Nächste Schritte
+
+1. **Prototyp absichern:** FPS und Speicherverbrauch im normalen Browser messen, Steuerung mit echter Maus testen, Fehler beheben.
+2. **Sprint 5:** Items und Inventar (36 + 9 Slots, Stapel, Haltbarkeit), Abbau-Drops, Rezeptsystem als Daten, Werkbank/Ofen, Inventar-UI in HTML/CSS.
+3. **Sprint 6:** Survival-Werte, Tag/Nacht mit Beleuchtung, Fackeln als Lichtquellen, Sounds.
+4. **Sprint 7:** Persistenz mit Generatorversion, Hauptmenü, Einstellungen.
+
+## Risiken
+
+| Risiko | Einschätzung | Gegenmaßnahme |
+| --- | --- | --- |
+| Performance (Meshing, Streaming, GPU-Speicher) | mittel bis hoch | Greedy Meshing, Worker, begrenzter Cache, Geometrien explizit freigeben, FPS/Heap-Anzeige |
+| Speicherlecks durch Three.js-Ressourcen | mittel | Dispose beim Entladen; Langzeittest als Abnahmekriterium |
+| Terrain-Generator ändert alte Spielstände | mittel | Generatorversion speichern, nur Änderungen ablegen |
+| Feature-Wildwuchs | mittel | Strikte MVP-Grenze, keine neuen Features ohne Integration |
+| Multiplayer-Wunsch | hoch (Aufwand) | Bewusst nach 2.0 verschoben, eigenes Architekturprojekt |
+
+## Qualitätsregeln
+
+**Architektur:** TypeScript Strict Mode, keine unnötigen Abhängigkeiten, keine God-Class, klare Trennung Engine/Welt/Gameplay, datengetriebene Block- und Rezeptdefinitionen, keine Abhängigkeit der Spiellogik von UI-Komponenten.
+
+**Performance:** kein Three.js-Mesh pro Block, keine großen synchronen Terrain-Berechnungen im Main Thread, begrenzte Worker-Zahl und Chunk-Cache, GPU-Ressourcen explizit freigeben, keine unnötigen Chunk-Rebuilds.
+
+**Qualität:** Unit-Tests für Terrain, Blockdaten, Inventar, Crafting und Speichern; regelmäßige Browser-Tests (Playwright ist vorgesehen, noch nicht eingerichtet).
+
+**Arbeitsweise mit KI:** jede Aufgabe bekommt eine klare Spezifikation, definierte Schnittstellen, Abnahmekriterien, automatisierte Tests und einen überprüfbaren Integrationsschritt.

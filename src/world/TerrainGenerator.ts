@@ -1,0 +1,174 @@
+import { BlockType } from '../blocks/BlockTypes';
+import { CHUNK_HEIGHT, CHUNK_SIZE, SEA_LEVEL } from '../core/Config';
+import { Noise } from './Noise';
+import { hash2, seedToNumber } from './WorldSeed';
+
+export enum Biome {
+  GRASSLAND,
+  FOREST,
+  MOUNTAINS,
+  DESERT,
+  SWAMP,
+}
+
+export interface ColumnInfo {
+  height: number;
+  biome: Biome;
+}
+
+const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+
+const SX = CHUNK_SIZE;
+const LAYER = SX * SX;
+
+/**
+ * Deterministischer Terrain-Generator: Ein Chunk hängt ausschließlich von
+ * (Seed, cx, cz) ab – nie von Ladereihenfolge oder Zustand.
+ */
+export class TerrainGenerator {
+  private n: Noise;
+  private seedNum: number;
+
+  constructor(seed: string) {
+    this.seedNum = seedToNumber(seed);
+    this.n = new Noise(this.seedNum);
+  }
+
+  columnInfo(wx: number, wz: number): ColumnInfo {
+    const n = this.n;
+    const cont = n.fbm2(wx * 0.0025, wz * 0.0025, 3);
+    const temp = Math.max(-1, Math.min(1, n.fbm2(wx * 0.0018 + 1000, wz * 0.0018 + 1000, 2) * 1.8));
+    const moist = Math.max(-1, Math.min(1, n.fbm2(wx * 0.0018 - 1000, wz * 0.0018 - 1000, 2) * 1.8));
+
+    let h = 46 + cont * 24 + n.fbm2(wx * 0.012, wz * 0.012, 3) * 7 + n.noise2(wx * 0.05, wz * 0.05) * 1.5;
+
+    const mt = smoothstep(0.1, 0.4, n.fbm2(wx * 0.004 + 500, wz * 0.004 - 500, 2) * 1.8);
+    if (mt > 0) {
+      const ridge = 1 - Math.abs(n.fbm2(wx * 0.008, wz * 0.008 + 77, 4));
+      h += mt * (ridge * ridge * 52 + 6);
+    }
+
+    const desert = smoothstep(0.2, 0.4, temp) * smoothstep(0.1, -0.1, moist) * (1 - mt);
+    const swamp = smoothstep(0.25, 0.5, moist) * smoothstep(-0.1, 0.1, temp) * (1 - mt) * (1 - desert);
+    h = h + (SEA_LEVEL + 0.8 + cont * 2 - h) * swamp * 0.85;
+
+    let biome: Biome;
+    if (mt > 0.35) biome = Biome.MOUNTAINS;
+    else if (desert > 0.5) biome = Biome.DESERT;
+    else if (swamp > 0.5) biome = Biome.SWAMP;
+    else if (moist > 0.05) biome = Biome.FOREST;
+    else biome = Biome.GRASSLAND;
+
+    return { height: Math.max(3, Math.min(CHUNK_HEIGHT - 12, Math.floor(h))), biome };
+  }
+
+  private isCave(wx: number, y: number, wz: number): boolean {
+    const n = this.n;
+    const a = n.noise3(wx * 0.035, y * 0.05, wz * 0.035);
+    if (Math.abs(a) < 0.07) {
+      const b = n.noise3(wx * 0.035 + 100, y * 0.05 + 50, wz * 0.035 + 100);
+      if (Math.abs(b) < 0.07) return true;
+    }
+    return n.noise3(wx * 0.02 + 300, y * 0.032, wz * 0.02 - 300) > 0.6;
+  }
+
+  generateChunk(cx: number, cz: number): Uint16Array {
+    const blocks = new Uint16Array(SX * SX * CHUNK_HEIGHT);
+    const x0 = cx * SX, z0 = cz * SX;
+    const n = this.n;
+
+    // Spalteninfos inkl. 2 Blöcken Rand (für Baumblätter von Nachbar-Chunks)
+    const M = 2, W = SX + M * 2;
+    const infos: ColumnInfo[] = new Array(W * W);
+    for (let z = 0; z < W; z++) for (let x = 0; x < W; x++) infos[z * W + x] = this.columnInfo(x0 + x - M, z0 + z - M);
+
+    for (let lz = 0; lz < SX; lz++) {
+      for (let lx = 0; lx < SX; lx++) {
+        const wx = x0 + lx, wz = z0 + lz;
+        const { height: h, biome } = infos[(lz + M) * W + lx + M];
+        const beach = biome !== Biome.MOUNTAINS && (biome === Biome.SWAMP ? false : h <= SEA_LEVEL + 1);
+        let top: BlockType, under: BlockType;
+        if (biome === Biome.DESERT || beach) { top = BlockType.SAND; under = BlockType.SAND; }
+        else if (biome === Biome.MOUNTAINS) {
+          top = h > 90 ? BlockType.SNOW : h > 64 ? BlockType.STONE : BlockType.GRASS;
+          under = h > 64 ? BlockType.STONE : BlockType.DIRT;
+        } else if (h < SEA_LEVEL) { top = BlockType.DIRT; under = BlockType.DIRT; }
+        else { top = BlockType.GRASS; under = BlockType.DIRT; }
+
+        const cave = Math.max(0, h - 4);
+        for (let y = 0; y <= h; y++) {
+          let b: BlockType;
+          if (y === 0) b = BlockType.BEDROCK;
+          else if (y === h) b = top;
+          else if (y >= h - 3) b = under;
+          else {
+            b = BlockType.STONE;
+            if (y < cave && y > 2 && this.isCave(wx, y, wz)) continue;
+            if (y < 80 && n.noise3(wx * 0.12, y * 0.12, wz * 0.12 + 500) > 0.62) b = BlockType.COAL_ORE;
+            else if (y < 60 && n.noise3(wx * 0.14, y * 0.14, wz * 0.14 + 700) > 0.68) b = BlockType.IRON_ORE;
+            else if (y < 14 && n.noise3(wx * 0.1, y * 0.1, wz * 0.1 + 900) > 0.55) b = BlockType.GRAVEL;
+          }
+          blocks[y * LAYER + lz * SX + lx] = b;
+        }
+        for (let y = h + 1; y <= SEA_LEVEL; y++) blocks[y * LAYER + lz * SX + lx] = BlockType.WATER;
+      }
+    }
+
+    this.placeVegetation(blocks, cx, cz, infos, M, W);
+    return blocks;
+  }
+
+  private placeVegetation(blocks: Uint16Array, cx: number, cz: number, infos: ColumnInfo[], M: number, W: number): void {
+    const x0 = cx * SX, z0 = cz * SX;
+    const set = (wx: number, y: number, wz: number, b: BlockType, onlyAir: boolean) => {
+      const lx = wx - x0, lz = wz - z0;
+      if (lx < 0 || lx >= SX || lz < 0 || lz >= SX || y < 0 || y >= CHUNK_HEIGHT) return;
+      const i = y * LAYER + lz * SX + lx;
+      if (onlyAir && blocks[i] !== BlockType.AIR) return;
+      blocks[i] = b;
+    };
+    const trees: { wx: number; wz: number; h: number; trunk: number }[] = [];
+
+    for (let z = 0; z < W; z++) {
+      for (let x = 0; x < W; x++) {
+        const { height: h, biome } = infos[z * W + x];
+        const wx = x0 + x - M, wz = z0 + z - M;
+        if (h <= SEA_LEVEL) continue;
+        const r = hash2(this.seedNum, wx, wz);
+        const inside = x >= M && x < M + SX && z >= M && z < M + SX;
+        if (biome === Biome.DESERT) {
+          if (inside && r < 0.006 && h > SEA_LEVEL + 1) {
+            const ch = 1 + Math.floor(hash2(this.seedNum + 1, wx, wz) * 3);
+            for (let i = 1; i <= ch; i++) set(wx, h + i, wz, BlockType.CACTUS, false);
+          }
+          continue;
+        }
+        let density = 0;
+        if (biome === Biome.FOREST) density = 0.03;
+        else if (biome === Biome.GRASSLAND) density = 0.004;
+        else if (biome === Biome.SWAMP) density = 0.01;
+        if (r < density) {
+          const trunk = 4 + Math.floor(hash2(this.seedNum + 2, wx, wz) * 3);
+          trees.push({ wx, wz, h, trunk });
+        }
+      }
+    }
+    for (const t of trees) for (let i = 1; i <= t.trunk; i++) set(t.wx, t.h + i, t.wz, BlockType.WOOD, false);
+    for (const t of trees) {
+      const top = t.h + t.trunk;
+      for (let dy = -2; dy <= 1; dy++) {
+        const rad = dy >= 1 ? 1 : 2;
+        for (let dz = -rad; dz <= rad; dz++) {
+          for (let dx = -rad; dx <= rad; dx++) {
+            if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+            set(t.wx + dx, top + dy, t.wz + dz, BlockType.LEAVES, true);
+          }
+        }
+      }
+    }
+  }
+}

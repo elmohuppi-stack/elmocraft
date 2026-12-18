@@ -1,0 +1,67 @@
+# Voxel Worlds
+
+Ein eigenständiges 3D-Sandbox-Spiel für den Browser: prozedural generierte Voxel-Welt, First-Person, abbauen und bauen. Gebaut mit TypeScript, Three.js und einer eigenen Voxel-Engine.
+
+**Status:** Prototype 01 – Voxel Engine (spielbarer technischer Prototyp, noch kein Survival-Gameplay).
+
+## Schnellstart
+
+```bash
+npm install
+npm run dev      # Entwicklungsserver auf http://localhost:5173
+npm test         # Unit-Tests (Vitest)
+npm run build    # Typecheck + Produktions-Build
+```
+
+Voraussetzung: Node 20+ und ein Desktop-Browser mit WebGL 2.
+
+URL-Parameter:
+
+| Parameter | Bedeutung | Beispiel |
+| --- | --- | --- |
+| `seed` | Welt-Seed (beliebiger Text) | `?seed=hallo` |
+| `rd` | Sichtweite in Chunks (2–12, Standard 6) | `?rd=4` |
+
+## Steuerung
+
+| Taste | Aktion |
+| --- | --- |
+| Klick ins Fenster | Maus einfangen (Pointer Lock) |
+| W A S D | Bewegen |
+| Space | Springen (im Wasser: schwimmen) |
+| Shift | Rennen |
+| Ctrl | Schleichen |
+| Linke Maustaste | Block abbauen |
+| Rechte Maustaste | Block platzieren |
+| Mittlere Maustaste | Block aufnehmen |
+| 1–9 / Mausrad | Hotbar-Slot wählen |
+| G | Flugmodus (Space hoch, Ctrl runter) |
+| ESC | Pause / Maus freigeben |
+
+## Dokumentation
+
+- [Vision und Spielidee](docs/VISION.md) – was das Spiel sein soll und warum
+- [Projektplan](docs/PLAN.md) – MVP-Umfang, Sprints, Risiken, nächste Schritte
+- [Umsetzung](docs/IMPLEMENTATION.md) – Architektur und technische Entscheidungen des Prototyps
+
+## Projektstruktur
+
+```
+src/
+  core/       Game, Config
+  engine/     InputManager
+  world/      World, Chunk, ChunkManager, TerrainGenerator, Noise, Materialien
+  meshing/    GreedyMesher, WorkerPool
+  blocks/     BlockTypes, BlockRegistry, TextureAtlas (prozedurale Kacheln)
+  player/     Player (Physik, Kollision)
+  gameplay/   Raycast (DDA), InteractionSystem
+  workers/    WorldWorker (Terrain + Meshing)
+  ui/         HUD, Hotbar
+tests/        Vitest: Terrain-Determinismus, Mesher, Raycast
+```
+
+## Aktueller Stand
+
+Enthalten: Chunk-Streaming, seed-basierte Welt mit 5 Biomen, Höhlen, Erzen und Bäumen, Greedy Meshing in Web Workers, Spielerphysik, Abbauen und Platzieren, HUD mit Performance-Anzeige.
+
+Noch nicht enthalten: Inventar, Crafting, Survival-Werte, Tag/Nacht, Tiere und Gegner, Speichern (IndexedDB), Menüs, Sound, Ambient Occlusion.

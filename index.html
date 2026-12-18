@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voxel Worlds – Prototype 01</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+    canvas#game { display: block; width: 100%; height: 100%; }
+    #crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; }
+    #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(255,255,255,.85); mix-blend-mode: difference; }
+    #crosshair::before { left: 10px; top: 2px; width: 2px; height: 18px; }
+    #crosshair::after { left: 2px; top: 10px; width: 18px; height: 2px; }
+    #hud { position: fixed; left: 8px; top: 8px; color: #fff; font: 12px/1.45 ui-monospace, Menlo, monospace; text-shadow: 0 1px 2px #000; white-space: pre; pointer-events: none; }
+    #hotbar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: none; }
+    .slot { width: 48px; height: 48px; background: rgba(0,0,0,.45); border: 3px solid rgba(255,255,255,.25); border-radius: 4px; display: flex; align-items: center; justify-content: center; position: relative; }
+    .slot.sel { border-color: #fff; background: rgba(255,255,255,.18); }
+    .slot canvas { width: 32px; height: 32px; image-rendering: pixelated; }
+    .slot span { position: absolute; left: 3px; top: 0; color: #fff; font: 10px ui-monospace, monospace; text-shadow: 0 1px 1px #000; }
+    #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(10,16,30,.72); color: #fff; cursor: pointer; text-align: center; }
+    #overlay h1 { font-size: 44px; margin: 0 0 6px; letter-spacing: 2px; }
+    #overlay p { margin: 4px; opacity: .85; }
+    #overlay .keys { margin-top: 18px; font: 13px/1.7 ui-monospace, Menlo, monospace; opacity: .8; }
+    #loading { margin-top: 14px; font: 13px ui-monospace, monospace; color: #9fd; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="crosshair"></div>
+  <div id="hud"></div>
+  <div id="hotbar"></div>
+  <div id="overlay">
+    <h1>VOXEL WORLDS</h1>
+    <p>Prototype 01 – Voxel Engine</p>
+    <p><b>Klicken zum Spielen</b></p>
+    <div id="loading">Welt wird generiert …</div>
+    <div class="keys">
+      WASD Bewegen · Space Springen · Shift Rennen · Ctrl Schleichen<br />
+      Linke Maustaste Abbauen · Rechte Maustaste Platzieren<br />
+      1–9 / Mausrad Hotbar · G Flugmodus · ESC Pause<br />
+      URL-Parameter: ?seed=abc&amp;rd=6
+    </div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
