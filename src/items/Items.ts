@@ -16,6 +16,7 @@ export interface ItemDefinition {
   tool?: ToolProps;
   label: string; // Kurzbeschriftung im Slot, wenn kein Block-Icon existiert
   color: string;
+  food?: number; // Hunger-Punkte, die das Essen stillt
 }
 
 /** Ein Stapel im Inventar. `durability` gibt es nur bei Werkzeugen. */
@@ -41,6 +42,9 @@ for (const b of BlockRegistry.all()) {
 register({ key: 'voxel:stick', name: 'Stock', maxStack: 64, label: 'St', color: '#8a6a3c' });
 register({ key: 'voxel:coal', name: 'Kohle', maxStack: 64, label: 'Ko', color: '#2e2e33' });
 register({ key: 'voxel:iron_ingot', name: 'Eisenbarren', maxStack: 64, label: 'Ei', color: '#d4d4da' });
+register({ key: 'voxel:apple', name: 'Apfel', maxStack: 64, label: 'Ap', color: '#c8322e', food: 4 });
+register({ key: 'voxel:raw_meat', name: 'Rohes Fleisch', maxStack: 64, label: 'Ro', color: '#e07a7a', food: 2 });
+register({ key: 'voxel:cooked_meat', name: 'Gebratenes Fleisch', maxStack: 64, label: 'Ge', color: '#8a4a20', food: 8 });
 
 const MATERIAL_TIERS = [
   { id: 'wood', name: 'Holz', tier: 1, speed: 2, durability: 60, color: '#b8925c' },
@@ -88,6 +92,11 @@ export function item(key: string): ItemDefinition {
 }
 
 export const ITEM_LIST: readonly ItemDefinition[] = [...ITEMS.values()];
+
+/** Hunger-Punkte eines Items, 0 wenn es nicht essbar ist. */
+export function foodPoints(key: string): number {
+  return ITEMS.get(key)?.food ?? 0;
+}
 
 /** Neuer Stapel; Werkzeuge bekommen volle Haltbarkeit. */
 export function makeStack(key: string, count = 1, durability?: number): ItemStack {

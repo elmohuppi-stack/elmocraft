@@ -140,6 +140,32 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - Browser erlauben Ton erst nach einer Eingabe. `unlock()` wird bei jedem Klick oder Tastendruck aufgerufen und startet die Musik nur, wenn sie an ist und noch nicht läuft.
 - Ausschalten blendet aus und hält den Audiokontext nach 2,5 s an, damit er keine Rechenzeit verbraucht.
 
+## Überleben (`gameplay/Survival.ts`)
+
+- Gesundheit und Hunger, je 20 Punkte. Hunger sinkt im Stehen langsam (ca. 1 Punkt je 90 s), beim Gehen und Rennen schneller.
+- Ab Hunger 18 heilt der Spieler langsam, bei Hunger 0 verliert er Gesundheit.
+- Fallschaden: ab 4 Blöcken Fallhöhe ein Herz je Block darüber (`Game.trackFall`), kein Schaden im Wasser oder beim Fliegen.
+- Nach dem Tod Neustart am Spawnpunkt mit vollen Werten. Das Inventar bleibt erhalten.
+- Essen per Rechtsklick mit Nahrung in der Hand: Apfel 4, rohes Fleisch 2, gebratenes Fleisch 8. Äpfel fallen selten beim Abbau von Blättern (5 %). Rohes Fleisch brät man im Ofen.
+
+## Tag und Nacht (`world/DayCycle.ts`)
+
+- Ein Tag dauert 600 s. `time` läuft von 0 (Mitternacht) bis 1, 0,25 ist Sonnenaufgang, 0,5 Mittag.
+- Himmelsfarbe, Nebel, Umgebungs- und Sonnenlicht folgen der Tageszeit. Nachts bleibt ein schwaches Mondlicht (`uDaylight` = 0,18), damit die Welt erkennbar bleibt.
+
+## Körper und Tiere (`engine/VoxelBody.ts`, `entities/Animals.ts`)
+
+- `VoxelBody` ist die gemeinsame AABB-Physik mit Kollision gegen die Voxel-Daten, aus `Player` herausgelöst. Der Spieler ergänzt Eingabe, Wasser und Fliegen, Tiere ergänzen Zustände.
+- Tiere: Schwein und Schaf, Quader als Modell. Zustände stehen, wandern und fliehen. Sie springen über Stufen und drehen bei Hindernissen um.
+- Spawn: höchstens zehn gleichzeitig, im Umkreis von 14 bis 70 % der Sichtweite, nur auf Gras mit freiem Raum darüber. Tiere, die mehr als 72 Blöcke entfernt sind, verschwinden.
+- Treffer: linke Maustaste auf ein Tier (5 Lebenspunkte, 1 je Schlag, 0,5 s Pause). Ein Tier, das näher ist als der Block, hat Vorrang vor dem Abbau. Beim Tod fallen 1 bis 3 Stück rohes Fleisch.
+- Tiere werden nicht gespeichert (siehe [DECISIONS.md](DECISIONS.md), L5).
+
+## Soundeffekte (`audio/SoundFx.ts`)
+
+- Synthetisch über Web Audio: Abbau, Platzieren, Essen, Treffer, Schaden, Tod eines Tieres. Ohne Web Audio bleibt das Spiel stumm, läuft aber weiter.
+- Musik und Effekte nutzen einen gemeinsamen Audiokontext (`audio/audioContext.ts`).
+
 ## Tests (`tests/`, Vitest)
 
 - Generator-Stabilität: Golden-Hashes je `GENERATOR_VERSION`; Verbot engine-abhängiger `Math`-Funktionen im Generator.
@@ -150,6 +176,7 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - Inventar: Stapeln, Rest bei vollem Inventar, `canAddAll`, Slot-Klicks (aufnehmen, tauschen, halbieren, Filter).
 - Rezepte: Muster unabhängig von der Position, Zutatenliste, Werkbank-Rezepte nicht im 2×2-Raster, Verbrauch und Werkzeug-Haltbarkeit.
 - Abbau: Abbauzeit mit und ohne Werkzeug, Mindeststufen für Drops, Grundgestein.
+- Überleben: Hunger und Heilung, Schaden mit Schutzzeit, Essen, Tod. Tag-Nacht: Tageszeit, Tageslicht und Bezeichnung. `VoxelBody`: Fall auf den Boden, Wand, Kollision. Tiere: Treffer-Raycast, Schaden und Tod, Drop.
 - Licht: Himmelslicht in Säulen, Dach und Schatten, Wasser, Übergabe über die Chunk-Grenze, Blocklicht mit Abnahme, Wände blockieren, Lichtkante erkennt nur Randänderungen.
 - Mesher mit Licht: unterschiedliches Licht trennt Flächen, Fackeln als gekreuzte Flächen im transparenten Mesh, Stein neben Fackel bleibt sichtbar.
 - Block-Entities: Ofen-Schmelzen und Brennstoff, Ausgabegrenze, Entity bleibt mit verändertem Chunk erhalten, Blockwechsel entfernt Entity.

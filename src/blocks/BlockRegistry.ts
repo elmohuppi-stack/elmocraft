@@ -15,6 +15,7 @@ export interface BlockDefinition {
   tool?: ToolKind; // passende Werkzeugart
   minTier?: number; // Mindeststufe des passenden Werkzeugs, damit etwas fällt
   drops?: string[]; // Item-Schlüssel; undefined = der Block selbst (falls platzierbar)
+  dropChance?: number; // Wahrscheinlichkeit (0 bis 1), dass der Drop überhaupt fällt
   tiles: { top: TileName; bottom: TileName; side: TileName };
   /** Blocklicht, das dieser Block abstrahlt (0 bis 15). */
   light?: number;
@@ -36,7 +37,7 @@ const DEFINITIONS: BlockDefinition[] = [
   def(BlockType.SAND, 'Sand', all('sand'), { hardness: 0.5, tool: 'shovel' }),
   def(BlockType.WATER, 'Wasser', all('water'), { solid: false, opaque: false, liquid: true, targetable: false, hardness: 0, drops: [] }),
   def(BlockType.WOOD, 'Holz', { top: 'log_top', bottom: 'log_top', side: 'log_side' }, { hardness: 1, tool: 'axe' }),
-  def(BlockType.LEAVES, 'Blätter', all('leaves'), { hardness: 0.2, drops: [] }),
+  def(BlockType.LEAVES, 'Blätter', all('leaves'), { hardness: 0.2, drops: ['voxel:apple'], dropChance: 0.05 }),
   def(BlockType.COAL_ORE, 'Kohleerz', all('coal_ore'), { hardness: 2, tool: 'pickaxe', minTier: 1, drops: ['voxel:coal'] }),
   def(BlockType.IRON_ORE, 'Eisenerz', all('iron_ore'), { hardness: 2.5, tool: 'pickaxe', minTier: 2 }),
   def(BlockType.SNOW, 'Schnee', all('snow'), { hardness: 0.3, tool: 'shovel' }),

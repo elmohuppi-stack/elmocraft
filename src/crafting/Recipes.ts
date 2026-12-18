@@ -88,6 +88,7 @@ for (const m of TOOL_MATERIALS) {
 export const SMELTING: SmeltRecipe[] = [
   { input: v('iron_ore'), result: IRON, time: 10 },
   { input: v('sand'), result: v('glass'), time: 8 },
+  { input: v('raw_meat'), result: v('cooked_meat'), time: 10 },
 ];
 
 /** Prüft, ob das Raster einem Muster entspricht. Die Position im Raster spielt keine Rolle. */

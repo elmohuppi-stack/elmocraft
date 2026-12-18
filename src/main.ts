@@ -1,6 +1,7 @@
 import { Game } from './core/Game';
 import { DEFAULT_VIEW_DISTANCE } from './core/Config';
 import { AmbientMusic } from './audio/AmbientMusic';
+import { resumeAudio } from './audio/audioContext';
 
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') ?? 'voxel';
@@ -34,7 +35,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) music.toggle();
 });
 // Browser erlauben Ton erst nach einer Eingabe; die Musik startet bei der ersten Eingabe.
-const unlockAudio = () => music.unlock();
+const unlockAudio = () => {
+  resumeAudio();
+  music.unlock();
+};
 window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
 

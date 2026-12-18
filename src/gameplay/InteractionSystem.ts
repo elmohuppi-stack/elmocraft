@@ -1,9 +1,11 @@
 import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Scene } from 'three';
 import { blockKey, IS_SOLID, IS_TARGETABLE } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
+import { playSfx } from '../audio/SoundFx';
 import type { InputManager } from '../engine/InputManager';
+import type { Animals } from '../entities/Animals';
 import type { ItemContainer } from '../inventory/ItemContainer';
-import { item, type ItemStack, type ToolProps } from '../items/Items';
+import { foodPoints, item, type ItemStack, type ToolProps } from '../items/Items';
 import type { Player } from '../player/Player';
 import { CHUNK_HEIGHT } from '../core/Config';
 import { entityKindFor, stationFor } from '../world/BlockEntities';
@@ -14,20 +16,27 @@ import { breakTime, dropsFor } from './Mining';
 export const REACH = 6;
 /** Die ersten Inventarplätze sind die Hotbar. */
 export const HOTBAR_SIZE = 9;
+/** Sekunden zwischen zwei Schlägen auf ein Tier. */
+const ATTACK_SECONDS = 0.5;
+/** Schaden eines Schlags mit bloßer Hand. */
+const HAND_DAMAGE = 1;
 
 export interface InteractionHooks {
   onSelect(i: number): void;
   /** Rechtsklick auf eine Werkbank, einen Ofen oder eine Truhe. */
   onStation(id: number, x: number, y: number, z: number): void;
+  /** Essen mit `points` Hunger-Punkten. false = man ist schon satt. */
+  onEat(points: number): boolean;
   notify(text: string): void;
 }
 
-/** Abbauen (links halten), Platzieren und Öffnen (rechts) auf Basis des DDA-Raycasts. */
+/** Abbauen (links halten), Platzieren und Öffnen (rechts) auf Basis des DDA-Raycasts. Schlägt Tiere. */
 export class InteractionSystem {
   target: RayHit | null = null;
   selected = 0;
   private highlight: LineSegments;
   private cooldown = 0;
+  private attackCooldown = 0;
   /** Sperre für den Abbau nach einem abgelehnten Drop (volles Inventar). */
   private stall = 0;
   private breakKey = '';
@@ -40,6 +49,7 @@ export class InteractionSystem {
     scene: Scene,
     private inv: ItemContainer,
     private hooks: InteractionHooks,
+    private animals: Animals,
   ) {
     const edges = new EdgesGeometry(new BoxGeometry(1.004, 1.004, 1.004));
     this.highlight = new LineSegments(edges, new LineBasicMaterial({ color: 0x000000 }));
@@ -67,9 +77,10 @@ export class InteractionSystem {
   update(dt: number, input: InputManager): void {
     const p = this.player;
     const [dx, dy, dz] = this.dir();
+    const eyeX = p.pos[0], eyeY = p.pos[1] + p.eyeHeight, eyeZ = p.pos[2];
     this.target = raycast(
       (x, y, z) => IS_TARGETABLE[this.world.getBlock(x, y, z)] === 1,
-      p.pos[0], p.pos[1] + p.eyeHeight, p.pos[2], dx, dy, dz, REACH,
+      eyeX, eyeY, eyeZ, dx, dy, dz, REACH,
     );
     if (this.target) {
       this.highlight.visible = true;
@@ -81,6 +92,19 @@ export class InteractionSystem {
 
     this.cooldown -= dt;
     this.stall -= dt;
+    this.attackCooldown -= dt;
+
+    // Ein Tier, das näher ist als der Block, hat Vorrang: draufschlagen statt abbauen
+    const beast = this.animals.raycast(eyeX, eyeY, eyeZ, dx, dy, dz, REACH);
+    if (beast && beast.dist < (this.target?.dist ?? Infinity)) {
+      this.resetBreak();
+      if (input.buttons.has(0) && this.attackCooldown <= 0) {
+        this.animals.attack(beast.animal, HAND_DAMAGE, p.pos[0], p.pos[2]);
+        this.attackCooldown = ATTACK_SECONDS;
+      }
+      return;
+    }
+
     const t = this.target;
     if (!t) {
       this.resetBreak();
@@ -97,6 +121,8 @@ export class InteractionSystem {
       const id = this.world.getBlock(t.x, t.y, t.z);
       if (stationFor(id) !== null) {
         this.hooks.onStation(id, t.x, t.y, t.z);
+        this.cooldown = 0.3;
+      } else if (this.tryEat()) {
         this.cooldown = 0.3;
       } else {
         this.tryPlace(t);
@@ -148,6 +174,7 @@ export class InteractionSystem {
       if (tool.durability <= 0) this.inv.set(this.selected, null);
     }
     this.world.setBlock(x, y, z, BlockType.AIR);
+    playSfx('break');
     this.resetBreak();
   }
 
@@ -165,6 +192,19 @@ export class InteractionSystem {
     const kind = entityKindFor(placed);
     if (kind) this.world.ensureEntity(bx, by, bz, kind);
     this.inv.consume(this.selected, 1);
+    playSfx('place');
+  }
+
+  /** Rechtsklick mit Essen in der Hand: essen. Gibt false zurück, wenn es kein Essen ist. */
+  private tryEat(): boolean {
+    const s = this.held;
+    const points = s ? foodPoints(s.key) : 0;
+    if (!s || points <= 0) return false;
+    if (this.hooks.onEat(points)) {
+      this.inv.consume(this.selected, 1);
+      playSfx('eat');
+    }
+    return true;
   }
 
   /** Mittlere Maustaste: Block aus dem Inventar in die gewählte Hotbar-Zelle holen. */

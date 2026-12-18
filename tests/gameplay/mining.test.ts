@@ -57,3 +57,10 @@ describe('Drops', () => {
     expect(isPlaceable(BlockType.FURNACE)).toBe(true);
   });
 });
+
+describe('Blätter und Äpfel', () => {
+  it('Blätter liefern einen Apfel nur mit Glück', () => {
+    expect(dropsFor(BlockType.LEAVES, null, 0.01).map((s) => s.key)).toEqual(['voxel:apple']);
+    expect(dropsFor(BlockType.LEAVES, null, 0.5)).toEqual([]);
+  });
+});

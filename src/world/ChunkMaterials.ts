@@ -54,6 +54,8 @@ export interface ChunkMaterials {
   transparent: ShaderMaterial;
   texture: DataArrayTexture;
   setFog(color: [number, number, number], near: number, far: number): void;
+  /** Faktor auf das Himmelslicht (Tag/Nacht), 0 bis 1. */
+  setDaylight(factor: number): void;
   dispose(): void;
 }
 
@@ -95,6 +97,9 @@ export function createChunkMaterials(): ChunkMaterials {
       uniforms.uFogColor.value.set(color[0], color[1], color[2]);
       uniforms.uFogNear.value = near;
       uniforms.uFogFar.value = far;
+    },
+    setDaylight(factor) {
+      uniforms.uDaylight.value = factor;
     },
     dispose() {
       opaque.dispose();

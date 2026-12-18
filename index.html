@@ -23,7 +23,12 @@
     .slot .dur > div, .sv .dur > div { height: 100%; background: #7f7; }
     #break { position: fixed; left: 50%; top: 50%; margin: 18px 0 0 -30px; width: 60px; height: 6px; background: rgba(0,0,0,.5); border-radius: 3px; overflow: hidden; pointer-events: none; opacity: 0; }
     #break > div { height: 100%; width: 0; background: #fff; }
-    #notice { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); color: #fff; font: 13px system-ui; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: nowrap; }
+    #stats { position: fixed; left: 50%; bottom: 66px; transform: translateX(-50%); width: 464px; display: flex; justify-content: space-between; pointer-events: none; }
+    #stats .sbar { width: 224px; height: 10px; background: rgba(0,0,0,.5); border: 1px solid rgba(0,0,0,.6); border-radius: 3px; overflow: hidden; }
+    #stats .sbar > div { height: 100%; width: 100%; transition: width .2s; }
+    #stats .hp > div { background: #e0474c; }
+    #stats .food > div { background: #d9902e; }
+    #notice { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); color: #fff; font: 13px system-ui; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: nowrap; }
     /* Bildschirme: Inventar, Werkbank, Ofen, Truhe */
     #screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.45); z-index: 5; }
     #screen.open { display: flex; }
@@ -65,6 +70,7 @@
   <div id="hud"></div>
   <div id="break"><div></div></div>
   <div id="notice"></div>
+  <div id="stats"><div class="sbar hp"><div></div></div><div class="sbar food"><div></div></div></div>
   <div id="hotbar"></div>
   <div id="screen">
     <div class="panel">
@@ -84,6 +90,7 @@
       WASD Bewegen · Space Springen · Shift Rennen · C Schleichen<br />
       Linke Maustaste (halten) Abbauen · Rechte Maustaste Platzieren / Öffnen<br />
       E Inventar · 1–9 / Mausrad Hotbar · G Flugmodus · M Musik an/aus · ESC Pause (zum Weiterspielen klicken)<br />
+      Tiere schlagen (linke Maustaste) · Rechtsklick mit Essen in der Hand: essen<br />
       URL-Parameter: ?seed=abc&amp;rd=6
     </div>
   </div>
