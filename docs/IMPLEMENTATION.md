@@ -58,7 +58,7 @@ Noch nicht umgesetzt: Blumen, Pilze, Kristalle, Lava, Seen unter der Erde, Struk
 
 1. Aus der Spielerposition wird der Chunk berechnet; ändert er sich, wird die Warteschlange neu aufgebaut.
 2. Generiert wird in einem Quadrat der Sichtweite + 1 (nächste zuerst), gemesht in der Sichtweite. Der Extra-Ring liefert die Nachbardaten fürs Meshing.
-3. Entladen wird ab Sichtweite + 2. Dabei werden Geometrien mit `dispose()` freigegeben. Unveränderte Chunks werden verworfen (sie lassen sich deterministisch neu erzeugen). **Veränderte Chunks** (`Chunk.modified`, gesetzt in `World.setBlock`) behält `World` als Blockdaten (`removeChunk` / `takeSaved`) und stellt sie beim erneuten Laden wieder her, statt neu zu generieren. Diese Map ist später die Quelle für die Persistenz.
+3. Entladen wird ab Sichtweite + 2. Dabei werden Geometrien mit `dispose()` freigegeben. Unveränderte Chunks werden verworfen (sie lassen sich deterministisch neu erzeugen). **Veränderte Chunks** (`Chunk.modified`, gesetzt in `World.setBlock`) behält `World` als Blockdaten (`removeChunk` / `takeSaved`) und stellt sie beim erneuten Laden wieder her, statt neu zu generieren. Diese Map ist die Quelle für die Persistenz (siehe Abschnitt Speicherung).
 4. Pro Frame werden Mesh-Jobs vor Generier-Jobs vergeben. Chunks mit Spieleränderung (`urgent`) haben höchste Priorität.
 5. Ein Chunk wird erst gemesht, wenn seine vier Nachbarn Daten **und Licht** haben (siehe Licht). Pro Chunk läuft höchstens ein Mesh-Job; wurde er währenddessen geändert, folgt direkt ein neuer.
 6. Ergebnisse für inzwischen entladene Chunks werden verworfen.
@@ -166,6 +166,19 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - Synthetisch über Web Audio: Abbau, Platzieren, Essen, Treffer, Schaden, Tod eines Tieres. Ohne Web Audio bleibt das Spiel stumm, läuft aber weiter.
 - Musik und Effekte nutzen einen gemeinsamen Audiokontext (`audio/audioContext.ts`).
 
+## Speicherung (`persistence/`)
+
+- **Ablage:** IndexedDB, Datenbank `voxel-worlds` mit zwei Ablagen: `worlds` (Metadaten je Welt) und `chunks` (ein Datensatz je Chunk, Index nach Welt). Metadaten und Chunks werden in einer Transaktion geschrieben. Ohne IndexedDB läuft das Spiel mit einer reinen Speicher-Ablage weiter und meldet das.
+- **Welt-Kennung:** der Seed. Eine Welt je Seed.
+- **Format:** Blöcke werden über eine Palette mit Schlüsseln gespeichert (`voxel:stone`), nicht über die Enum-Zahlen. Umsortieren im Code oder neue Blöcke ändern alte Spielstände nicht. Unbekannte Blöcke werden zu Luft, unbekannte Items entfallen; beides wird gezählt. Block-Entities (Truhe, Ofen) liegen als Liste mit Zellenindex. `CHUNK_FORMAT` wird bei Änderungen am Aufbau erhöht.
+- **Was gespeichert wird:** nur veränderte Chunks (`Chunk.modified`). Unveränderte Chunks entstehen beim Laden neu. Dazu die Metadaten: Generatorversion, Tageszeit und der Spielerstand (x/z, Blickrichtung, Gesundheit, Hunger, 36 Inventarplätze).
+- **Änderungen merken:** `Chunk.saveDirty` zeigt, ob seit dem letzten Speichern etwas geändert wurde. Entladene veränderte Chunks bleiben in `World.saved` mit eigenem Flag. `World.collectDirty()` liefert nur die geänderten Chunks; `markUnsaved` setzt das Flag zurück, wenn das Schreiben fehlschlägt.
+- **Ablauf:** `main.ts` öffnet den Speicher und lädt die Welt, bevor die Schleife startet. Danach speichert das Spiel alle 30 Sekunden (`AUTOSAVE_SECONDS`), beim Verstecken des Tabs und beim Verlassen. Schreibvorgänge laufen nacheinander, damit sich Stände nicht überholen.
+- **Spielstart:** Der Spieler wird an der gespeicherten x/z-Position auf den obersten festen Block gesetzt, die gespeicherte Höhe wird nicht verwendet. Der Spawnpunkt für den Tod bleibt der ursprüngliche.
+- **Generatorversion:** Weicht sie ab, meldet das Spiel es. Unveränderte Bereiche entstehen dann mit dem aktuellen Generator, an Übergängen zu geänderten Bereichen kann das sichtbare Nähte geben. Die Regeln aus „Weltgenerierung“ gelten unverändert.
+- **Grenzen:** Beim Start werden alle gespeicherten Chunks in den Arbeitsspeicher geladen (je 64 KB unkomprimiert). Für große Welten fehlen Kompression oder Nachladen aus IndexedDB.
+- Tiere und Licht werden nicht gespeichert (siehe [DECISIONS.md](DECISIONS.md), L5).
+
 ## Tests (`tests/`, Vitest)
 
 - Generator-Stabilität: Golden-Hashes je `GENERATOR_VERSION`; Verbot engine-abhängiger `Math`-Funktionen im Generator.
@@ -180,6 +193,7 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - Licht: Himmelslicht in Säulen, Dach und Schatten, Wasser, Übergabe über die Chunk-Grenze, Blocklicht mit Abnahme, Wände blockieren, Lichtkante erkennt nur Randänderungen.
 - Mesher mit Licht: unterschiedliches Licht trennt Flächen, Fackeln als gekreuzte Flächen im transparenten Mesh, Stein neben Fackel bleibt sichtbar.
 - Block-Entities: Ofen-Schmelzen und Brennstoff, Ausgabegrenze, Entity bleibt mit verändertem Chunk erhalten, Blockwechsel entfernt Entity.
+- Speicherung: Codec-Roundtrip mit Palette und Block-Entities, unbekannte Blöcke und Items, Format-Prüfung; nur veränderte Chunks werden geschrieben, Wiederholung nach fehlgeschlagenem Schreiben, Wiederherstellung nach Neuladen. IndexedDB selbst wird nicht im Test geprüft, sondern im Browser.
 
 Ausgeführt mit `npm test`. Playwright-Browsertests sind geplant, aber noch nicht eingerichtet.
 
@@ -191,4 +205,4 @@ Ausgeführt mit `npm test`. Playwright-Browsertests sind geplant, aber noch nich
 
 **Sprint 5 (Inventar, Rezepte, Stationen) im Browser geprüft:** Herstellen im Raster, Werkbank öffnet 3×3, Ofen schmilzt Eisenerz mit Kohle, Abbau liefert Drop und senkt die Haltbarkeit, Platzieren verbraucht ein Item, Konsole ohne Fehler. Nicht geprüft: echte Maussteuerung mit Pointer Lock, Verhalten bei vollem Inventar im Spiel.
 
-**Bekannte Vereinfachungen:** Wasser ist statisch (kein Fließen); Blätter sind opak; keine Persistenz (auch Inventar und Truhen gehen beim Neuladen verloren, Speichern ist Sprint 7); Start mit leerem Inventar; keine Item-Objekte in der Welt, Drops landen direkt im Inventar; Ofen zeigt an allen vier Seiten die Vorderseite; Blätter liefern keine Äpfel (kommen mit Survival in Sprint 6b); Weltgrenzen nur nach oben und unten; Meshing neu bei jeder Änderung des ganzen Chunks. Licht Stufe 1: kein Smooth Lighting, Licht ist pro Fläche konstant; an Chunk-Grenzen kann es um einige Stufen abweichen, weil Nachbarn erst im nächsten Berechnungsschritt nachziehen; Licht wird nicht gespeichert. Fackeln stehen mittig in der Zelle und sind noch nicht dreidimensional.
+**Bekannte Vereinfachungen:** Wasser ist statisch (kein Fließen); Blätter sind opak; Start mit leerem Inventar in einer neuen Welt; keine Item-Objekte in der Welt, Drops landen direkt im Inventar; Ofen zeigt an allen vier Seiten die Vorderseite; Blätter liefern keine Äpfel (kommen mit Survival in Sprint 6b); Weltgrenzen nur nach oben und unten; Meshing neu bei jeder Änderung des ganzen Chunks. Licht Stufe 1: kein Smooth Lighting, Licht ist pro Fläche konstant; an Chunk-Grenzen kann es um einige Stufen abweichen, weil Nachbarn erst im nächsten Berechnungsschritt nachziehen; Licht wird nicht gespeichert. Fackeln stehen mittig in der Zelle und sind noch nicht dreidimensional.

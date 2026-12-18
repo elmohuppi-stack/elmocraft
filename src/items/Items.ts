@@ -84,6 +84,11 @@ export function fuelTime(key: string): number {
   return FUEL_TIME[key] ?? 0;
 }
 
+/** Gibt es ein Item mit diesem Schlüssel in dieser Version? (Für Spielstände.) */
+export function hasItem(key: string): boolean {
+  return ITEMS.has(key);
+}
+
 /** Liefert die Definition eines Items; unbekannte Schlüssel sind ein Programmierfehler. */
 export function item(key: string): ItemDefinition {
   const def = ITEMS.get(key);

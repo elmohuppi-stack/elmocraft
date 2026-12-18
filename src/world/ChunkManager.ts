@@ -62,14 +62,7 @@ export class ChunkManager {
       if (this.world.chunks.has(key)) continue;
       const chunk = new Chunk(cx, cz);
       this.world.chunks.set(key, chunk);
-      const saved = this.world.takeSaved(cx, cz);
-      if (saved) { // früher veränderter Chunk: nicht neu generieren, Licht wird neu berechnet
-        chunk.blocks = saved;
-        chunk.entities = this.world.takeSavedEntities(cx, cz) ?? new Map();
-        chunk.state = 'ready';
-        chunk.modified = true;
-        continue;
-      }
+      if (this.world.takeSavedInto(chunk)) continue; // früher veränderter Chunk: nicht neu generieren, Licht wird neu berechnet
       this.stats.generating++;
       this.pool.submit({ type: 'gen', seed: this.seed, cx, cz }, [], (data) => {
         this.stats.generating--;

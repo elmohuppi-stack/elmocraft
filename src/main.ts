@@ -2,6 +2,7 @@ import { Game } from './core/Game';
 import { DEFAULT_VIEW_DISTANCE } from './core/Config';
 import { AmbientMusic } from './audio/AmbientMusic';
 import { resumeAudio } from './audio/audioContext';
+import { createSaveStore } from './persistence/IndexedDbStore';
 
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') ?? 'voxel';
@@ -34,6 +35,18 @@ musicBtn.addEventListener('click', (e) => {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) music.toggle();
 });
+// Welt-Auswahl: jeder Eintrag lädt die Seite mit dem zugehörigen Seed neu (rd bleibt erhalten)
+document.querySelectorAll<HTMLButtonElement>('#seeds button').forEach((b) => {
+  const s = b.dataset.seed!;
+  b.classList.toggle('cur', s === seed);
+  b.addEventListener('click', (e) => {
+    e.stopPropagation(); // Klick auf die Auswahl soll das Spiel nicht starten
+    if (s === seed) return;
+    const u = new URL(location.href);
+    u.searchParams.set('seed', s);
+    location.href = u.toString();
+  });
+});
 // Browser erlauben Ton erst nach einer Eingabe; die Musik startet bei der ersten Eingabe.
 const unlockAudio = () => {
   resumeAudio();
@@ -41,5 +54,16 @@ const unlockAudio = () => {
 };
 window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
+
+// Speicherstand laden, bevor die Schleife startet: sonst entstehen Chunks ohne gespeicherte Änderungen
+const { store, persistent } = await createSaveStore();
+try {
+  const meta = await game.enablePersistence(store);
+  game.hud.notify(meta ? 'Spielstand geladen' : 'Neue Welt');
+} catch (e) {
+  console.error('Spielstand konnte nicht geladen werden', e);
+  game.hud.notify('Spielstand konnte nicht geladen werden');
+}
+if (!persistent) game.hud.notify('Kein dauerhafter Speicher: Fortschritt geht beim Neuladen verloren');
 
 game.start();

@@ -1,13 +1,15 @@
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { BlockRegistry } from '../blocks/BlockRegistry';
-import { DEFAULT_VIEW_DISTANCE, CHUNK_SIZE } from './Config';
+import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, GENERATOR_VERSION } from './Config';
 import { playSfx } from '../audio/SoundFx';
 import { Animals } from '../entities/Animals';
 import { InputManager } from '../engine/InputManager';
 import { InteractionSystem, HOTBAR_SIZE } from '../gameplay/InteractionSystem';
-import { Survival } from '../gameplay/Survival';
+import { MAX_HEALTH, MAX_HUNGER, Survival } from '../gameplay/Survival';
 import { ItemContainer, type Cursor } from '../inventory/ItemContainer';
-import { makeStack } from '../items/Items';
+import { hasItem, makeStack } from '../items/Items';
+import { WorldPersistence } from '../persistence/WorldPersistence';
+import type { PlayerSave, SaveStore, WorldMeta } from '../persistence/SaveStore';
 import { WorkerPool } from '../meshing/WorkerPool';
 import { Player } from '../player/Player';
 import { HUD } from '../ui/HUD';
@@ -53,6 +55,9 @@ export class Game {
   private spawned = false;
   private last = performance.now();
   private spawnTarget: [number, number] = [0, 0];
+  /** Gespeicherte Stelle, an der das Spiel fortgesetzt wird (nur bis zum ersten Start). */
+  private resumeTarget: [number, number] | null = null;
+  private persistence: WorldPersistence | null = null;
 
   constructor(canvas: HTMLCanvasElement, readonly seed: string, viewDistance = DEFAULT_VIEW_DISTANCE) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -90,6 +95,61 @@ export class Game {
     window.addEventListener('resize', () => this.resize());
     this.resize();
     this.applyAtmosphere();
+  }
+
+  /**
+   * Schaltet die Speicherung dieser Welt ein: lädt veränderte Chunks, Spielerstand und Tageszeit,
+   * danach speichert das Spiel automatisch. Muss vor `start()` aufgerufen werden.
+   */
+  async enablePersistence(store: SaveStore): Promise<WorldMeta | null> {
+    const p = new WorldPersistence(this.world, store, this.seed, GENERATOR_VERSION);
+    this.persistence = p;
+    const meta = await p.load();
+    if (meta) this.applyMeta(meta);
+    setInterval(() => void this.save(), AUTOSAVE_SECONDS * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void this.save();
+    });
+    window.addEventListener('pagehide', () => void this.save());
+    return meta;
+  }
+
+  /** Speichert veränderte Chunks, Block-Entities, Inventar und Spielerstand. Fehler werden gemeldet, das Spiel läuft weiter. */
+  save(): Promise<void> {
+    // Vor dem ersten Spawn ist die Position noch nicht sinnvoll: nichts überschreiben
+    if (!this.persistence || !this.spawned) return Promise.resolve();
+    const pl = this.player;
+    const player: PlayerSave = {
+      x: pl.pos[0],
+      z: pl.pos[2],
+      yaw: pl.yaw,
+      pitch: pl.pitch,
+      health: this.survival.health,
+      hunger: this.survival.hunger,
+      inventory: this.inventory.slots.map((s) => (s ? { ...s } : null)),
+    };
+    return this.persistence.save(player, this.day.time).catch(() => this.hud.notify('Speichern fehlgeschlagen'));
+  }
+
+  /** Übernimmt Spielerstand und Tageszeit aus einem Speicherstand. */
+  private applyMeta(meta: WorldMeta): void {
+    const pl = meta.player;
+    if (pl) {
+      this.resumeTarget = [Math.floor(pl.x), Math.floor(pl.z)];
+      this.player.pos = [pl.x, 90, pl.z];
+      this.player.yaw = pl.yaw;
+      this.player.pitch = pl.pitch;
+      this.survival.health = Math.max(0, Math.min(MAX_HEALTH, pl.health));
+      this.survival.hunger = Math.max(0, Math.min(MAX_HUNGER, pl.hunger));
+      pl.inventory.slice(0, this.inventory.size).forEach((s, i) => {
+        if (s && hasItem(s.key)) this.inventory.set(i, { ...s });
+      });
+      this.fallPeak = this.player.pos[1];
+    }
+    this.day.time = meta.dayTime;
+    if (meta.generatorVersion !== GENERATOR_VERSION) {
+      this.hud.notify('Welt stammt von einer anderen Generatorversion: nur unveränderte Bereiche werden neu erzeugt');
+    }
   }
 
   setViewDistance(r: number) {
@@ -198,12 +258,16 @@ export class Game {
 
     // Spawn erst, wenn der Boden unter dem Spieler geladen ist
     this.chunks.update(p.pos[0], p.pos[2]);
-    if (!this.spawned && this.world.isLoadedAt(this.spawnTarget[0], this.spawnTarget[1])
-        && this.world.getChunk(Math.floor(this.spawnTarget[0] / 16), Math.floor(this.spawnTarget[1] / 16))!.opaque) {
-      if (p.spawnAt(this.world, this.spawnTarget[0], this.spawnTarget[1])) {
+    const [sx, sz] = this.resumeTarget ?? this.spawnTarget;
+    if (!this.spawned && this.world.isLoadedAt(sx, sz)
+        && this.world.getChunk(Math.floor(sx / 16), Math.floor(sz / 16))!.opaque) {
+      if (p.spawnAt(this.world, sx, sz)) {
         this.spawned = true;
+        this.resumeTarget = null;
         this.fallPeak = p.pos[1];
         document.getElementById('loading')!.textContent = '';
+      } else if (this.resumeTarget) {
+        this.resumeTarget = null; // gespeicherte Stelle ist nicht begehbar: am Spawnpunkt beginnen
       }
     }
 

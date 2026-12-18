@@ -60,6 +60,11 @@
     #loading { margin-top: 14px; font: 13px ui-monospace, monospace; color: #9fd; }
     #musicbtn { margin-top: 16px; padding: 6px 14px; background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font: 13px system-ui; cursor: pointer; }
     #musicbtn:hover { background: rgba(255,255,255,.22); }
+    #seeds { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 560px; }
+    #seeds button { padding: 6px 12px; background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font: 13px system-ui; cursor: pointer; }
+    #seeds button:hover { background: rgba(255,255,255,.22); }
+    #seeds button.cur { background: rgba(255,255,255,.3); border-color: #fff; }
+    #seeds .label { width: 100%; font: 12px system-ui; opacity: .7; }
     #legal { position: fixed; right: 8px; bottom: 6px; z-index: 20; font: 11px system-ui; text-shadow: 0 1px 2px #000; }
     #legal a { color: #cfe; }
   </style>
@@ -86,6 +91,13 @@
     <p><b>Klicken zum Spielen</b></p>
     <div id="loading">Welt wird generiert …</div>
     <button id="musicbtn" type="button">Musik: an (M)</button>
+    <div id="seeds">
+      <div class="label">Welt wählen</div>
+      <button type="button" data-seed="theta">Wüste und Gebirge</button>
+      <button type="button" data-seed="eta">Grasland und Gebirge</button>
+      <button type="button" data-seed="lambda">Gebirge mit Grasland</button>
+      <button type="button" data-seed="delta">Meer und Sumpf</button>
+    </div>
     <div class="keys">
       WASD Bewegen · Space Springen · Shift Rennen · C Schleichen<br />
       Linke Maustaste (halten) Abbauen · Rechte Maustaste Platzieren / Öffnen<br />
