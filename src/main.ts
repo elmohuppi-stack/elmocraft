@@ -1,5 +1,6 @@
 import { Game } from './core/Game';
 import { DEFAULT_VIEW_DISTANCE } from './core/Config';
+import { parseGameMode, type GameMode } from './core/GameMode';
 import { loadSettings, saveSettings, SETTINGS_LIMITS, type Settings } from './core/Settings';
 import { AmbientMusic } from './audio/AmbientMusic';
 import { resumeAudio } from './audio/audioContext';
@@ -9,6 +10,8 @@ import type { SaveStore, WorldSummary } from './persistence/SaveStore';
 
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') ?? 'voxel';
+/** Modus für eine neue Welt (?mode=creative); eine gespeicherte Welt behält ihren Modus. */
+const requestedMode = parseGameMode(params.get('mode'));
 const urlRd = Number(params.get('rd')) || 0;
 const settings: Settings = loadSettings();
 const rd = urlRd
@@ -30,7 +33,9 @@ menu.addEventListener('click', (e) => e.stopPropagation()); // Klicks im Menü n
 game.input.onLockChange = syncOverlay;
 game.onUiChange = syncOverlay;
 $('play').addEventListener('click', play);
-$('curworld').textContent = `Aktuelle Welt: ${seed}`;
+const MODE_LABEL: Record<GameMode, string> = { survival: 'Überleben', creative: 'Kreativ' };
+const showWorldLabel = () => { $('curworld').textContent = `Aktuelle Welt: ${seed} · ${MODE_LABEL[game.gameMode]}`; };
+showWorldLabel();
 
 // Hintergrundmusik: M schaltet, der Schalter im Menü ebenso
 const music = new AmbientMusic();
@@ -61,10 +66,12 @@ function isTyping(e: KeyboardEvent): boolean {
 }
 
 /** Lädt die Seite mit einem anderen Seed; die Sichtweite aus der URL bleibt erhalten. */
-function openWorld(name: string): void {
+function openWorld(name: string, mode: GameMode = 'survival'): void {
   if (name === seed) return play();
   const u = new URL(location.href);
   u.searchParams.set('seed', name);
+  if (mode === 'creative') u.searchParams.set('mode', 'creative');
+  else u.searchParams.delete('mode');
   location.href = u.toString();
 }
 
@@ -78,11 +85,13 @@ document.querySelectorAll<HTMLButtonElement>('#seeds button').forEach((b) => {
 // Neue Welt: Seed eingeben oder einen zufälligen wählen
 const seedInput = $<HTMLInputElement>('seedinput');
 const randomSeed = () => `welt-${Math.random().toString(36).slice(2, 8)}`;
+const creativeInput = $<HTMLInputElement>('newcreative');
+creativeInput.checked = requestedMode === 'creative';
 $('randseed').addEventListener('click', () => { seedInput.value = randomSeed(); });
 $('newworld').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = seedInput.value.trim().slice(0, 32) || randomSeed();
-  openWorld(name);
+  openWorld(name, creativeInput.checked ? 'creative' : 'survival');
 });
 
 // Einstellungen: Sichtweite und Maus wirken sofort, Ton und Musik ebenso
@@ -144,7 +153,7 @@ async function renderWorlds(store: SaveStore): Promise<void> {
     name.textContent = w.id + (w.id === seed ? '  (aktiv)' : '');
     const when = document.createElement('div');
     when.className = 'meta';
-    when.textContent = `gespeichert ${new Date(w.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}`;
+    when.textContent = `gespeichert ${new Date(w.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} · ${MODE_LABEL[w.gameMode]}`;
     info.append(name, when);
     const actions = document.createElement('div');
     actions.className = 'actions';
@@ -179,12 +188,13 @@ async function renderWorlds(store: SaveStore): Promise<void> {
 // Speicherstand laden, bevor die Schleife startet: sonst entstehen Chunks ohne gespeicherte Änderungen
 const { store, persistent } = await createSaveStore();
 try {
-  const meta = await game.enablePersistence(store);
+  const meta = await game.enablePersistence(store, requestedMode);
   game.hud.notify(meta ? 'Spielstand geladen' : 'Neue Welt');
 } catch (e) {
   console.error('Spielstand konnte nicht geladen werden', e);
   game.hud.notify('Spielstand konnte nicht geladen werden');
 }
+showWorldLabel();
 if (!persistent) game.hud.notify('Kein dauerhafter Speicher: Fortschritt geht beim Neuladen verloren');
 await renderWorlds(store);
 

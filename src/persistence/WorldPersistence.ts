@@ -1,3 +1,4 @@
+import type { GameMode } from '../core/GameMode';
 import type { World } from '../world/World';
 import { decodeChunk, encodeChunk } from './chunkCodec';
 import type { PlayerSave, SaveStore, StoredChunk, WorldMeta } from './SaveStore';
@@ -29,13 +30,13 @@ export class WorldPersistence {
   }
 
   /** Speichert alle seit dem letzten Mal veränderten Chunks und den Spielerstand. */
-  save(player: PlayerSave | null, dayTime: number): Promise<void> {
-    const job = this.queue.then(() => this.write(player, dayTime));
+  save(player: PlayerSave | null, dayTime: number, gameMode: GameMode = 'survival'): Promise<void> {
+    const job = this.queue.then(() => this.write(player, dayTime, gameMode));
     this.queue = job.catch(() => {});
     return job;
   }
 
-  private async write(player: PlayerSave | null, dayTime: number): Promise<void> {
+  private async write(player: PlayerSave | null, dayTime: number, gameMode: GameMode): Promise<void> {
     const records = this.world.collectDirty();
     // Kodieren, bevor der nächste Frame die Arrays ändern kann
     const chunks: StoredChunk[] = records.map((r) => ({ cx: r.cx, cz: r.cz, data: encodeChunk(r.blocks, r.entities) }));
@@ -44,6 +45,7 @@ export class WorldPersistence {
       savedAt: Date.now(),
       dayTime,
       player,
+      gameMode,
     };
     try {
       await this.store.write(this.worldId, meta, chunks);

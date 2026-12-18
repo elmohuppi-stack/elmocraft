@@ -1,6 +1,7 @@
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { BlockRegistry } from '../blocks/BlockRegistry';
 import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, GENERATOR_VERSION } from './Config';
+import { parseGameMode, type GameMode } from './GameMode';
 import { playSfx } from '../audio/SoundFx';
 import { Animals } from '../entities/Animals';
 import { InputManager } from '../engine/InputManager';
@@ -46,6 +47,8 @@ export class Game {
   readonly animals: Animals;
   /** Faktor auf die Mausbewegung (Einstellung). */
   mouseSensitivity = 1;
+  /** Spielmodus der Welt; wird beim Laden festgelegt (siehe `enablePersistence`). */
+  gameMode: GameMode = 'survival';
   /** Wird aufgerufen, wenn sich der Zustand von Bildschirm oder Maus-Sperre ändert (Overlay). */
   onUiChange: (() => void) | null = null;
   private pool: WorkerPool;
@@ -104,11 +107,13 @@ export class Game {
   /**
    * Schaltet die Speicherung dieser Welt ein: lädt veränderte Chunks, Spielerstand und Tageszeit,
    * danach speichert das Spiel automatisch. Muss vor `start()` aufgerufen werden.
+   * `requested` ist der Modus für eine neue Welt; eine gespeicherte Welt behält ihren Modus.
    */
-  async enablePersistence(store: SaveStore): Promise<WorldMeta | null> {
+  async enablePersistence(store: SaveStore, requested: GameMode = 'survival'): Promise<WorldMeta | null> {
     const p = new WorldPersistence(this.world, store, this.seed, GENERATOR_VERSION);
     this.persistence = p;
     const meta = await p.load();
+    this.setGameMode(meta ? parseGameMode(meta.gameMode) : requested);
     if (meta) this.applyMeta(meta);
     setInterval(() => void this.save(), AUTOSAVE_SECONDS * 1000);
     document.addEventListener('visibilitychange', () => {
@@ -132,7 +137,14 @@ export class Game {
       hunger: this.survival.hunger,
       inventory: this.inventory.slots.map((s) => (s ? { ...s } : null)),
     };
-    return this.persistence.save(player, this.day.time).catch(() => this.hud.notify('Speichern fehlgeschlagen'));
+    return this.persistence.save(player, this.day.time, this.gameMode).catch(() => this.hud.notify('Speichern fehlgeschlagen'));
+  }
+
+  /** Setzt den Spielmodus und gibt ihn an Überleben und Interaktion weiter. */
+  setGameMode(mode: GameMode): void {
+    this.gameMode = mode;
+    this.survival.creative = mode === 'creative';
+    this.interaction.creative = mode === 'creative';
   }
 
   /** Übernimmt Spielerstand und Tageszeit aus einem Speicherstand. */

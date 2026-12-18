@@ -5,7 +5,7 @@ import { playSfx } from '../audio/SoundFx';
 import type { InputManager } from '../engine/InputManager';
 import type { Animals } from '../entities/Animals';
 import type { ItemContainer } from '../inventory/ItemContainer';
-import { foodPoints, item, type ItemStack, type ToolProps } from '../items/Items';
+import { foodPoints, hasItem, item, makeStack, type ItemStack, type ToolProps } from '../items/Items';
 import type { Player } from '../player/Player';
 import { CHUNK_HEIGHT } from '../core/Config';
 import { entityKindFor, stationFor } from '../world/BlockEntities';
@@ -34,6 +34,8 @@ export interface InteractionHooks {
 export class InteractionSystem {
   target: RayHit | null = null;
   selected = 0;
+  /** Kreativmodus: Platzieren, Essen und Werkzeuge verbrauchen nichts, und Blöcke gibt es auf Abruf. */
+  creative = false;
   private highlight: LineSegments;
   private cooldown = 0;
   private attackCooldown = 0;
@@ -159,7 +161,8 @@ export class InteractionSystem {
     const drops = dropsFor(id, this.toolProps());
     const e = this.world.entityAt(x, y, z);
     if (e) drops.push(...e.inv.contents());
-    if (!this.inv.canAddAll(drops)) {
+    // Im Kreativmodus ist das Inventar nie der Engpass: was nicht mehr passt, verschwindet einfach
+    if (!this.creative && !this.inv.canAddAll(drops)) {
       // Nichts abbauen, wenn der Drop nicht ins Inventar passt, sonst gingen Items verloren
       this.hooks.notify('Inventar voll');
       this.resetBreak();
@@ -169,7 +172,7 @@ export class InteractionSystem {
     for (const d of drops) this.inv.add(d);
 
     const tool = this.held;
-    if (tool && tool.durability !== undefined) {
+    if (!this.creative && tool && tool.durability !== undefined) {
       tool.durability -= 1;
       if (tool.durability <= 0) this.inv.set(this.selected, null);
     }
@@ -191,7 +194,7 @@ export class InteractionSystem {
     this.world.setBlock(bx, by, bz, placed);
     const kind = entityKindFor(placed);
     if (kind) this.world.ensureEntity(bx, by, bz, kind);
-    this.inv.consume(this.selected, 1);
+    if (!this.creative) this.inv.consume(this.selected, 1);
     playSfx('place');
   }
 
@@ -201,7 +204,7 @@ export class InteractionSystem {
     const points = s ? foodPoints(s.key) : 0;
     if (!s || points <= 0) return false;
     if (this.hooks.onEat(points)) {
-      this.inv.consume(this.selected, 1);
+      if (!this.creative) this.inv.consume(this.selected, 1);
       playSfx('eat');
     }
     return true;
@@ -217,7 +220,10 @@ export class InteractionSystem {
         break;
       }
     }
-    if (j < 0) return;
+    if (j < 0) {
+      if (this.creative) this.giveCreative(key);
+      return;
+    }
     if (j < HOTBAR_SIZE) {
       this.select(j);
       return;
@@ -227,6 +233,23 @@ export class InteractionSystem {
     this.inv.set(sel, this.inv.get(j));
     this.inv.set(j, a);
     this.select(sel);
+  }
+
+  /**
+   * Kreativ: Ein Block, der nicht im Inventar liegt, kommt als voller Stapel in die erste freie
+   * Hotbar-Zelle, sonst ersetzt er die gewählte Zelle.
+   */
+  private giveCreative(key: string): void {
+    if (!hasItem(key)) return;
+    let slot = this.selected;
+    for (let i = 0; i < HOTBAR_SIZE; i++) {
+      if (!this.inv.get(i)) {
+        slot = i;
+        break;
+      }
+    }
+    this.inv.set(slot, makeStack(key, item(key).maxStack));
+    this.select(slot);
   }
 
   private select(i: number) {
