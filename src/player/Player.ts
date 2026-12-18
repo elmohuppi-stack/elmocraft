@@ -17,6 +17,8 @@ const GRAVITY = 28;
 const JUMP_SPEED = 8.8;
 const TERMINAL = 50;
 const EPS = 1e-4;
+/** Radius (in Blöcken) um den Spieler, in dem im strengen Spawn-Modus kein fester Block stehen darf. */
+const SPAWN_CLEARANCE = 2;
 
 /** Spieler: Eingabe, Schwerkraft und Wasser; Kollision kommt von `VoxelBody`. */
 export class Player extends VoxelBody {
@@ -81,18 +83,38 @@ export class Player extends VoxelBody {
     return this.overlapsSolid(world, this.pos[0], this.pos[1], this.pos[2]);
   }
 
-  /** Sucht eine Spawn-Höhe über dem obersten festen Block der Spalte. */
-  spawnAt(world: World, x: number, z: number): boolean {
+  /**
+   * Stellt den Spieler auf den obersten festen Block der Spalte. Abgelehnt werden Wasser, Laub
+   * oder Holz als Untergrund. Im strengen Modus muss zusätzlich der Körperbereich im Umkreis von
+   * zwei Blöcken frei sein, sonst steht man im Wald zwischen Stämmen und sieht nur Blätter.
+   */
+  spawnAt(world: World, x: number, z: number, strict = true): boolean {
     if (!world.isLoadedAt(x, z)) return false;
-    for (let y = 127; y > 0; y--) {
-      const id = world.getBlock(Math.floor(x), y, Math.floor(z));
-      if (IS_SOLID[id]) {
-        this.pos = [Math.floor(x) + 0.5, y + 1 + EPS, Math.floor(z) + 0.5];
-        this.vel = [0, 0, 0];
-        return true;
+    const bx = Math.floor(x), bz = Math.floor(z);
+    const surface = findSurface(world, bx, bz);
+    if (!surface || surface.id === BlockType.LEAVES || surface.id === BlockType.WOOD) return false;
+    const feet = surface.y + 1;
+    if (strict) {
+      for (let dz = -SPAWN_CLEARANCE; dz <= SPAWN_CLEARANCE; dz++) {
+        for (let dx = -SPAWN_CLEARANCE; dx <= SPAWN_CLEARANCE; dx++) {
+          for (let y = feet; y <= feet + 1; y++) {
+            if (IS_SOLID[world.getBlock(bx + dx, y, bz + dz)]) return false;
+          }
+        }
       }
-      if (id === BlockType.WATER) return false;
     }
-    return false;
+    this.pos = [bx + 0.5, feet + EPS, bz + 0.5];
+    this.vel = [0, 0, 0];
+    return true;
   }
+}
+
+/** Oberster fester Block einer Spalte; null, wenn vorher Wasser kommt oder es keinen gibt. */
+function findSurface(world: World, bx: number, bz: number): { y: number; id: number } | null {
+  for (let y = 127; y > 0; y--) {
+    const id = world.getBlock(bx, y, bz);
+    if (IS_SOLID[id]) return { y, id };
+    if (id === BlockType.WATER) return null;
+  }
+  return null;
 }
