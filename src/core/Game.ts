@@ -10,7 +10,11 @@ import { InputManager } from '../engine/InputManager';
 import { InteractionSystem, HOTBAR_SIZE } from '../gameplay/InteractionSystem';
 import { MAX_HEALTH, MAX_HUNGER, Survival } from '../gameplay/Survival';
 import { ItemContainer, type Cursor } from '../inventory/ItemContainer';
-import { hasItem, makeStack } from '../items/Items';
+import { hasItem, makeStack, type ItemStack } from '../items/Items';
+import { armorSlotOf, damageAfterArmor, protectionOf } from '../gameplay/Armor';
+import { ItemDrops } from '../entities/ItemDrops';
+import { BreakParticles } from '../entities/Particles';
+import { tileAverageColor } from '../blocks/TextureAtlas';
 import { WorldPersistence } from '../persistence/WorldPersistence';
 import type { PlayerSave, SaveStore, WorldMeta } from '../persistence/SaveStore';
 import { WorkerPool } from '../meshing/WorkerPool';
@@ -48,6 +52,12 @@ export class Game {
   readonly day = new DayCycle();
   readonly animals: Animals;
   readonly hostiles: Hostiles;
+  /** Gegenstände in der Welt (abgebaute Blöcke, fallen gelassene Items). */
+  readonly drops: ItemDrops;
+  /** Bruchstücke beim Abbauen. */
+  readonly fx: BreakParticles;
+  /** Rüstung: Kopf, Brust, Beine, Füße. */
+  readonly armor = new ItemContainer(4);
   /** Faktor auf die Mausbewegung (Einstellung). */
   mouseSensitivity = 1;
   /** Spielmodus der Welt; wird beim Laden festgelegt (siehe `enablePersistence`). */
@@ -84,16 +94,20 @@ export class Game {
     this.setViewDistance(viewDistance);
     this.animals = new Animals(this.scene, this.world, (kind) => this.onAnimalKilled(kind));
     this.hostiles = new Hostiles(this.scene, this.world, { onHitPlayer: (n) => this.hurtPlayer(n) });
+    this.drops = new ItemDrops(this.scene, this.world);
+    this.fx = new BreakParticles(this.scene);
     this.interaction = new InteractionSystem(this.world, this.player, this.scene, this.inventory, {
       onSelect: () => {},
       onStation: (id, x, y, z) => this.openStation(id, x, y, z),
       onBed: (x, y, z) => this.onBed(x, y, z),
+      onBroken: (x, y, z, id, drops) => this.onBroken(x, y, z, id, drops),
       onEat: (points) => this.eat(points),
       notify: (text) => this.hud.notify(text),
     }, this.animals, this.hostiles);
     this.screens = new ScreenController({
       inventory: this.inventory,
       cursor: this.cursor,
+      armor: this.armor,
       onOpenChange: (open) => {
         if (open && document.pointerLockElement) document.exitPointerLock();
         this.onUiChange?.();
@@ -144,6 +158,7 @@ export class Game {
       hunger: this.survival.hunger,
       inventory: this.inventory.slots.map((s) => (s ? { ...s } : null)),
       bed: this.bedSpawn,
+      armor: this.armor.slots.map((s) => (s ? { ...s } : null)),
     };
     return this.persistence.save(player, this.day.time, this.gameMode).catch(() => this.hud.notify('Speichern fehlgeschlagen'));
   }
@@ -170,6 +185,9 @@ export class Game {
       });
       this.fallPeak = this.player.pos[1];
       this.bedSpawn = parseBed(pl.bed);
+      pl.armor?.slice(0, this.armor.size).forEach((s, i) => {
+        if (s && armorSlotOf(s.key) === i) this.armor.set(i, { ...s });
+      });
     }
     this.day.time = meta.dayTime;
     if (meta.generatorVersion !== GENERATOR_VERSION) {
@@ -214,9 +232,31 @@ export class Game {
     }
   }
 
-  /** Schaden für den Spieler: Treffer-Geräusch und rotes Aufblinken. */
+  /** Abgebauter Block: Bruchstücke fliegen auf, die Items fallen in die Welt. */
+  private onBroken(x: number, y: number, z: number, id: number, drops: ItemStack[]): void {
+    this.fx.burst(x + 0.5, y + 0.5, z + 0.5, tileAverageColor(BlockRegistry.get(id).tiles.side), 12);
+    for (const d of drops) {
+      this.drops.spawn(d, x + 0.25 + Math.random() * 0.5, y + 0.3, z + 0.25 + Math.random() * 0.5, [0, 1.5, 0], 0.5);
+    }
+  }
+
+  /** Q: einen Gegenstand aus der gewählten Hotbar-Zelle fallen lassen, in Blickrichtung. */
+  private dropHeld(): void {
+    const sel = this.interaction.selected;
+    const s = this.inventory.get(sel);
+    if (!s) return;
+    const p = this.player;
+    const cp = Math.cos(p.pitch);
+    const dir: [number, number, number] = [-Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp];
+    this.inventory.consume(sel, 1);
+    this.drops.spawn({ ...s, count: 1 }, p.pos[0], p.pos[1] + p.eyeHeight - 0.3, p.pos[2],
+      [dir[0] * 4, dir[1] * 4 + 1, dir[2] * 4], 1.2);
+  }
+
+  /** Schaden für den Spieler: Rüstung mindert ihn, dann Treffer-Geräusch und rotes Aufblinken. */
   private hurtPlayer(amount: number): void {
-    if (this.survival.damage(amount)) {
+    const reduced = damageAfterArmor(amount, protectionOf(this.armor.slots));
+    if (this.survival.damage(reduced)) {
       playSfx('hurt');
       this.hud.flashHurt();
     }
@@ -360,6 +400,7 @@ export class Game {
         p.yaw -= inp.mouseDX * sens;
         p.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p.pitch - inp.mouseDY * sens));
         if (inp.wasPressed('KeyG')) p.flying = !p.flying;
+        if (inp.wasPressed('KeyQ')) this.dropHeld();
         p.update(dt, {
           forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
           strafe: (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0),
@@ -378,6 +419,8 @@ export class Game {
       this.survival.tick(dt, p.moving, sprinting);
       this.trackFall();
       this.animals.update(dt, p.pos[0], p.pos[2], this.chunks.viewDistance);
+      this.drops.update(dt, p.pos[0], p.pos[1], p.pos[2], this.inventory);
+      this.fx.update(dt);
       this.hostiles.update(dt, p.pos[0], p.pos[1], p.pos[2], this.chunks.viewDistance, this.day.daylight, this.gameMode === 'survival');
       if (this.survival.dead) this.respawn();
     }

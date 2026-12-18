@@ -209,6 +209,18 @@ Umsetzung der Features F1 bis F3 aus [FEATURE-IDEEN.md](FEATURE-IDEEN.md).
 
 Entscheidungen: Gegner-Schaden und Werte sind Vorschläge zum Ausprobieren, nicht balanciert. Das Bett ist ein voller Würfel mit eigener Textur, keine halbe Höhe wie in Minecraft (Nicht-Würfel-Geometrie folgt mit F11). Der Friedlich-Schalter aus F1 fehlt noch.
 
+## Sprint 10: Fortschritt (`gameplay/Armor.ts`, `entities/ItemDrops.ts`, `entities/Particles.ts`)
+
+Umsetzung der Features F4, F5 und F14 aus [FEATURE-IDEEN.md](FEATURE-IDEEN.md). Setzt auf Sprint 9 auf (Gegner und Schwerter).
+
+- **Erze und Werkzeugstufe (F4):** Golderz (Tiefe unter y 30) und Kristallerz (unter y 22) mit Mindeststufe Eisen. Golderz schmilzt zu Goldbarren. Kristallerz gibt einen Kristallsplitter. Mit Kristall gibt es die Werkzeugkette bis zur vierten Stufe: Spitzhacke, Axt, Schaufel und Schwert (Haltbarkeit 400, Schwertschaden 9). Die Generatorversion ist auf 2 gestiegen. Der Golden-Test hat dafür einen Eintrag für Version 2; Chunks ohne tiefe Erze bleiben gleich. Ältere Welten erzeugen unveränderte Bereiche beim Laden neu.
+- **Rüstung (F5):** Helm, Brustpanzer, Beinschienen und Stiefel aus Eisen und Kristall, an der Werkbank. Vier eigene Plätze links im Inventar, jeder nimmt nur sein Teil an. Schutz: je Punkt 4 Prozent weniger Schaden, höchstens 80 Prozent. Volle Eisenrüstung 15 Punkte (60 Prozent), volle Kristallrüstung 20 Punkte (80 Prozent). Rüstung wird mit dem Spielerstand gespeichert. Rüstung hat keine Haltbarkeit.
+- **Items in der Welt und Partikel (F14):** Abgebaute Blöcke lassen Items fallen. Sie drehen sich, fallen mit Schwerkraft und werden beim Darüberlaufen aufgesammelt, wenn Platz im Inventar ist. Bleibt ein Teil übrig, liegt der Rest weiter. Nach 120 Sekunden verschwinden sie. Mit Q lässt man das Item aus der gewählten Hotbar-Zelle fallen. Beim Abbau fliegen Bruchstücke in der Farbe des Blocks auf. Im Kreativmodus gehen Drops direkt ins Inventar, wie bisher. Tierdrops bleiben direkt im Inventar.
+
+Entscheidungen: Gold hat vorerst keine Verwendung außer als Barren; eine Verwendung folgt zusammen mit dem Kompass (F13). Gegenstände in der Welt werden nicht gespeichert, und wer den Chunk verlässt, friert sie ein, bis er zurückkommt. Bruchstücke fallen ohne Kollision.
+
+**Fehlerbehebung aus Sprint 9:** Die Haltbarkeitsanzeige im Slot las die Haltbarkeit aus den Werkzeugen. Bei Schwertern gab es dort einen Laufzeitfehler, der den Render-Loop bei jedem Frame abbrach. Jetzt holt `maxDurability` den Wert für Werkzeuge und Waffen.
+
 ## Tests (`tests/`, Vitest)
 
 - Generator-Stabilität: Golden-Hashes je `GENERATOR_VERSION`; Verbot engine-abhängiger `Math`-Funktionen im Generator.
@@ -219,7 +231,7 @@ Entscheidungen: Gegner-Schaden und Werte sind Vorschläge zum Ausprobieren, nich
 - Inventar: Stapeln, Rest bei vollem Inventar, `canAddAll`, Slot-Klicks (aufnehmen, tauschen, halbieren, Filter).
 - Rezepte: Muster unabhängig von der Position, Zutatenliste, Werkbank-Rezepte nicht im 2×2-Raster, Verbrauch und Werkzeug-Haltbarkeit.
 - Abbau: Abbauzeit mit und ohne Werkzeug, Mindeststufen für Drops, Grundgestein.
-- Überleben: Hunger und Heilung, Schaden mit Schutzzeit, Essen, Tod. Tag-Nacht: Tageszeit, Tageslicht und Bezeichnung. `VoxelBody`: Fall auf den Boden, Wand, Kollision. Tiere: Treffer-Raycast, Schaden und Tod, Drop. Gegner (Sprint 9): Dunkelheit-Regel, Spawn nur im Dunkeln, Angriff und Abklingzeit, Verschwinden im Hellen, Kreativmodus ohne Gegner. Bett: Schlaf-Sperren, Respawnpunkt aus gespeicherten Daten. Schwerter: Rezepte, Schaden je Material, Haltbarkeit.
+- Überleben: Hunger und Heilung, Schaden mit Schutzzeit, Essen, Tod. Tag-Nacht: Tageszeit, Tageslicht und Bezeichnung. `VoxelBody`: Fall auf den Boden, Wand, Kollision. Tiere: Treffer-Raycast, Schaden und Tod, Drop. Gegner (Sprint 9): Dunkelheit-Regel, Spawn nur im Dunkeln, Angriff und Abklingzeit, Verschwinden im Hellen, Kreativmodus ohne Gegner. Bett: Schlaf-Sperren, Respawnpunkt aus gespeicherten Daten. Schwerter: Rezepte, Schaden je Material, Haltbarkeit. Sprint 10: Rüstung (Schutzrechnung, Plätze), Kristall-Werkzeuge und Rüstungsrezepte, Golderz schmilzt, Erze liegen in der Tiefe, Items in der Welt (Aufnehmen, Wartezeit, Restbestand, Lebensdauer), Bruchstücke (Anzahl, Lebensdauer, Obergrenze).
 - Licht: Himmelslicht in Säulen, Dach und Schatten, Wasser, Übergabe über die Chunk-Grenze, Blocklicht mit Abnahme, Wände blockieren, Lichtkante erkennt nur Randänderungen.
 - Mesher mit Licht: unterschiedliches Licht trennt Flächen, Fackeln als gekreuzte Flächen im transparenten Mesh, Stein neben Fackel bleibt sichtbar.
 - Block-Entities: Ofen-Schmelzen und Brennstoff, Ausgabegrenze, Entity bleibt mit verändertem Chunk erhalten, Blockwechsel entfernt Entity.

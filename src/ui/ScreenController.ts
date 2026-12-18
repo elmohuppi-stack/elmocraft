@@ -1,5 +1,6 @@
 import { consumeGrid, findCraft, findSmelting, resultOf } from '../crafting/Recipes';
 import { fuelTime, item, type ItemStack } from '../items/Items';
+import { ARMOR_SLOT_NAMES, armorSlotOf } from '../gameplay/Armor';
 import { clickSlot, ItemContainer, type Accept, type Cursor } from '../inventory/ItemContainer';
 import {
   CHEST_SLOTS, FURNACE_FUEL, FURNACE_IN, FURNACE_OUT, type BlockEntity, type StationKind,
@@ -12,6 +13,8 @@ export interface Pos { x: number; y: number; z: number }
 
 export interface ScreenOptions {
   inventory: ItemContainer;
+  /** Rüstungsplätze (Kopf, Brust, Beine, Füße). */
+  armor: ItemContainer;
   cursor: Cursor;
   /** Bildschirm geht auf oder zu (Maus-Sperre und Overlay richten sich danach). */
   onOpenChange(open: boolean): void;
@@ -148,6 +151,7 @@ export class ScreenController {
     } else if (this.grid) {
       top.append(this.crafting(this.grid, this.gridWidth));
     }
+    if (kind === 'inventory') top.prepend(this.armorColumn());
 
     // Hauptinventar (9–35) zuerst, danach die Hotbar als unterste Reihe
     const mainRows = [...range(9, 36), ...range(0, 9)];
@@ -164,6 +168,21 @@ export class ScreenController {
     grid.className = 'grid';
     grid.style.gridTemplateColumns = `repeat(${cols}, 44px)`;
     for (const i of indices) grid.append(this.slot(box, i, accept));
+    wrap.append(cap, grid);
+    return wrap;
+  }
+
+  /** Vier Rüstungsplätze untereinander, links neben dem Herstellen. Jeder nimmt nur sein Teil an. */
+  private armorColumn(): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'sec-col';
+    const cap = document.createElement('div');
+    cap.className = 'cap';
+    cap.textContent = 'Rüstung';
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    grid.style.gridTemplateColumns = 'repeat(1, 44px)';
+    ARMOR_SLOT_NAMES.forEach((_, i) => grid.append(this.slot(this.opts.armor, i, (k) => armorSlotOf(k) === i)));
     wrap.append(cap, grid);
     return wrap;
   }

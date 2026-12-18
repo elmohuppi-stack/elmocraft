@@ -51,6 +51,8 @@ const DEFINITIONS: BlockDefinition[] = [
   def(BlockType.CHEST, 'Truhe', { top: 'chest_top', bottom: 'planks', side: 'chest_side' }, { hardness: 2.5, tool: 'axe' }),
   def(BlockType.TORCH, 'Fackel', all('torch'), { solid: false, opaque: false, hardness: 0, light: 14, cross: true }),
   def(BlockType.BED, 'Bett', { top: 'bed_top', bottom: 'planks', side: 'bed_side' }, { hardness: 1, tool: 'axe' }),
+  def(BlockType.GOLD_ORE, 'Golderz', all('gold_ore'), { hardness: 3, tool: 'pickaxe', minTier: 3 }),
+  def(BlockType.CRYSTAL_ORE, 'Kristallerz', all('crystal_ore'), { hardness: 3.5, tool: 'pickaxe', minTier: 3, drops: ['voxel:crystal'] }),
 ];
 
 export const BLOCK_COUNT = DEFINITIONS.length;

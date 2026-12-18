@@ -110,6 +110,8 @@ export class TerrainGenerator {
             if (y < cave && y > 2 && this.isCave(wx, y, wz)) continue;
             if (y < 80 && n.noise3(wx * 0.12, y * 0.12, wz * 0.12 + 500) > 0.62) b = BlockType.COAL_ORE;
             else if (y < 60 && n.noise3(wx * 0.14, y * 0.14, wz * 0.14 + 700) > 0.68) b = BlockType.IRON_ORE;
+            else if (y < 30 && n.noise3(wx * 0.13, y * 0.13, wz * 0.13 + 1100) > 0.72) b = BlockType.GOLD_ORE;
+            else if (y < 22 && n.noise3(wx * 0.13, y * 0.13, wz * 0.13 + 1300) > 0.73) b = BlockType.CRYSTAL_ORE;
             else if (y < 14 && n.noise3(wx * 0.1, y * 0.1, wz * 0.1 + 900) > 0.55) b = BlockType.GRAVEL;
           }
           blocks[y * LAYER + lz * SX + lx] = b;

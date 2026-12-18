@@ -28,6 +28,8 @@ export interface InteractionHooks {
   onStation(id: number, x: number, y: number, z: number): void;
   /** Rechtsklick auf ein Bett: Respawnpunkt setzen und, nachts, schlafen. */
   onBed(x: number, y: number, z: number): void;
+  /** Ein Block ist abgebaut; `drops` sind die Items, die in die Welt fallen (leer im Kreativmodus). */
+  onBroken(x: number, y: number, z: number, id: number, drops: ItemStack[]): void;
   /** Essen mit `points` Hunger-Punkten. false = man ist schon satt. */
   onEat(points: number): boolean;
   notify(text: string): void;
@@ -42,8 +44,6 @@ export class InteractionSystem {
   private highlight: LineSegments;
   private cooldown = 0;
   private attackCooldown = 0;
-  /** Sperre für den Abbau nach einem abgelehnten Drop (volles Inventar). */
-  private stall = 0;
   private breakKey = '';
   private progress = 0;
   private need = 0;
@@ -97,7 +97,6 @@ export class InteractionSystem {
     if (input.wheel) this.select((this.selected + input.wheel + HOTBAR_SIZE) % HOTBAR_SIZE);
 
     this.cooldown -= dt;
-    this.stall -= dt;
     this.attackCooldown -= dt;
 
     // Ein Tier oder Gegner, der näher ist als der Block, hat Vorrang: draufschlagen statt abbauen
@@ -171,7 +170,6 @@ export class InteractionSystem {
   }
 
   private mine(dt: number, x: number, y: number, z: number): void {
-    if (this.stall > 0) return;
     const id = this.world.getBlock(x, y, z);
     const key = `${x},${y},${z}`;
     if (key !== this.breakKey) {
@@ -188,15 +186,8 @@ export class InteractionSystem {
     const drops = dropsFor(id, this.toolProps());
     const e = this.world.entityAt(x, y, z);
     if (e) drops.push(...e.inv.contents());
-    // Im Kreativmodus ist das Inventar nie der Engpass: was nicht mehr passt, verschwindet einfach
-    if (!this.creative && !this.inv.canAddAll(drops)) {
-      // Nichts abbauen, wenn der Drop nicht ins Inventar passt, sonst gingen Items verloren
-      this.hooks.notify('Inventar voll');
-      this.resetBreak();
-      this.stall = 0.5;
-      return;
-    }
-    for (const d of drops) this.inv.add(d);
+    // Kreativ: Items gehen direkt ins Inventar, was nicht passt verschwindet. Sonst fallen sie in die Welt.
+    if (this.creative) for (const d of drops) this.inv.add(d);
 
     const tool = this.held;
     if (!this.creative && tool && tool.durability !== undefined) {
@@ -204,6 +195,7 @@ export class InteractionSystem {
       if (tool.durability <= 0) this.inv.set(this.selected, null);
     }
     this.world.setBlock(x, y, z, BlockType.AIR);
+    this.hooks.onBroken(x, y, z, id, this.creative ? [] : drops);
     playSfx('break');
     this.resetBreak();
   }
