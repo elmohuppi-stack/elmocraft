@@ -166,3 +166,7 @@ Damit verschiebt sich der MVP gegenüber dem ursprünglichen 12-Wochen-Plan real
 3. **L5 Gegner:** Option B. Friedliche Tiere (Schwein, Schaf) mit einem Entity-Grundgerüst, keine Gegner im MVP. Gegner folgen in Version 1.1 mit lichtabhängigem Spawn. Tiere werden nicht gespeichert.
 
 Die neue Reihenfolge der Sprints steht in „Vorgeschlagene neue Reihenfolge" und ist in [PLAN.md](PLAN.md) übernommen.
+
+## Mesh-Verfahren: Greedy Merge (beschlossen)
+
+Entscheidung durch den Projektleiter: **Option A**. Das Block-Gitter bleibt die Wahrheit, der Mesher bleibt Greedy Merge für Würfel (`src/meshing/GreedyMesher.ts`). Nicht-Würfel-Formen bekommen einen eigenen Mesh-Durchgang (F21). Marching Cubes und Dual Contouring werden nicht umgesetzt. Surface Nets über dem Gitter bleibt als Option B offen, falls der weichere Look später gewünscht wird. Begründung und Vergleich: siehe [FEATURE-IDEEN.md](FEATURE-IDEEN.md), Abschnitt A2.
