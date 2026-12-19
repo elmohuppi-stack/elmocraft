@@ -52,6 +52,11 @@ register({ key: 'voxel:cooked_meat', name: 'Gebratenes Fleisch', maxStack: 64, l
 register({ key: 'voxel:wool', name: 'Wolle', maxStack: 64, label: 'Wo', color: '#f2f2ee' });
 register({ key: 'voxel:gold_ingot', name: 'Goldbarren', maxStack: 64, label: 'Gb', color: '#f2c94c' });
 register({ key: 'voxel:crystal', name: 'Kristallsplitter', maxStack: 64, label: 'Kr', color: '#9ff0ff' });
+register({ key: 'voxel:feather', name: 'Feder', maxStack: 64, label: 'Fe', color: '#f4f4f0' });
+register({ key: 'voxel:leather', name: 'Leder', maxStack: 64, label: 'Le', color: '#8a5a34' });
+register({ key: 'voxel:string', name: 'Faden', maxStack: 64, label: 'Fa', color: '#e8e0c8' });
+register({ key: 'voxel:bone', name: 'Knochen', maxStack: 64, label: 'Kn', color: '#ece6d2' });
+register({ key: 'voxel:slime_ball', name: 'Schleimkugel', maxStack: 64, label: 'Sk', color: '#6fd36f' });
 
 const MATERIAL_TIERS = [
   { id: 'wood', name: 'Holz', tier: 1, speed: 2, durability: 60, color: '#b8925c' },

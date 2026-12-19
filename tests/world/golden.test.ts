@@ -40,6 +40,15 @@ const GOLDEN: Record<number, Record<string, string>> = {
     '-60,-60': '0c3ca8d7',
     '120,90': 'eb920f35',
   },
+  // Version 3: Birken, Fichten, Palmen, Weiden und Riesenpilze je Biom. Chunks ohne Bäume bleiben gleich.
+  3: {
+    '0,0': '04c191fb',
+    '10,5': 'f63a73ed',
+    '-7,3': '9d56f792',
+    '40,-25': '1623431d',
+    '-60,-60': 'dbee32ae',
+    '120,90': '5255308c',
+  },
 };
 
 describe('Generator-Stabilität', () => {

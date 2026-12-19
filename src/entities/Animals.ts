@@ -6,32 +6,73 @@ import { VoxelBody } from '../engine/VoxelBody';
 import type { World } from '../world/World';
 
 /**
- * Friedliche Tiere (Schwein, Schaf) als Nahrungsquelle. Einfache Quader als Modell, Zustände:
- * stehen, wandern, fliehen. Tiere werden nicht gespeichert (siehe docs/DECISIONS.md, L5).
+ * Friedliche Tiere als Nahrungsquelle. Einfache Quader als Modell, Zustände: stehen, wandern, fliehen.
+ * Tiere werden nicht gespeichert (siehe docs/DECISIONS.md, L5).
  */
-export type AnimalKind = 'pig' | 'sheep';
+export type AnimalKind = 'pig' | 'sheep' | 'cow' | 'chicken' | 'rabbit';
 
-const KINDS: Record<AnimalKind, { hp: number; skin: number; face: number }> = {
-  pig: { hp: 5, skin: 0xf2a7b0, face: 0xe58d99 },
-  sheep: { hp: 5, skin: 0xf2f2ee, face: 0x3a3a3a },
+interface Box { w: number; h: number; d: number; y: number; z?: number }
+
+interface AnimalSpec {
+  hp: number;
+  width: number;
+  height: number;
+  skin: number;
+  face: number;
+  body: Box;
+  head: Box;
+  wander: number;
+  flee: number;
+  fleeSeconds: number;
+  /** Auf welchem Untergrund die Art spawnt. */
+  ground: readonly BlockType[];
+}
+
+const GRASS = [BlockType.GRASS] as const;
+
+const KINDS: Record<AnimalKind, AnimalSpec> = {
+  pig: {
+    hp: 5, width: 0.8, height: 0.7, skin: 0xf2a7b0, face: 0xe58d99,
+    body: { w: 0.8, h: 0.5, d: 0.75, y: 0.4 }, head: { w: 0.45, h: 0.4, d: 0.4, y: 0.5, z: 0.45 },
+    wander: 1.1, flee: 4.2, fleeSeconds: 6, ground: GRASS,
+  },
+  sheep: {
+    hp: 5, width: 0.8, height: 0.7, skin: 0xf2f2ee, face: 0x3a3a3a,
+    body: { w: 0.8, h: 0.5, d: 0.75, y: 0.4 }, head: { w: 0.45, h: 0.4, d: 0.4, y: 0.5, z: 0.45 },
+    wander: 1.1, flee: 4.2, fleeSeconds: 6, ground: GRASS,
+  },
+  cow: {
+    hp: 10, width: 0.9, height: 0.9, skin: 0xf4f4f0, face: 0x6b4a2e,
+    body: { w: 0.9, h: 0.8, d: 1.2, y: 0.55 }, head: { w: 0.5, h: 0.5, d: 0.5, y: 0.75, z: 0.6 },
+    wander: 0.8, flee: 2.6, fleeSeconds: 5, ground: GRASS,
+  },
+  chicken: {
+    hp: 3, width: 0.4, height: 0.6, skin: 0xffffff, face: 0xf5c542,
+    body: { w: 0.4, h: 0.35, d: 0.5, y: 0.35 }, head: { w: 0.28, h: 0.3, d: 0.28, y: 0.55, z: 0.2 },
+    wander: 1.4, flee: 3.4, fleeSeconds: 4, ground: GRASS,
+  },
+  rabbit: {
+    hp: 3, width: 0.45, height: 0.5, skin: 0xb08a60, face: 0xc9a57a,
+    body: { w: 0.4, h: 0.35, d: 0.5, y: 0.25 }, head: { w: 0.3, h: 0.3, d: 0.3, y: 0.35, z: 0.3 },
+    wander: 1.6, flee: 5.5, fleeSeconds: 4, ground: [BlockType.GRASS, BlockType.SAND],
+  },
 };
 
-const WIDTH = 0.8;
-const HEIGHT = 0.7;
+export const ANIMAL_KINDS = Object.keys(KINDS) as AnimalKind[];
+/** Höchstzahl gleichzeitig lebender Tiere. */
+export const ANIMAL_CAP = 16;
 const GRAVITY = 28;
 const TERMINAL = 40;
 const JUMP = 7.5;
-const WANDER_SPEED = 1.1;
-const FLEE_SPEED = 4.2;
-const FLEE_SECONDS = 6;
-/** Höchstzahl gleichzeitig lebender Tiere. */
-export const ANIMAL_CAP = 10;
 const SPAWN_MIN = 14;
 const DESPAWN_DISTANCE = 72;
 const SPAWN_EVERY = 2.5;
 const SPAWN_TRIES = 4;
 
-/** Geometrie und Material je Art, geteilt von allen Tieren dieser Art (nie entsorgt). */
+/** Ist dieser Untergrund für mindestens eine Tierart geeignet? */
+export const isAnimalGround = (id: number): boolean => ANIMAL_KINDS.some((k) => KINDS[k].ground.includes(id));
+
+/** Geometrie je Art, geteilt von allen Tieren dieser Art (nie entsorgt). */
 interface Shared {
   body: BoxGeometry;
   head: BoxGeometry;
@@ -44,8 +85,8 @@ function sharedFor(kind: AnimalKind): Shared {
   if (!s) {
     const k = KINDS[kind];
     s = {
-      body: new BoxGeometry(WIDTH, 0.5, 0.75).translate(0, 0.4, 0),
-      head: new BoxGeometry(0.45, 0.4, 0.4).translate(0, 0.5, 0.45),
+      body: new BoxGeometry(k.body.w, k.body.h, k.body.d).translate(0, k.body.y, k.body.z ?? 0),
+      head: new BoxGeometry(k.head.w, k.head.h, k.head.d).translate(0, k.head.y, k.head.z ?? 0),
       bodyMat: new MeshLambertMaterial({ color: new Color(k.skin) }),
       headMat: new MeshLambertMaterial({ color: new Color(k.face) }),
     };
@@ -60,11 +101,14 @@ export class Animal extends VoxelBody {
   private state: 'idle' | 'wander' | 'flee' = 'idle';
   private timer = 1 + Math.random() * 3;
   private dir: [number, number] = [0, 0];
+  private readonly spec: AnimalSpec;
 
   constructor(readonly kind: AnimalKind, x: number, y: number, z: number) {
-    super(WIDTH, HEIGHT);
+    const spec = KINDS[kind];
+    super(spec.width, spec.height);
+    this.spec = spec;
     this.pos = [x, y, z];
-    this.hp = KINDS[kind].hp;
+    this.hp = spec.hp;
     const s = sharedFor(kind);
     this.group.add(new Mesh(s.body, s.bodyMat), new Mesh(s.head, s.headMat));
     this.syncGroup();
@@ -77,7 +121,7 @@ export class Animal extends VoxelBody {
     const len = Math.hypot(dx, dz) || 1;
     this.dir = [dx / len, dz / len];
     this.state = 'flee';
-    this.timer = FLEE_SECONDS;
+    this.timer = this.spec.fleeSeconds;
     return this.hp <= 0;
   }
 
@@ -86,10 +130,10 @@ export class Animal extends VoxelBody {
     this.timer -= dt;
     let speed = 0;
     if (this.state === 'flee') {
-      speed = FLEE_SPEED;
+      speed = this.spec.flee;
       if (this.timer <= 0) this.state = 'idle';
     } else if (this.state === 'wander') {
-      speed = WANDER_SPEED;
+      speed = this.spec.wander;
       if (this.timer <= 0) this.state = 'idle';
     }
     if (this.state === 'idle' && this.timer <= 0) {
@@ -165,7 +209,7 @@ export class Animals {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = SPAWN_EVERY;
-      // Mehrere Versuche je Takt: die meisten Stellen sind kein Gras
+      // Mehrere Versuche je Takt: die meisten Stellen sind kein passender Untergrund
       for (let i = 0; i < SPAWN_TRIES && this.list.length < ANIMAL_CAP; i++) this.trySpawn(px, pz, viewDistance);
     }
     for (const a of [...this.list]) {
@@ -177,7 +221,7 @@ export class Animals {
     }
   }
 
-  /** Ein Spawnversuch: zufällige Stelle im Umkreis, nur auf Gras mit freiem Raum darüber. */
+  /** Ein Spawnversuch: zufällige Stelle im Umkreis, nur auf einem Untergrund mit freiem Raum darüber. */
   private trySpawn(px: number, pz: number, viewDistance: number): void {
     const maxR = viewDistance * 16 * 0.7;
     if (maxR <= SPAWN_MIN) return;
@@ -188,9 +232,10 @@ export class Animals {
     for (let y = 127; y > 0; y--) {
       const id = this.world.getBlock(x, y, z);
       if (id === BlockType.AIR) continue;
-      if (id !== BlockType.GRASS) return;
+      if (!isAnimalGround(id)) return;
       if (this.world.getBlock(x, y + 1, z) !== BlockType.AIR || this.world.getBlock(x, y + 2, z) !== BlockType.AIR) return;
-      const kind: AnimalKind = Math.random() < 0.5 ? 'pig' : 'sheep';
+      const options = ANIMAL_KINDS.filter((k) => KINDS[k].ground.includes(id));
+      const kind = options[Math.floor(Math.random() * options.length)];
       this.add(kind, x + 0.5, y + 1, z + 0.5);
       return;
     }
@@ -199,11 +244,11 @@ export class Animals {
   /** Nächstes Tier, das der Strahl innerhalb der Reichweite trifft. */
   raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number): RayBeast | null {
     let best: RayBeast | null = null;
-    const hw = WIDTH / 2;
     for (const a of this.list) {
+      const hw = a.width / 2;
       const dist = rayBox(
         [ox, oy, oz], [dx, dy, dz],
-        [a.pos[0] - hw, a.pos[1], a.pos[2] - hw], [a.pos[0] + hw, a.pos[1] + HEIGHT, a.pos[2] + hw],
+        [a.pos[0] - hw, a.pos[1], a.pos[2] - hw], [a.pos[0] + hw, a.pos[1] + a.height, a.pos[2] + hw],
         maxDist,
       );
       if (dist !== null && (!best || dist < best.dist)) best = { animal: a, dist };

@@ -13,7 +13,7 @@ describe('Einstellungen lesen', () => {
 
   it('gültige Werte bleiben erhalten', () => {
     const s = parseSettings(JSON.stringify({ viewDistance: 9, mouseSensitivity: 1.7, sound: false }));
-    expect(s).toEqual({ viewDistance: 9, mouseSensitivity: 1.7, sound: false });
+    expect(s).toEqual({ viewDistance: 9, mouseSensitivity: 1.7, sound: false, debug: false });
   });
 
   it('Werte außerhalb der Grenzen werden begrenzt', () => {
