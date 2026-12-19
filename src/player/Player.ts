@@ -1,5 +1,5 @@
 import { BlockType } from '../blocks/BlockTypes';
-import { IS_SOLID } from '../blocks/BlockRegistry';
+import { FOLIAGE, IS_SOLID, TREE_WOOD } from '../blocks/BlockRegistry';
 import { VoxelBody } from '../engine/VoxelBody';
 import type { World } from '../world/World';
 
@@ -92,7 +92,7 @@ export class Player extends VoxelBody {
     if (!world.isLoadedAt(x, z)) return false;
     const bx = Math.floor(x), bz = Math.floor(z);
     const surface = findSurface(world, bx, bz);
-    if (!surface || surface.id === BlockType.LEAVES || surface.id === BlockType.WOOD) return false;
+    if (!surface || FOLIAGE.has(surface.id) || TREE_WOOD.has(surface.id)) return false;
     const feet = surface.y + 1;
     if (strict) {
       for (let dz = -SPAWN_CLEARANCE; dz <= SPAWN_CLEARANCE; dz++) {

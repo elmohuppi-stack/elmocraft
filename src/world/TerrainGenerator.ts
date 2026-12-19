@@ -133,7 +133,7 @@ export class TerrainGenerator {
       if (onlyAir && blocks[i] !== BlockType.AIR) return;
       blocks[i] = b;
     };
-    const trees: { wx: number; wz: number; h: number; trunk: number }[] = [];
+    const trees: Tree[] = [];
 
     for (let z = 0; z < W; z++) {
       for (let x = 0; x < W; x++) {
@@ -142,35 +142,112 @@ export class TerrainGenerator {
         if (h <= SEA_LEVEL) continue;
         const r = hash2(this.seedNum, wx, wz);
         const inside = x >= M && x < M + SX && z >= M && z < M + SX;
+        const r2 = hash2(this.seedNum + 3, wx, wz);
         if (biome === Biome.DESERT) {
           if (inside && r < 0.006 && h > SEA_LEVEL + 1) {
             const ch = 1 + Math.floor(hash2(this.seedNum + 1, wx, wz) * 3);
             for (let i = 1; i <= ch; i++) set(wx, h + i, wz, BlockType.CACTUS, false);
+          } else if (r >= 0.006 && r < 0.0095 && h > SEA_LEVEL + 1) {
+            trees.push(makeTree('palm', wx, wz, h, 5 + Math.floor(r2 * 3)));
           }
           continue;
         }
-        let density = 0;
-        if (biome === Biome.FOREST) density = 0.03;
-        else if (biome === Biome.GRASSLAND) density = 0.004;
-        else if (biome === Biome.SWAMP) density = 0.01;
-        if (r < density) {
-          const trunk = 4 + Math.floor(hash2(this.seedNum + 2, wx, wz) * 3);
-          trees.push({ wx, wz, h, trunk });
+        if (biome === Biome.FOREST) {
+          if (r < 0.03) {
+            if (r2 < 0.5) trees.push(makeTree('oak', wx, wz, h, 4 + Math.floor(r2 * 6)));
+            else if (r2 < 0.8) trees.push(makeTree('birch', wx, wz, h, 5 + Math.floor(r2 * 6)));
+            else trees.push(makeTree('spruce', wx, wz, h, 6 + Math.floor(r2 * 4)));
+          }
+        } else if (biome === Biome.GRASSLAND) {
+          if (r < 0.004) trees.push(makeTree('oak', wx, wz, h, 4 + Math.floor(r2 * 3)));
+          else if (r < 0.006) trees.push(makeTree('birch', wx, wz, h, 5 + Math.floor(r2 * 3)));
+        } else if (biome === Biome.MOUNTAINS) {
+          if (r < 0.02 && h > 50) trees.push(makeTree('spruce', wx, wz, h, 6 + Math.floor(r2 * 4)));
+        } else if (biome === Biome.SWAMP) {
+          if (r < 0.012) trees.push(makeTree('willow', wx, wz, h, 3 + Math.floor(r2 * 2)));
+          else if (r < 0.0135) trees.push(makeTree('mushroom', wx, wz, h, 2 + Math.floor(r2 * 2)));
         }
       }
     }
-    for (const t of trees) for (let i = 1; i <= t.trunk; i++) set(t.wx, t.h + i, t.wz, BlockType.WOOD, false);
-    for (const t of trees) {
-      const top = t.h + t.trunk;
-      for (let dy = -2; dy <= 1; dy++) {
-        const rad = dy >= 1 ? 1 : 2;
-        for (let dz = -rad; dz <= rad; dz++) {
-          for (let dx = -rad; dx <= rad; dx++) {
-            if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
-            set(t.wx + dx, top + dy, t.wz + dz, BlockType.LEAVES, true);
+    for (const t of trees) for (let i = 1; i <= t.trunk; i++) set(t.wx, t.h + i, t.wz, trunkBlock(t.kind), false);
+    for (const t of trees) this.placeCrown(t, set);
+  }
+
+  /** Blätter bzw. Krone eines Baumes; Radius höchstens 2, damit Nachbar-Chunks mit ihrem Rand auskommen. */
+  private placeCrown(t: Tree, set: (wx: number, y: number, wz: number, b: BlockType, onlyAir: boolean) => void): void {
+    const top = t.h + t.trunk;
+    const leaf = leafBlock(t.kind);
+    const ring = (dy: number, rad: number, cornersOut: boolean) => {
+      for (let dz = -rad; dz <= rad; dz++) {
+        for (let dx = -rad; dx <= rad; dx++) {
+          if (cornersOut && Math.abs(dx) === rad && Math.abs(dz) === rad) continue;
+          set(t.wx + dx, top + dy, t.wz + dz, leaf, true);
+        }
+      }
+    };
+    switch (t.kind) {
+      case 'oak':
+      case 'birch':
+        for (let dy = -2; dy <= 1; dy++) ring(dy, dy >= 1 ? 1 : 2, dy < 1);
+        break;
+      case 'willow':
+        for (let dy = -2; dy <= 1; dy++) ring(dy, dy >= 1 ? 1 : 2, true);
+        // hängende Zweige an den Rändern, deterministisch je Position
+        for (let dy = -4; dy <= -3; dy++) {
+          for (let d = -2; d <= 2; d++) {
+            for (const [dx, dz] of [[-2, d], [2, d], [d, -2], [d, 2]] as const) {
+              if (hash2(this.seedNum + 5, t.wx + dx, t.wz + dz + dy * 7) < 0.55) set(t.wx + dx, top + dy, t.wz + dz, leaf, true);
+            }
           }
         }
-      }
+        break;
+      case 'spruce':
+        ring(-4, 2, false);
+        ring(-3, 2, false);
+        ring(-2, 1, false);
+        ring(-1, 1, false);
+        ring(0, 1, false);
+        set(t.wx, top + 1, t.wz, leaf, true);
+        break;
+      case 'palm':
+        set(t.wx, top + 1, t.wz, leaf, true);
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          set(t.wx + dx, top + 1, t.wz + dz, leaf, true);
+          set(t.wx + dx * 2, top, t.wz + dz * 2, leaf, true);
+          set(t.wx + dx * 2, top + 1, t.wz + dz * 2, leaf, true);
+          set(t.wx + dx * 2 + dz, top, t.wz + dz * 2 + dx, leaf, true);
+        }
+        break;
+      case 'mushroom':
+        ring(1, 2, true);
+        ring(2, 1, false);
+        break;
     }
+  }
+}
+
+type TreeKind = 'oak' | 'birch' | 'spruce' | 'palm' | 'willow' | 'mushroom';
+interface Tree { wx: number; wz: number; h: number; trunk: number; kind: TreeKind }
+
+const makeTree = (kind: TreeKind, wx: number, wz: number, h: number, trunk: number): Tree => ({ kind, wx, wz, h, trunk });
+
+function trunkBlock(kind: TreeKind): BlockType {
+  switch (kind) {
+    case 'birch': return BlockType.BIRCH_LOG;
+    case 'spruce': return BlockType.SPRUCE_LOG;
+    case 'palm': return BlockType.PALM_LOG;
+    case 'mushroom': return BlockType.MUSHROOM_STEM;
+    default: return BlockType.WOOD;
+  }
+}
+
+function leafBlock(kind: TreeKind): BlockType {
+  switch (kind) {
+    case 'birch': return BlockType.BIRCH_LEAVES;
+    case 'spruce': return BlockType.SPRUCE_LEAVES;
+    case 'palm': return BlockType.PALM_LEAVES;
+    case 'willow': return BlockType.WILLOW_LEAVES;
+    case 'mushroom': return BlockType.MUSHROOM_CAP;
+    default: return BlockType.LEAVES;
   }
 }

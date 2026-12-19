@@ -4,7 +4,7 @@ import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, GENERATOR_VERSION 
 import { parseGameMode, type GameMode } from './GameMode';
 import { playSfx } from '../audio/SoundFx';
 import { Animals, type AnimalKind } from '../entities/Animals';
-import { Hostiles } from '../entities/Hostiles';
+import { Hostiles, type MonsterKind } from '../entities/Hostiles';
 import { bedSpawnPoint, MORNING_TIME, parseBed, sleepBlocker, SLEEP_SAFE_RADIUS, type BedPos } from '../gameplay/Bed';
 import { InputManager } from '../engine/InputManager';
 import { InteractionSystem, HOTBAR_SIZE } from '../gameplay/InteractionSystem';
@@ -93,7 +93,10 @@ export class Game {
     this.chunks = new ChunkManager(this.world, this.scene, this.pool, this.materials, seed, viewDistance);
     this.setViewDistance(viewDistance);
     this.animals = new Animals(this.scene, this.world, (kind) => this.onAnimalKilled(kind));
-    this.hostiles = new Hostiles(this.scene, this.world, { onHitPlayer: (n) => this.hurtPlayer(n) });
+    this.hostiles = new Hostiles(this.scene, this.world, {
+      onHitPlayer: (n) => this.hurtPlayer(n),
+      onKill: (kind) => this.onMonsterKilled(kind),
+    });
     this.drops = new ItemDrops(this.scene, this.world);
     this.fx = new BreakParticles(this.scene);
     this.interaction = new InteractionSystem(this.world, this.player, this.scene, this.inventory, {
@@ -222,14 +225,28 @@ export class Game {
     return false;
   }
 
-  /** Tiere geben rohes Fleisch, 1 bis 3 Stück; Schafe zusätzlich Wolle, 1 bis 2 Stück. */
+  /** Tiere geben rohes Fleisch, je nach Art zusätzlich Wolle, Leder oder Federn. */
   private onAnimalKilled(kind: AnimalKind): void {
-    const n = 1 + Math.floor(Math.random() * 3);
-    if (this.inventory.add(makeStack('voxel:raw_meat', n))) this.hud.notify('Inventar voll');
-    if (kind === 'sheep') {
-      const w = 1 + Math.floor(Math.random() * 2);
-      if (this.inventory.add(makeStack('voxel:wool', w))) this.hud.notify('Inventar voll');
-    }
+    const rnd = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
+    const meat: Record<AnimalKind, [number, number]> = { pig: [1, 3], sheep: [1, 3], cow: [2, 4], chicken: [1, 1], rabbit: [1, 1] };
+    this.giveDrop('voxel:raw_meat', rnd(...meat[kind]));
+    if (kind === 'sheep') this.giveDrop('voxel:wool', rnd(1, 2));
+    if (kind === 'cow') this.giveDrop('voxel:leather', rnd(0, 2));
+    if (kind === 'rabbit') this.giveDrop('voxel:leather', rnd(0, 1));
+    if (kind === 'chicken') this.giveDrop('voxel:feather', rnd(0, 2));
+  }
+
+  /** Gegner geben Material: Spinne Faden, Skelett Knochen, Schleim Schleimkugeln. */
+  private onMonsterKilled(kind: MonsterKind): void {
+    const rnd = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
+    if (kind === 'spider') this.giveDrop('voxel:string', rnd(0, 2));
+    if (kind === 'skeleton') this.giveDrop('voxel:bone', rnd(0, 2));
+    if (kind === 'slime') this.giveDrop('voxel:slime_ball', rnd(0, 2));
+  }
+
+  private giveDrop(key: string, count: number): void {
+    if (count <= 0) return;
+    if (this.inventory.add(makeStack(key, count))) this.hud.notify('Inventar voll');
   }
 
   /** Abgebauter Block: Bruchstücke fliegen auf, die Items fallen in die Welt. */

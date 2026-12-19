@@ -67,13 +67,13 @@ describe('Gegner: Spawn', () => {
 describe('Gegner: Verhalten', () => {
   it('ein Gegner in Reichweite schlägt zu und wartet danach die Abklingzeit ab', () => {
     const w = groundWorld(DARK);
-    const h = new Hostile(1.5, 6, 0.5);
+    const h = new Hostile('zombie', 1.5, 6, 0.5);
     expect(h.update(0.1, w, 0.5, 6, 0.5)).toBe(true);
     expect(h.update(0.1, w, 0.5, 6, 0.5)).toBe(false);
   });
 
   it('Schaden über mehrere Schläge führt zum Tod', () => {
-    const h = new Hostile(0.5, 6, 0.5);
+    const h = new Hostile('zombie', 0.5, 6, 0.5);
     expect(h.hurt(4, 0, 0)).toBe(false);
     expect(h.hurt(6, 0, 0)).toBe(true);
   });
@@ -81,21 +81,21 @@ describe('Gegner: Verhalten', () => {
   it('der Manager meldet Treffer auf den Spieler mit dem Schaden eines Angriffs', () => {
     const hits: number[] = [];
     const hs = new Hostiles(new Scene(), groundWorld(DARK), { onHitPlayer: (n) => hits.push(n) });
-    hs.add(1.5, 6, 0.5);
+    hs.add('zombie', 1.5, 6, 0.5);
     hs.update(0.1, 0.5, 6, 0.5, 6, 0, true);
     expect(hits).toEqual([HOSTILE_DAMAGE]);
   });
 
   it('im Hellen verschwindet ein Gegner nach wenigen Sekunden', () => {
     const hs = new Hostiles(new Scene(), groundWorld(LIT), { onHitPlayer: () => {} });
-    hs.add(10.5, 6, 0.5);
+    hs.add('zombie', 10.5, 6, 0.5);
     for (let i = 0; i < 9; i++) hs.update(0.5, 0.5, 6, 0.5, 6, 1, true);
     expect(hs.list.length).toBe(0);
   });
 
   it('im Kreativmodus gibt es keine Gegner', () => {
     const hs = new Hostiles(new Scene(), groundWorld(DARK), { onHitPlayer: () => {} });
-    hs.add(1.5, 6, 0.5);
+    hs.add('zombie', 1.5, 6, 0.5);
     hs.update(0.1, 0.5, 6, 0.5, 6, 0, false);
     expect(hs.list.length).toBe(0);
   });

@@ -53,7 +53,26 @@ const DEFINITIONS: BlockDefinition[] = [
   def(BlockType.BED, 'Bett', { top: 'bed_top', bottom: 'planks', side: 'bed_side' }, { hardness: 1, tool: 'axe' }),
   def(BlockType.GOLD_ORE, 'Golderz', all('gold_ore'), { hardness: 3, tool: 'pickaxe', minTier: 3 }),
   def(BlockType.CRYSTAL_ORE, 'Kristallerz', all('crystal_ore'), { hardness: 3.5, tool: 'pickaxe', minTier: 3, drops: ['voxel:crystal'] }),
+  def(BlockType.BIRCH_LOG, 'Birkenholz', { top: 'birch_top', bottom: 'birch_top', side: 'birch_side' }, { hardness: 1, tool: 'axe' }),
+  def(BlockType.BIRCH_LEAVES, 'Birkenlaub', all('birch_leaves'), { hardness: 0.2, drops: [] }),
+  def(BlockType.SPRUCE_LOG, 'Fichtenholz', { top: 'log_top', bottom: 'log_top', side: 'spruce_side' }, { hardness: 1, tool: 'axe' }),
+  def(BlockType.SPRUCE_LEAVES, 'Fichtennadeln', all('spruce_leaves'), { hardness: 0.2, drops: [] }),
+  def(BlockType.PALM_LOG, 'Palmenstamm', { top: 'log_top', bottom: 'log_top', side: 'palm_side' }, { hardness: 1, tool: 'axe' }),
+  def(BlockType.PALM_LEAVES, 'Palmwedel', all('palm_leaves'), { hardness: 0.2, drops: [] }),
+  def(BlockType.WILLOW_LEAVES, 'Weidenlaub', all('willow_leaves'), { hardness: 0.2, drops: [] }),
+  def(BlockType.MUSHROOM_STEM, 'Pilzstiel', all('mushroom_stem'), { hardness: 0.6, tool: 'axe' }),
+  def(BlockType.MUSHROOM_CAP, 'Pilzhut', all('mushroom_cap'), { hardness: 0.6, tool: 'axe' }),
 ];
+
+/** Laubblöcke: beim Abbau fällt nur (in Eichenlaub) ein Apfel, sonst nichts. */
+export const FOLIAGE = new Set<number>([
+  BlockType.LEAVES, BlockType.BIRCH_LEAVES, BlockType.SPRUCE_LEAVES, BlockType.PALM_LEAVES, BlockType.WILLOW_LEAVES,
+]);
+
+/** Holzblöcke der Stämme (ohne Pilzstiel). */
+export const TREE_WOOD = new Set<number>([
+  BlockType.WOOD, BlockType.BIRCH_LOG, BlockType.SPRUCE_LOG, BlockType.PALM_LOG,
+]);
 
 export const BLOCK_COUNT = DEFINITIONS.length;
 

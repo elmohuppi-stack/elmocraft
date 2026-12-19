@@ -7,6 +7,8 @@ export const TILE_NAMES = [
   'glass', 'bedrock', 'gravel',
   'workbench_top', 'workbench_side', 'furnace_side', 'furnace_front', 'chest_top', 'chest_side',
   'torch', 'bed_top', 'bed_side', 'gold_ore', 'crystal_ore',
+  'birch_top', 'birch_side', 'birch_leaves', 'spruce_side', 'spruce_leaves', 'palm_side', 'palm_leaves',
+  'willow_leaves', 'mushroom_stem', 'mushroom_cap',
 ] as const;
 export type TileName = (typeof TILE_NAMES)[number];
 
@@ -100,6 +102,22 @@ function pixel(name: TileName, x: number, y: number): RGBA {
       const frame = y >= 11;
       return frame ? shade([140, 100, 62], (y === 11 ? 0.8 : 1) * vary(s, x, y, 0.05)) : shade([176, 44, 44], (x % 6 === 0 ? 0.85 : 1) * vary(s, x, y, 0.05));
     }
+    case 'birch_top': {
+      const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+      return Math.floor(d) % 3 === 0 ? shade([70, 66, 60], vary(s, x, y, 0.05)) : shade([228, 222, 208], vary(s, x, y, 0.05));
+    }
+    case 'birch_side': {
+      const dash = y % 5 === 2 && hash(s, x, y) < 0.55;
+      return dash ? shade([58, 56, 52], vary(s, x, y, 0.05)) : shade([232, 229, 222], vary(s, x, y, 0.04));
+    }
+    case 'birch_leaves': return shade([112, 178, 72], hash(s, x, y) < 0.3 ? 0.8 : vary(s, x, y, 0.1));
+    case 'spruce_side': return shade([72, 52, 34], (x % 4 === 1 ? 0.8 : 1) * vary(s, x, y, 0.06));
+    case 'spruce_leaves': return shade([30, 84, 50], hash(s, x, y) < 0.3 ? 0.7 : vary(s, x, y, 0.1));
+    case 'palm_side': return shade([178, 142, 98], (y % 3 === 0 ? 0.8 : 1) * vary(s, x, y, 0.06));
+    case 'palm_leaves': return shade([120, 172, 60], hash(s, x, y) < 0.25 ? 0.78 : vary(s, x, y, 0.1));
+    case 'willow_leaves': return shade([136, 152, 66], hash(s, x, y) < 0.35 ? 0.72 : vary(s, x, y, 0.1));
+    case 'mushroom_stem': return shade([226, 214, 190], vary(s, x, y, 0.05));
+    case 'mushroom_cap': return hash(s, x >> 1, y >> 1) < 0.12 ? shade([250, 250, 245], 1) : shade([200, 40, 40], vary(s, x, y, 0.05));
     case 'chest_side': {
       const band = y === 7 || y === 8;
       if (x >= 7 && x <= 8 && y >= 6 && y <= 9) return shade([220, 190, 60], 1);
