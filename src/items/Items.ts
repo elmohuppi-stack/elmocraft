@@ -14,7 +14,6 @@ export interface ItemDefinition {
   maxStack: number;
   placesBlock?: BlockType;
   tool?: ToolProps;
-  label: string; // Kurzbeschriftung im Slot, wenn kein Block-Icon existiert
   color: string;
   food?: number; // Hunger-Punkte, die das Essen stillt
   /** Waffe: Schaden je Schlag auf ein Tier oder einen Gegner, Haltbarkeit in Schlägen. */
@@ -40,27 +39,27 @@ function register(def: ItemDefinition): void {
 // Blöcke, die man platzieren kann, sind automatisch auch Items.
 for (const b of BlockRegistry.all()) {
   if (!isPlaceable(b.id)) continue;
-  register({ key: blockKey(b.id), name: b.name, maxStack: 64, placesBlock: b.id, label: '', color: '' });
+  register({ key: blockKey(b.id), name: b.name, maxStack: 64, placesBlock: b.id, color: '' });
 }
 
-register({ key: 'voxel:stick', name: 'Stock', maxStack: 64, label: 'St', color: '#8a6a3c' });
+register({ key: 'voxel:stick', name: 'Stock', maxStack: 64, color: '#8a6a3c' });
 // Treppe: ein Item, das je nach Blickrichtung als passende Variante platziert wird (siehe InteractionSystem).
-register({ key: 'voxel:stairs', name: 'Treppe', maxStack: 64, placesBlock: BlockType.STAIRS_N, label: '', color: '' });
+register({ key: 'voxel:stairs', name: 'Treppe', maxStack: 64, placesBlock: BlockType.STAIRS_N, color: '' });
 // Tür: wie die Treppe je nach Blickrichtung platziert (siehe InteractionSystem).
-register({ key: 'voxel:door', name: 'Tür', maxStack: 64, placesBlock: BlockType.DOOR_X, label: '', color: '' });
-register({ key: 'voxel:coal', name: 'Kohle', maxStack: 64, label: 'Ko', color: '#2e2e33' });
-register({ key: 'voxel:iron_ingot', name: 'Eisenbarren', maxStack: 64, label: 'Ei', color: '#d4d4da' });
-register({ key: 'voxel:apple', name: 'Apfel', maxStack: 64, label: 'Ap', color: '#c8322e', food: 4 });
-register({ key: 'voxel:raw_meat', name: 'Rohes Fleisch', maxStack: 64, label: 'Ro', color: '#e07a7a', food: 2 });
-register({ key: 'voxel:cooked_meat', name: 'Gebratenes Fleisch', maxStack: 64, label: 'Ge', color: '#8a4a20', food: 8 });
-register({ key: 'voxel:wool', name: 'Wolle', maxStack: 64, label: 'Wo', color: '#f2f2ee' });
-register({ key: 'voxel:gold_ingot', name: 'Goldbarren', maxStack: 64, label: 'Gb', color: '#f2c94c' });
-register({ key: 'voxel:crystal', name: 'Kristallsplitter', maxStack: 64, label: 'Kr', color: '#9ff0ff' });
-register({ key: 'voxel:feather', name: 'Feder', maxStack: 64, label: 'Fe', color: '#f4f4f0' });
-register({ key: 'voxel:leather', name: 'Leder', maxStack: 64, label: 'Le', color: '#8a5a34' });
-register({ key: 'voxel:string', name: 'Faden', maxStack: 64, label: 'Fa', color: '#e8e0c8' });
-register({ key: 'voxel:bone', name: 'Knochen', maxStack: 64, label: 'Kn', color: '#ece6d2' });
-register({ key: 'voxel:slime_ball', name: 'Schleimkugel', maxStack: 64, label: 'Sk', color: '#6fd36f' });
+register({ key: 'voxel:door', name: 'Tür', maxStack: 64, placesBlock: BlockType.DOOR_X, color: '' });
+register({ key: 'voxel:coal', name: 'Kohle', maxStack: 64, color: '#2e2e33' });
+register({ key: 'voxel:iron_ingot', name: 'Eisenbarren', maxStack: 64, color: '#d4d4da' });
+register({ key: 'voxel:apple', name: 'Apfel', maxStack: 64, color: '#c8322e', food: 4 });
+register({ key: 'voxel:raw_meat', name: 'Rohes Fleisch', maxStack: 64, color: '#e07a7a', food: 2 });
+register({ key: 'voxel:cooked_meat', name: 'Gebratenes Fleisch', maxStack: 64, color: '#8a4a20', food: 8 });
+register({ key: 'voxel:wool', name: 'Wolle', maxStack: 64, color: '#f2f2ee' });
+register({ key: 'voxel:gold_ingot', name: 'Goldbarren', maxStack: 64, color: '#f2c94c' });
+register({ key: 'voxel:crystal', name: 'Kristallsplitter', maxStack: 64, color: '#9ff0ff' });
+register({ key: 'voxel:feather', name: 'Feder', maxStack: 64, color: '#f4f4f0' });
+register({ key: 'voxel:leather', name: 'Leder', maxStack: 64, color: '#8a5a34' });
+register({ key: 'voxel:string', name: 'Faden', maxStack: 64, color: '#e8e0c8' });
+register({ key: 'voxel:bone', name: 'Knochen', maxStack: 64, color: '#ece6d2' });
+register({ key: 'voxel:slime_ball', name: 'Schleimkugel', maxStack: 64, color: '#6fd36f' });
 
 const MATERIAL_TIERS = [
   { id: 'wood', name: 'Holz', tier: 1, speed: 2, durability: 60, color: '#b8925c' },
@@ -79,10 +78,10 @@ const ARMOR_MATERIALS = [
 ] as const;
 
 const ARMOR_PARTS = [
-  { kind: 'helmet', name: 'Helm', label: 'Hm' },
-  { kind: 'chestplate', name: 'Brustpanzer', label: 'Br' },
-  { kind: 'leggings', name: 'Beinschienen', label: 'Be' },
-  { kind: 'boots', name: 'Stiefel', label: 'St' },
+  { kind: 'helmet', name: 'Helm' },
+  { kind: 'chestplate', name: 'Brustpanzer' },
+  { kind: 'leggings', name: 'Beinschienen' },
+  { kind: 'boots', name: 'Stiefel' },
 ] as const;
 
 for (const m of ARMOR_MATERIALS) {
@@ -92,16 +91,15 @@ for (const m of ARMOR_MATERIALS) {
       name: `${m.name}-${part.name}`,
       maxStack: 1,
       armor: { slot, protection: m.points[slot] },
-      label: part.label,
       color: m.color,
     });
   });
 }
 
 const TOOL_KINDS = [
-  { kind: 'pickaxe', name: 'Spitzhacke', label: 'Sp' },
-  { kind: 'axe', name: 'Axt', label: 'Ax' },
-  { kind: 'shovel', name: 'Schaufel', label: 'Sc' },
+  { kind: 'pickaxe', name: 'Spitzhacke' },
+  { kind: 'axe', name: 'Axt' },
+  { kind: 'shovel', name: 'Schaufel' },
 ] as const;
 
 for (const m of MATERIAL_TIERS) {
@@ -111,7 +109,6 @@ for (const m of MATERIAL_TIERS) {
       name: `${m.name}-${t.name}`,
       maxStack: 1,
       tool: { kind: t.kind, tier: m.tier, speed: m.speed, durability: m.durability },
-      label: t.label,
       color: m.color,
     });
   }
@@ -120,7 +117,7 @@ for (const m of MATERIAL_TIERS) {
     name: `${m.name}-Schwert`,
     maxStack: 1,
     weapon: { damage: SWORD_DAMAGE[m.id], durability: m.durability },
-    label: 'Sw',
+    
     color: m.color,
   });
 }

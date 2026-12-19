@@ -42,4 +42,9 @@ export enum BlockType {
   DOOR_X_OPEN = 39,
   DOOR_Z = 40,
   DOOR_Z_OPEN = 41,
+  // Obere Hälfte der Tür (zwei Blöcke hoch), je Stellung wie unten
+  DOOR_X_TOP = 42,
+  DOOR_X_TOP_OPEN = 43,
+  DOOR_Z_TOP = 44,
+  DOOR_Z_TOP_OPEN = 45,
 }

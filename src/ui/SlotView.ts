@@ -1,23 +1,5 @@
-import { generateTile, TILE_SIZE } from '../blocks/TextureAtlas';
-import { BlockRegistry } from '../blocks/BlockRegistry';
 import { item, maxDurability, type ItemStack } from '../items/Items';
-
-/** Icon eines Items: Block-Kachel bei platzierbaren Blöcken, sonst farbige Kurzbeschriftung. */
-function makeIcon(key: string): HTMLElement {
-  const def = item(key);
-  if (def.placesBlock !== undefined) {
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = TILE_SIZE;
-    const tile = BlockRegistry.get(def.placesBlock).tiles.side;
-    cv.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(generateTile(tile)), TILE_SIZE, TILE_SIZE), 0, 0);
-    return cv;
-  }
-  const el = document.createElement('div');
-  el.className = 'lbl';
-  el.textContent = def.label;
-  el.style.background = def.color;
-  return el;
-}
+import { drawItemIcon } from './ItemIcons';
 
 /**
  * Ein Slot im DOM. `set` aktualisiert nur, was sich geändert hat, damit der Render-Loop
@@ -49,7 +31,7 @@ export class SlotView {
     if (key !== this.key) {
       this.key = key;
       this.icon?.remove();
-      this.icon = key ? makeIcon(key) : null;
+      this.icon = key ? drawItemIcon(item(key)) : null;
       if (this.icon) this.el.prepend(this.icon);
       this.el.title = key ? item(key).name : '';
       this.count = -1;

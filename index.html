@@ -17,7 +17,6 @@
     .slot.sel { border-color: #fff; background: rgba(255,255,255,.18); }
     .slot canvas { width: 32px; height: 32px; image-rendering: pixelated; }
     .slot .num { position: absolute; left: 3px; top: 0; color: #fff; font: 10px ui-monospace, monospace; text-shadow: 0 1px 1px #000; }
-    .slot .lbl { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font: bold 12px system-ui; color: #111; border: 2px solid rgba(0,0,0,.35); border-radius: 2px; box-sizing: border-box; }
     .slot .cnt, .sv .cnt { position: absolute; right: 3px; bottom: 2px; color: #fff; font: 11px ui-monospace, monospace; text-shadow: 0 1px 1px #000; }
     .slot .dur, .sv .dur { position: absolute; left: 5px; right: 5px; bottom: 4px; height: 3px; background: rgba(0,0,0,.6); }
     .slot .dur > div, .sv .dur > div { height: 100%; background: #7f7; }
@@ -52,7 +51,6 @@
     .sv { width: 44px; height: 44px; background: #8b8b8b; border: 2px solid; border-color: #373737 #fff #fff #373737; box-sizing: border-box; position: relative; display: flex; align-items: center; justify-content: center; }
     .sv:hover { background: #a2a2a2; }
     .sv canvas { width: 32px; height: 32px; image-rendering: pixelated; }
-    .sv .lbl { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font: bold 12px system-ui; color: #111; border: 2px solid rgba(0,0,0,.35); box-sizing: border-box; }
     #held { position: fixed; left: 0; top: 0; width: 44px; height: 44px; pointer-events: none; z-index: 10; display: none; }
     #held .sv { background: rgba(139,139,139,.85); }
     #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(10,16,30,.72); color: #fff; cursor: pointer; text-align: center; }

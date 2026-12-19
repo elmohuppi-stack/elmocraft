@@ -96,19 +96,66 @@ const DEFINITIONS: BlockDefinition[] = [
   def(BlockType.DOOR_X_OPEN, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_X_OPEN_BOXES, drops: [DOOR_ITEM] }),
   def(BlockType.DOOR_Z, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_Z_BOXES, drops: [DOOR_ITEM] }),
   def(BlockType.DOOR_Z_OPEN, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_Z_OPEN_BOXES, drops: [DOOR_ITEM] }),
+  // Obere Hälfte: gleiche Form, wird beim Platzieren über der unteren gesetzt
+  def(BlockType.DOOR_X_TOP, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_X_BOXES, drops: [DOOR_ITEM] }),
+  def(BlockType.DOOR_X_TOP_OPEN, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_X_OPEN_BOXES, drops: [DOOR_ITEM] }),
+  def(BlockType.DOOR_Z_TOP, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_Z_BOXES, drops: [DOOR_ITEM] }),
+  def(BlockType.DOOR_Z_TOP_OPEN, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_Z_OPEN_BOXES, drops: [DOOR_ITEM] }),
 ];
 
-export const DOOR_IDS = new Set<number>([BlockType.DOOR_X, BlockType.DOOR_X_OPEN, BlockType.DOOR_Z, BlockType.DOOR_Z_OPEN]);
+/** Alle Hälften einer Tür (unten und oben, offen und geschlossen). */
+export const DOOR_IDS = new Set<number>([
+  BlockType.DOOR_X, BlockType.DOOR_X_OPEN, BlockType.DOOR_Z, BlockType.DOOR_Z_OPEN,
+  BlockType.DOOR_X_TOP, BlockType.DOOR_X_TOP_OPEN, BlockType.DOOR_Z_TOP, BlockType.DOOR_Z_TOP_OPEN,
+]);
 
-/** Die andere Stellung derselben Tür (offen ↔ geschlossen). */
-export function toggledDoor(id: number): BlockType {
+export interface DoorState {
+  /** Die Tür ist dünn in z (Wand entlang x) oder dünn in x. */
+  along: 'x' | 'z';
+  open: boolean;
+  /** Obere Hälfte; die untere steht darunter. */
+  top: boolean;
+}
+
+/** Stellung einer Tür-Hälfte; null, wenn der Block keine Tür ist. */
+export function doorState(id: number): DoorState | null {
   switch (id) {
-    case BlockType.DOOR_X: return BlockType.DOOR_X_OPEN;
-    case BlockType.DOOR_X_OPEN: return BlockType.DOOR_X;
-    case BlockType.DOOR_Z: return BlockType.DOOR_Z_OPEN;
-    case BlockType.DOOR_Z_OPEN: return BlockType.DOOR_Z;
-    default: return id as BlockType;
+    case BlockType.DOOR_X: return { along: 'x', open: false, top: false };
+    case BlockType.DOOR_X_OPEN: return { along: 'x', open: true, top: false };
+    case BlockType.DOOR_Z: return { along: 'z', open: false, top: false };
+    case BlockType.DOOR_Z_OPEN: return { along: 'z', open: true, top: false };
+    case BlockType.DOOR_X_TOP: return { along: 'x', open: false, top: true };
+    case BlockType.DOOR_X_TOP_OPEN: return { along: 'x', open: true, top: true };
+    case BlockType.DOOR_Z_TOP: return { along: 'z', open: false, top: true };
+    case BlockType.DOOR_Z_TOP_OPEN: return { along: 'z', open: true, top: true };
+    default: return null;
   }
+}
+
+/** Block-ID für eine Stellung. */
+export function doorId(s: DoorState): BlockType {
+  if (s.along === 'x') {
+    if (s.top) return s.open ? BlockType.DOOR_X_TOP_OPEN : BlockType.DOOR_X_TOP;
+    return s.open ? BlockType.DOOR_X_OPEN : BlockType.DOOR_X;
+  }
+  if (s.top) return s.open ? BlockType.DOOR_Z_TOP_OPEN : BlockType.DOOR_Z_TOP;
+  return s.open ? BlockType.DOOR_Z_OPEN : BlockType.DOOR_Z;
+}
+
+/** Die andere Stellung derselben Hälfte (offen ↔ geschlossen). */
+export function toggledDoor(id: number): BlockType {
+  const s = doorState(id);
+  return s ? doorId({ ...s, open: !s.open }) : (id as BlockType);
+}
+
+/**
+ * Wo die andere Hälfte liegt: +1 für die untere Hälfte (die obere steht darüber), −1 für die obere,
+ * 0 für Blöcke, die keine Tür sind.
+ */
+export function doorPartnerDy(id: number): number {
+  const s = doorState(id);
+  if (!s) return 0;
+  return s.top ? -1 : 1;
 }
 
 /**
