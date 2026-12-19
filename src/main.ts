@@ -23,6 +23,8 @@ const canvas = $<HTMLCanvasElement>('game');
 const overlay = $('overlay');
 const menu = $('menu');
 const game = new Game(canvas, seed, rd);
+// Nur im Entwicklungsserver: Zugriff aus der Browser-Konsole zum Testen
+if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
 (window as any).__game = game;
 
 // Das Menü erscheint, wenn weder die Maus gefangen ist noch ein Bildschirm offen ist
