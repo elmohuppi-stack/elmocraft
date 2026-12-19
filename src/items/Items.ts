@@ -46,6 +46,8 @@ for (const b of BlockRegistry.all()) {
 register({ key: 'voxel:stick', name: 'Stock', maxStack: 64, label: 'St', color: '#8a6a3c' });
 // Treppe: ein Item, das je nach Blickrichtung als passende Variante platziert wird (siehe InteractionSystem).
 register({ key: 'voxel:stairs', name: 'Treppe', maxStack: 64, placesBlock: BlockType.STAIRS_N, label: '', color: '' });
+// Tür: wie die Treppe je nach Blickrichtung platziert (siehe InteractionSystem).
+register({ key: 'voxel:door', name: 'Tür', maxStack: 64, placesBlock: BlockType.DOOR_X, label: '', color: '' });
 register({ key: 'voxel:coal', name: 'Kohle', maxStack: 64, label: 'Ko', color: '#2e2e33' });
 register({ key: 'voxel:iron_ingot', name: 'Eisenbarren', maxStack: 64, label: 'Ei', color: '#d4d4da' });
 register({ key: 'voxel:apple', name: 'Apfel', maxStack: 64, label: 'Ap', color: '#c8322e', food: 4 });

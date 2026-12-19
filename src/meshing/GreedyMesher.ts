@@ -1,5 +1,5 @@
 import { BlockType } from '../blocks/BlockTypes';
-import { BOXES, FACE_LAYER, IS_BOXED, IS_CROSS, IS_OPAQUE, type Box } from '../blocks/BlockRegistry';
+import { BOXES, CROSS_LAYER, FACE_LAYER, IS_BOXED, IS_CROSS, IS_OPAQUE, type Box } from '../blocks/BlockRegistry';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import { SKY_OPEN } from '../world/Lighting';
 
@@ -224,7 +224,7 @@ function addCrossBlocks(b: Builder, p: Uint16Array, pl: Uint8Array): void {
         const pi = paddedIndex(x, y, z);
         const id = p[pi];
         if (IS_CROSS[id] === 0) continue;
-        const layer = FACE_LAYER[id * 3];
+        const layer = CROSS_LAYER[id];
         const light = pl[pi];
         for (const quad of CROSS_QUADS) {
           const base = b.position.length / 3;

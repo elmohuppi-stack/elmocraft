@@ -23,6 +23,8 @@ export interface BlockDefinition {
   cross?: boolean;
   /** Teilboxen in Blockkoordinaten 0..1 (x0, y0, z0, x1, y1, z1). Ohne Angabe: voller Würfel. */
   boxes?: Box[];
+  /** Textur der gekreuzten Flächen (Standard: obere Seite). */
+  crossTile?: TileName;
 }
 
 export type Box = [number, number, number, number, number, number];
@@ -35,6 +37,15 @@ const STAIRS_BOXES_S: Box[] = [[0, 0, 0, 1, 0.5, 1], [0, 0.5, 0.5, 1, 1, 1]];
 const STAIRS_BOXES_W: Box[] = [[0, 0, 0, 1, 0.5, 1], [0, 0.5, 0, 0.5, 1, 1]];
 const STAIRS_BOXES_E: Box[] = [[0, 0, 0, 1, 0.5, 1], [0.5, 0.5, 0, 1, 1, 1]];
 const STAIRS_ITEM = 'voxel:stairs';
+const DOOR_ITEM = 'voxel:door';
+/** Tür, Platte in der Ebene entlang x (geschlossen): dünn in z. */
+const DOOR_X_BOXES: Box[] = [[0, 0, 0.4375, 1, 1, 0.5625]];
+/** Tür, geöffnet: schwingt um die Angel an der Westkante, liegt dann an der Westkante in z. */
+const DOOR_X_OPEN_BOXES: Box[] = [[0, 0, 0, 0.125, 1, 1]];
+const DOOR_Z_BOXES: Box[] = [[0.4375, 0, 0, 0.5625, 1, 1]];
+const DOOR_Z_OPEN_BOXES: Box[] = [[0, 0, 0, 1, 1, 0.125]];
+/** Zwei gekreuzte Scheite, niedrig. */
+const CAMPFIRE_BOXES: Box[] = [[0.05, 0, 0.4, 0.95, 0.3, 0.6], [0.4, 0, 0.05, 0.6, 0.3, 0.95]];
 
 const all = (t: TileName) => ({ top: t, bottom: t, side: t });
 
@@ -80,7 +91,34 @@ const DEFINITIONS: BlockDefinition[] = [
   def(BlockType.STAIRS_E, 'Treppe', all('planks'), { opaque: false, hardness: 1.5, tool: 'axe', boxes: STAIRS_BOXES_E, drops: [STAIRS_ITEM] }),
   def(BlockType.STAIRS_S, 'Treppe', all('planks'), { opaque: false, hardness: 1.5, tool: 'axe', boxes: STAIRS_BOXES_S, drops: [STAIRS_ITEM] }),
   def(BlockType.STAIRS_W, 'Treppe', all('planks'), { opaque: false, hardness: 1.5, tool: 'axe', boxes: STAIRS_BOXES_W, drops: [STAIRS_ITEM] }),
+  def(BlockType.CAMPFIRE, 'Lagerfeuer', { top: 'log_top', bottom: 'log_top', side: 'log_side' }, { opaque: false, hardness: 1, tool: 'axe', light: 12, boxes: CAMPFIRE_BOXES, cross: true, crossTile: 'torch' }),
+  def(BlockType.DOOR_X, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_X_BOXES, drops: [DOOR_ITEM] }),
+  def(BlockType.DOOR_X_OPEN, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_X_OPEN_BOXES, drops: [DOOR_ITEM] }),
+  def(BlockType.DOOR_Z, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_Z_BOXES, drops: [DOOR_ITEM] }),
+  def(BlockType.DOOR_Z_OPEN, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_Z_OPEN_BOXES, drops: [DOOR_ITEM] }),
 ];
+
+export const DOOR_IDS = new Set<number>([BlockType.DOOR_X, BlockType.DOOR_X_OPEN, BlockType.DOOR_Z, BlockType.DOOR_Z_OPEN]);
+
+/** Die andere Stellung derselben Tür (offen ↔ geschlossen). */
+export function toggledDoor(id: number): BlockType {
+  switch (id) {
+    case BlockType.DOOR_X: return BlockType.DOOR_X_OPEN;
+    case BlockType.DOOR_X_OPEN: return BlockType.DOOR_X;
+    case BlockType.DOOR_Z: return BlockType.DOOR_Z_OPEN;
+    case BlockType.DOOR_Z_OPEN: return BlockType.DOOR_Z;
+    default: return id as BlockType;
+  }
+}
+
+/**
+ * Tür-Variante für die Blickrichtung: Die Tür steht senkrecht zur Blickrichtung, also in einer
+ * Wand, die man vor sich sieht. Blickt man nach Osten oder Westen, ist sie dünn in x.
+ */
+export function doorIdFor(yaw: number): BlockType {
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  return Math.abs(fx) > Math.abs(fz) ? BlockType.DOOR_Z : BlockType.DOOR_X;
+}
 
 /** Treppen-Varianten nach Richtung, in die sie ansteigen (Item: `voxel:stairs`). */
 export const STAIR_IDS = [BlockType.STAIRS_N, BlockType.STAIRS_E, BlockType.STAIRS_S, BlockType.STAIRS_W];
@@ -114,6 +152,8 @@ export const IS_SOLID = new Uint8Array(BLOCK_COUNT);
 export const IS_TARGETABLE = new Uint8Array(BLOCK_COUNT);
 /** Gekreuzte Flächen statt Würfel (Fackel). */
 export const IS_CROSS = new Uint8Array(BLOCK_COUNT);
+/** Textur-Ebene der gekreuzten Flächen je Block-ID. */
+export const CROSS_LAYER = new Float32Array(BLOCK_COUNT);
 /** Teilboxen statt Würfel (Stufe, Treppe). */
 export const IS_BOXED = new Uint8Array(BLOCK_COUNT);
 export const BOXES: (Box[] | undefined)[] = new Array(BLOCK_COUNT);
@@ -127,6 +167,7 @@ for (const d of DEFINITIONS) {
   IS_SOLID[d.id] = d.solid ? 1 : 0;
   IS_TARGETABLE[d.id] = d.targetable ? 1 : 0;
   IS_CROSS[d.id] = d.cross ? 1 : 0;
+  CROSS_LAYER[d.id] = tileIndex(d.crossTile ?? d.tiles.top);
   IS_BOXED[d.id] = d.boxes ? 1 : 0;
   BOXES[d.id] = d.boxes;
   LIGHT_EMIT[d.id] = d.light ?? 0;
@@ -140,7 +181,7 @@ export const blockKey = (id: number): string => `voxel:${BlockType[id].toLowerCa
 
 /** Blöcke, die man aus dem Inventar platzieren kann (Luft, Wasser und Grundgestein nicht). */
 export const isPlaceable = (id: number): boolean =>
-  id !== BlockType.AIR && id !== BlockType.WATER && id !== BlockType.BEDROCK && !STAIR_IDS.includes(id);
+  id !== BlockType.AIR && id !== BlockType.WATER && id !== BlockType.BEDROCK && !STAIR_IDS.includes(id) && !DOOR_IDS.has(id);
 
 /** Item-Schlüssel, die ein Block beim Abbau liefert. */
 export function dropKeys(id: number): string[] {

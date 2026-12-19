@@ -37,4 +37,9 @@ export enum BlockType {
   STAIRS_E = 34,
   STAIRS_S = 35,
   STAIRS_W = 36,
+  CAMPFIRE = 37,
+  DOOR_X = 38,
+  DOOR_X_OPEN = 39,
+  DOOR_Z = 40,
+  DOOR_Z_OPEN = 41,
 }
