@@ -5,6 +5,11 @@ export class Chunk {
   blocks: Uint16Array | null = null;
   /** Block-Entities (Truhe, Ofen) je Zellenindex, gleiche Indizierung wie `blocks`. */
   entities = new Map<number, BlockEntity>();
+  /**
+   * Zellen, deren Block der Spieler (oder ein Einsturz) gesetzt hat. Nur diese Blöcke unterliegen der
+   * Statik, natürliches Gelände gilt als verankert. Gleiche Indizierung wie `blocks`.
+   */
+  placed = new Set<number>();
   state: 'generating' | 'ready' = 'generating';
   /** Mesh ist veraltet / fehlt. */
   dirty = true;

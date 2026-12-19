@@ -12,6 +12,7 @@ interface SavedEntry {
   cz: number;
   blocks: Uint16Array;
   entities: Map<number, BlockEntity>;
+  placed: Set<number>;
   dirty: boolean;
 }
 
@@ -21,6 +22,7 @@ export interface SaveRecord {
   cz: number;
   blocks: Uint16Array;
   entities: Map<number, BlockEntity>;
+  placed: Set<number>;
 }
 
 /** Reine Blockdaten-Sicht auf die geladenen Chunks. */
@@ -31,8 +33,11 @@ export class World {
   private commandListeners = new Set<CommandListener>();
 
   /** Legt die Daten eines Chunks aus dem Speicher ab, ohne ihn zu laden. */
-  putSaved(cx: number, cz: number, blocks: Uint16Array, entities: Map<number, BlockEntity>, dirty = false): void {
-    this.saved.set(chunkKey(cx, cz), { cx, cz, blocks, entities, dirty });
+  putSaved(
+    cx: number, cz: number, blocks: Uint16Array, entities: Map<number, BlockEntity>, dirty = false,
+    placed: Set<number> = new Set(),
+  ): void {
+    this.saved.set(chunkKey(cx, cz), { cx, cz, blocks, entities, placed, dirty });
   }
 
   /**
@@ -46,6 +51,7 @@ export class World {
     this.saved.delete(key);
     c.blocks = e.blocks;
     c.entities = e.entities;
+    c.placed = e.placed;
     c.state = 'ready';
     c.modified = true; // setzt auch saveDirty ...
     c.saveDirty = e.dirty; // ... was hier auf den gemerkten Stand gebracht wird
@@ -74,7 +80,7 @@ export class World {
   removeChunk(c: Chunk): void {
     const key = chunkKey(c.cx, c.cz);
     if (c.modified && c.blocks) {
-      this.saved.set(key, { cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, dirty: c.saveDirty });
+      this.saved.set(key, { cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, placed: c.placed, dirty: c.saveDirty });
     }
     if (this.chunks.get(key) === c) this.chunks.delete(key);
   }
@@ -87,12 +93,12 @@ export class World {
     const out: SaveRecord[] = [];
     for (const c of this.chunks.values()) {
       if (!c.modified || !c.saveDirty || !c.blocks || c.state !== 'ready') continue;
-      out.push({ cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities });
+      out.push({ cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, placed: c.placed });
       c.saveDirty = false;
     }
     for (const e of this.saved.values()) {
       if (!e.dirty) continue;
-      out.push({ cx: e.cx, cz: e.cz, blocks: e.blocks, entities: e.entities });
+      out.push({ cx: e.cx, cz: e.cz, blocks: e.blocks, entities: e.entities, placed: e.placed });
       e.dirty = false;
     }
     return out;
@@ -140,6 +146,20 @@ export class World {
     return loc.chunk.light[loc.index];
   }
 
+  /** Hat der Spieler (oder ein Einsturz) diesen Block gesetzt? Natürliches Gelände liefert false. */
+  isPlaced(x: number, y: number, z: number): boolean {
+    const loc = this.locate(x, y, z);
+    return !!loc && loc.chunk.placed.has(loc.index);
+  }
+
+  /** Setzt oder löscht die Markierung „gesetzt“. Gameplay läuft über applyCommand, das macht es selbst. */
+  markPlaced(x: number, y: number, z: number, on: boolean): void {
+    const loc = this.locate(x, y, z);
+    if (!loc) return;
+    if (on) loc.chunk.placed.add(loc.index);
+    else loc.chunk.placed.delete(loc.index);
+  }
+
   /** Block-Entity an einer Position, falls vorhanden. */
   entityAt(x: number, y: number, z: number): BlockEntity | undefined {
     const loc = this.locate(x, y, z);
@@ -177,6 +197,8 @@ export class World {
     switch (cmd.kind) {
       case 'setBlock':
         ok = this.setBlock(cmd.x, cmd.y, cmd.z, cmd.id);
+        // Was über Commands entsteht, ist gebaut (Spieler, Einsturz) und unterliegt der Statik
+        if (ok) this.markPlaced(cmd.x, cmd.y, cmd.z, cmd.id !== BlockType.AIR);
         if (ok && cmd.entity) this.ensureEntity(cmd.x, cmd.y, cmd.z, cmd.entity);
         break;
       default: {
@@ -198,6 +220,7 @@ export class World {
     const { chunk: c, index: i, lx, lz, cx, cz } = loc;
     // Ändert sich der Block, verschwindet eine Block-Entity an dieser Stelle
     if (c.blocks![i] !== id) c.entities.delete(i);
+    if (id === BlockType.AIR) c.placed.delete(i);
     c.blocks![i] = id;
     c.modified = true;
     this.markDirty(c);

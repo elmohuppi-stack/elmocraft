@@ -5,19 +5,26 @@ import type { World } from './World';
 import { chunkKey } from './World';
 
 /**
- * Statik (F18, Stufe 1 und 2).
+ * Statik (F18), Modell „Reichweite“ (siehe docs/DECISIONS.md).
  *
- * - Fundament: Ein Block, dessen Säule lückenlos massiv bis zum Boden reicht (oder an eine
- *   ungeladene Grenze). Fundamente werden nicht geprüft und tragen die Last weiter.
- * - Struktur: Massive Blöcke außerhalb des Fundaments, außer Laub. Laub trägt nicht und fällt nicht.
- * - Jede Struktur-Gruppe wird als Lastbaum von den Fundamenten aus aufgebaut. Jeder Block trägt
- *   sein Gewicht (1) plus die Last aller Blöcke, die über ihn hängen. Überschreitet die Last die
- *   Materialstärke, fällt der Block mit allem, was nur über ihn Halt hatte.
- * - Gruppen ohne Anschluss an ein Fundament fallen komplett.
+ * - Anker: natürliches Gelände (vom Generator, nicht vom Spieler gesetzt) und unbekannter Boden an
+ *   ungeladenen Chunks. Anker fallen nie.
+ * - Gebaute Blöcke (World.isPlaced) haben eine Reichweite je Material: wie weit sie über eine Stütze
+ *   hinausragen dürfen. Der Wert eines Blocks ist die Reichweite, die ihm noch bleibt:
+ *     - steht er auf einem Anker: seine Materialreichweite,
+ *     - steht er auf einem gebauten Block: min(eigene Reichweite, Wert des Blocks darunter),
+ *     - hängt er seitlich an einem Block: min(eigene Reichweite, Wert des Nachbarn) − 1.
+ *   Der höchste dieser Werte gilt. Ist er kleiner als 0 (oder fehlt jede Stütze), fällt der Block.
+ * - Ein Turm auf dem Boden trägt sich also beliebig hoch, ein Arm aus Sand hält einen Block weit,
+ *   einer aus Stein sechs. Von oben hängen trägt nicht.
+ * - Laub und nicht massive Blöcke sind keine Struktur: sie tragen nicht und fallen nicht.
+ *
+ * Das Ergebnis ist ein Fixpunkt und hängt nicht von der Reihenfolge der Prüfung ab. Geprüft wird nur
+ * die zusammenhängende Gruppe gebauter Blöcke um eine Änderung, nie das Gelände.
  */
 
-/** Obergrenze für eine Gruppe. Größere Gruppen gelten als gestützt (Laufzeit-Schutz, siehe Doku). */
-export const STABILITY_LIMIT = 4096;
+/** Obergrenze für eine Gruppe gebauter Blöcke. Größere Gruppen gelten als gestützt (Laufzeit-Schutz). */
+export const STABILITY_LIMIT = 16384;
 
 export interface Collapsed {
   x: number;
@@ -28,23 +35,27 @@ export interface Collapsed {
 
 type Pos = [number, number, number];
 
-/** Nachbarn, unten zuerst: Last geht bevorzugt nach unten. */
 const NEIGHBORS: Pos[] = [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]];
+const SIDES: Pos[] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
 
 const LEAF_IDS = new Set<number>([
   BlockType.LEAVES, BlockType.BIRCH_LEAVES, BlockType.SPRUCE_LEAVES,
   BlockType.PALM_LEAVES, BlockType.WILLOW_LEAVES, BlockType.MUSHROOM_CAP,
 ]);
-const WEAK_IDS = new Set<number>([
-  BlockType.GRASS, BlockType.DIRT, BlockType.SAND, BlockType.GRAVEL, BlockType.SNOW, BlockType.GLASS,
-]);
+const LOOSE_IDS = new Set<number>([BlockType.SAND, BlockType.GRAVEL, BlockType.GLASS]);
+const SOFT_IDS = new Set<number>([BlockType.GRASS, BlockType.DIRT, BlockType.SNOW]);
+const STONE_IDS = new Set<number>([BlockType.STONE, BlockType.COAL_ORE]);
 const HARD_IDS = new Set<number>([BlockType.IRON_ORE, BlockType.GOLD_ORE, BlockType.CRYSTAL_ORE]);
 
-/** Materialstärke: wie viel Last ein Block aushält (Gewicht je Block = 1). Richtwerte, vor allem zum Testen. */
-export function strengthOf(id: number): number {
-  if (WEAK_IDS.has(id)) return 2;
-  if (id === BlockType.STONE || id === BlockType.COAL_ORE) return 8;
-  if (HARD_IDS.has(id)) return 16;
+/**
+ * Reichweite eines Materials: wie viele Blöcke es seitlich über eine Stütze hinausragen darf.
+ * Richtwerte: Sand, Kies und Glas 1, Erde 2, Holz 4, Stein 6, Erze 8.
+ */
+export function reachOf(id: number): number {
+  if (LOOSE_IDS.has(id)) return 1;
+  if (SOFT_IDS.has(id)) return 2;
+  if (STONE_IDS.has(id)) return 6;
+  if (HARD_IDS.has(id)) return 8;
   return 4;
 }
 
@@ -56,145 +67,83 @@ export function isStructural(id: number): boolean {
 const keyOf = (x: number, y: number, z: number) => `${x},${y},${z}`;
 
 function isLoaded(w: World, x: number, z: number): boolean {
-  const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
-  const c = w.chunks.get(chunkKey(cx, cz));
+  const c = w.chunks.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
   return !!c && !!c.blocks;
 }
 
-/** Fundament: Säule lückenlos massiv bis zum Boden, oder an eine ungeladene Grenze. */
-function isFundament(w: World, x: number, y: number, z: number): boolean {
-  if (y === 0) return true;
-  for (let yy = y - 1; yy >= 0; yy--) {
-    if (!isLoaded(w, x, z)) return true;
-    if (!isStructural(w.getBlock(x, yy, z))) return false;
-  }
-  return true;
+/** Gebauter, tragender Block: Teil einer Gruppe, die geprüft wird. */
+function isBuilt(w: World, x: number, y: number, z: number): boolean {
+  return isLoaded(w, x, z) && isStructural(w.getBlock(x, y, z)) && w.isPlaced(x, y, z);
+}
+
+/** Anker: natürliches tragendes Gelände, oder unbekannt (ungeladen). Außerhalb der Welthöhe gibt es keinen. */
+function isAnchor(w: World, x: number, y: number, z: number): boolean {
+  if (y < 0 || y >= CHUNK_HEIGHT) return false;
+  if (!isLoaded(w, x, z)) return true;
+  return isStructural(w.getBlock(x, y, z)) && !w.isPlaced(x, y, z);
 }
 
 /**
- * Prüft die Gruppen um die Startpositionen. Gibt alle Blöcke zurück, die fallen.
- * Leer bedeutet: alles hält, oder die Gruppe ist zu groß oder grenzt an ungeladene Chunks.
+ * Prüft die Gruppen gebauter Blöcke um die Startpositionen. Gibt alle Blöcke zurück, die fallen.
+ * Leer bedeutet: alles hält, oder die Gruppe ist größer als STABILITY_LIMIT.
  */
 export function analyzeStructure(w: World, starts: Pos[]): Collapsed[] {
-  const fundCache = new Map<string, boolean>();
-  const isFund = (x: number, y: number, z: number) => {
-    const k = keyOf(x, y, z);
-    let v = fundCache.get(k);
-    if (v === undefined) {
-      v = isFundament(w, x, y, z);
-      fundCache.set(k, v);
-    }
-    return v;
-  };
-
-  // 1. Struktur einsammeln, Fundamente nicht betreten
-  const nodes = new Map<string, { pos: Pos; id: number }>();
+  // 1. Gruppe einsammeln: nur gebaute Blöcke, das Gelände wird nie betreten
+  const nodes = new Map<string, { pos: Pos; id: number; value: number }>();
   const queue: Pos[] = [];
   const add = (x: number, y: number, z: number) => {
     const k = keyOf(x, y, z);
-    if (nodes.has(k)) return;
-    nodes.set(k, { pos: [x, y, z], id: w.getBlock(x, y, z) });
+    if (nodes.has(k) || !isBuilt(w, x, y, z)) return;
+    nodes.set(k, { pos: [x, y, z], id: w.getBlock(x, y, z), value: -1 });
     queue.push([x, y, z]);
   };
-  for (const [x, y, z] of starts) {
-    if (!isLoaded(w, x, z)) return [];
-    if (!isStructural(w.getBlock(x, y, z)) || isFund(x, y, z)) continue;
-    add(x, y, z);
-  }
+  for (const [x, y, z] of starts) add(x, y, z);
   for (let i = 0; i < queue.length; i++) {
     if (nodes.size > STABILITY_LIMIT) return [];
     const [x, y, z] = queue[i];
-    for (const [dx, dy, dz] of NEIGHBORS) {
-      const nx = x + dx, ny = y + dy, nz = z + dz;
-      if (ny < 0 || ny >= CHUNK_HEIGHT) continue;
-      if (!isLoaded(w, nx, nz)) return [];
-      if (!isStructural(w.getBlock(nx, ny, nz))) continue;
-      if (isFund(nx, ny, nz)) continue;
-      add(nx, ny, nz);
-    }
+    for (const [dx, dy, dz] of NEIGHBORS) add(x + dx, y + dy, z + dz);
   }
   if (nodes.size === 0) return [];
 
-  // Nachbarn, die Fundament sind (Stützen von außen)
-  const anchored = new Set<string>();
-  for (const [k, { pos: [x, y, z] }] of nodes) {
-    for (const [dx, dy, dz] of NEIGHBORS) {
-      const nx = x + dx, ny = y + dy, nz = z + dz;
-      if (ny < 0 || ny >= CHUNK_HEIGHT) continue;
-      if (isStructural(w.getBlock(nx, ny, nz)) && isFund(nx, ny, nz)) {
-        anchored.add(k);
-        break;
+  // 2. Werte ausbreiten, höchste zuerst (ein Eimer je Wert). Jeder Block behält seinen besten Wert.
+  let maxReach = 0;
+  for (const n of nodes.values()) maxReach = Math.max(maxReach, reachOf(n.id));
+  const buckets: string[][] = Array.from({ length: maxReach + 1 }, () => []);
+  const offer = (k: string, v: number) => {
+    const n = nodes.get(k);
+    if (!n || v < 0 || v <= n.value) return;
+    n.value = v;
+    buckets[v].push(k);
+  };
+  for (const [k, n] of nodes) {
+    const [x, y, z] = n.pos;
+    const r = reachOf(n.id);
+    if (isAnchor(w, x, y - 1, z)) offer(k, r);
+    for (const [dx, , dz] of SIDES) if (isAnchor(w, x + dx, y, z + dz)) offer(k, r - 1);
+  }
+  for (let v = maxReach; v >= 0; v--) {
+    const bucket = buckets[v];
+    for (let i = 0; i < bucket.length; i++) {
+      const n = nodes.get(bucket[i])!;
+      if (n.value !== v) continue; // inzwischen besser erreicht
+      const [x, y, z] = n.pos;
+      const aboveKey = keyOf(x, y + 1, z);
+      const above = nodes.get(aboveKey);
+      if (above) offer(aboveKey, Math.min(reachOf(above.id), v));
+      for (const [dx, , dz] of SIDES) {
+        const sk = keyOf(x + dx, y, z + dz);
+        const side = nodes.get(sk);
+        if (side) offer(sk, Math.min(reachOf(side.id), v) - 1);
       }
     }
   }
 
-  // 2. Lastbaum aufbauen und Versagen prüfen, bis nichts mehr fällt
-  const alive = new Set(nodes.keys());
+  // 3. Was keinen Wert bekommen hat, fällt
   const out: Collapsed[] = [];
-  for (;;) {
-    const { remove } = settle(nodes, alive, anchored);
-    if (remove.size === 0) break;
-    for (const k of remove) {
-      const n = nodes.get(k)!;
-      out.push({ x: n.pos[0], y: n.pos[1], z: n.pos[2], id: n.id });
-      alive.delete(k);
-    }
-    if (alive.size === 0) break;
+  for (const n of nodes.values()) {
+    if (n.value < 0) out.push({ x: n.pos[0], y: n.pos[1], z: n.pos[2], id: n.id });
   }
   return out;
-}
-
-/** Ein Durchgang: Baum von den Stützen aus, Last je Block, und welche Blöcke fallen. */
-function settle(
-  nodes: Map<string, { pos: Pos; id: number }>,
-  alive: Set<string>,
-  roots: Set<string>,
-): { remove: Set<string> } {
-  const depth = new Map<string, number>();
-  const frontier: string[] = [];
-  for (const k of alive) {
-    if (roots.has(k)) {
-      depth.set(k, 0);
-      frontier.push(k);
-    }
-  }
-  for (let i = 0; i < frontier.length; i++) {
-    const k = frontier[i];
-    const [x, y, z] = nodes.get(k)!.pos;
-    for (const [dx, dy, dz] of NEIGHBORS) {
-      const nk = keyOf(x + dx, y + dy, z + dz);
-      if (!alive.has(nk) || depth.has(nk)) continue;
-      depth.set(nk, depth.get(k)! + 1);
-      frontier.push(nk);
-    }
-  }
-
-  const remove = new Set<string>();
-  for (const k of alive) if (!depth.has(k)) remove.add(k); // ohne Anschluss
-
-  // Last: von oben nach unten. Jeder Block gibt seine Last gleichmäßig an alle Blöcke weiter, die
-  // eine Ebene tiefer liegen und ihn tragen. Die Ebenen (Tiefe) sind unabhängig von der Reihenfolge,
-  // die Verteilung daher auch. Ein Block mit zwei Stützen teilt also seine Last zwischen beiden.
-  const load = new Map<string, number>();
-  for (const k of frontier) load.set(k, 1);
-  for (let i = frontier.length - 1; i >= 0; i--) {
-    const k = frontier[i];
-    const d = depth.get(k)!;
-    if (d === 0) continue;
-    const [x, y, z] = nodes.get(k)!.pos;
-    const supports: string[] = [];
-    for (const [dx, dy, dz] of NEIGHBORS) {
-      const nk = keyOf(x + dx, y + dy, z + dz);
-      if (depth.get(nk) === d - 1) supports.push(nk);
-    }
-    const share = (load.get(k) ?? 1) / supports.length;
-    for (const nk of supports) load.set(nk, (load.get(nk) ?? 1) + share);
-  }
-  for (const k of frontier) {
-    const n = nodes.get(k)!;
-    if (load.get(k)! > strengthOf(n.id)) remove.add(k);
-  }
-  return { remove };
 }
 
 /**

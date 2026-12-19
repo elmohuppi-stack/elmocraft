@@ -24,7 +24,7 @@ export class WorldPersistence {
     const [meta, chunks] = await Promise.all([this.store.readMeta(this.worldId), this.store.readChunks(this.worldId)]);
     for (const { cx, cz, data } of chunks) {
       const d = decodeChunk(data);
-      if (d) this.world.putSaved(cx, cz, d.blocks, d.entities, false);
+      if (d) this.world.putSaved(cx, cz, d.blocks, d.entities, false, d.placed);
     }
     return meta;
   }
@@ -39,7 +39,7 @@ export class WorldPersistence {
   private async write(player: PlayerSave | null, dayTime: number, gameMode: GameMode): Promise<void> {
     const records = this.world.collectDirty();
     // Kodieren, bevor der nächste Frame die Arrays ändern kann
-    const chunks: StoredChunk[] = records.map((r) => ({ cx: r.cx, cz: r.cz, data: encodeChunk(r.blocks, r.entities) }));
+    const chunks: StoredChunk[] = records.map((r) => ({ cx: r.cx, cz: r.cz, data: encodeChunk(r.blocks, r.entities, r.placed) }));
     const meta: WorldMeta = {
       generatorVersion: this.generatorVersion,
       savedAt: Date.now(),
