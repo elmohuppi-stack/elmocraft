@@ -125,12 +125,14 @@ test('eine gespeicherte Welt lässt sich aus dem Menü öffnen und löschen', as
   await openWorld(page, active);
 
   // Die andere Welt öffnet sich über die Liste
+  await page.locator('[data-go="worlds"]').click();
   await page.locator('#worlds .row', { hasText: other }).getByRole('button', { name: 'Spielen' }).click();
   await page.waitForURL(new RegExp(`seed=${other}`));
   await openWorld(page, other);
 
   // Zurück zur aktiven Welt und die andere löschen
   await openWorld(page, active);
+  await page.locator('[data-go="worlds"]').click();
   page.once('dialog', (d) => d.accept());
   await page.locator('#worlds .row', { hasText: other }).getByRole('button', { name: 'Löschen' }).click();
   await expect(page.locator('#worlds')).not.toContainText(other);
@@ -139,6 +141,7 @@ test('eine gespeicherte Welt lässt sich aus dem Menü öffnen und löschen', as
 
 test('ein neuer Seed im Formular startet die passende Welt', async ({ page }) => {
   await page.goto('/');
+  await page.locator('[data-go="new"]').click();
   await page.locator('#seedinput').fill('e2e-formular');
   await page.locator('#newworld button[type="submit"]').click();
   await page.waitForURL(/seed=e2e-formular/);
@@ -150,6 +153,7 @@ test('die Sichtweite aus den Einstellungen wirkt sofort und bleibt erhalten', as
   await page.goto('/?seed=e2e-einstellungen');
   await page.waitForFunction(() => (window as any).__game?.ready === true, null, { timeout: 90_000 });
 
+  await page.locator('[data-go="options"]').click();
   await page.locator('#set-view').fill('4');
   await page.locator('#set-view').dispatchEvent('input');
   expect(await page.evaluate(() => (window as any).__game.chunks.viewDistance)).toBe(4);

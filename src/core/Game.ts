@@ -423,7 +423,9 @@ export class Game {
     }
     inp.endFrame();
 
-    if (this.spawned) {
+    // Solange das Menü offen ist (Maus nicht gefangen, kein Inventar), steht die Welt still
+    const paused = !inp.locked && !this.screens.isOpen;
+    if (this.spawned && !paused) {
       this.day.advance(dt);
       const sprinting = p.moving && inp.down('KeyW') && (inp.down('ShiftLeft') || inp.down('ShiftRight'));
       this.survival.tick(dt, p.moving, sprinting);
@@ -436,7 +438,7 @@ export class Game {
     }
     this.applyAtmosphere();
 
-    tickBlockEntities(this.world, dt);
+    if (!paused) tickBlockEntities(this.world, dt);
     this.screens.tick();
     this.hud.updateHotbar(this.inventory, this.interaction.selected);
     this.hud.setBreak(this.interaction.breakRatio);

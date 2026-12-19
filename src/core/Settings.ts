@@ -8,12 +8,15 @@ export interface Settings {
   mouseSensitivity: number;
   /** Soundeffekte an oder aus (die Musik hat ihren eigenen Schalter). */
   sound: boolean;
+  /** Debug-Anzeige (FPS, Chunks, …) im Spiel; F3 schaltet sie um. */
+  debug: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   viewDistance: DEFAULT_VIEW_DISTANCE,
   mouseSensitivity: 1,
   sound: true,
+  debug: false,
 };
 
 /** Erlaubte Bereiche; Werte außerhalb werden begrenzt. */
@@ -52,6 +55,7 @@ export function parseSettings(raw: string | null): Settings {
     out.mouseSensitivity = clamp(d.mouseSensitivity, min, max);
   }
   if (typeof d.sound === 'boolean') out.sound = d.sound;
+  if (typeof d.debug === 'boolean') out.debug = d.debug;
   return out;
 }
 
