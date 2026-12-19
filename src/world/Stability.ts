@@ -151,7 +151,6 @@ function settle(
   roots: Set<string>,
 ): { remove: Set<string> } {
   const depth = new Map<string, number>();
-  const parent = new Map<string, string>();
   const frontier: string[] = [];
   for (const k of alive) {
     if (roots.has(k)) {
@@ -166,7 +165,6 @@ function settle(
       const nk = keyOf(x + dx, y + dy, z + dz);
       if (!alive.has(nk) || depth.has(nk)) continue;
       depth.set(nk, depth.get(k)! + 1);
-      parent.set(nk, k);
       frontier.push(nk);
     }
   }
@@ -174,13 +172,23 @@ function settle(
   const remove = new Set<string>();
   for (const k of alive) if (!depth.has(k)) remove.add(k); // ohne Anschluss
 
-  // Last: vom oberen Ende nach unten aufsummieren
+  // Last: von oben nach unten. Jeder Block gibt seine Last gleichmäßig an alle Blöcke weiter, die
+  // eine Ebene tiefer liegen und ihn tragen. Die Ebenen (Tiefe) sind unabhängig von der Reihenfolge,
+  // die Verteilung daher auch. Ein Block mit zwei Stützen teilt also seine Last zwischen beiden.
   const load = new Map<string, number>();
   for (const k of frontier) load.set(k, 1);
   for (let i = frontier.length - 1; i >= 0; i--) {
     const k = frontier[i];
-    const p = parent.get(k);
-    if (p !== undefined) load.set(p, (load.get(p) ?? 1) + (load.get(k) ?? 1));
+    const d = depth.get(k)!;
+    if (d === 0) continue;
+    const [x, y, z] = nodes.get(k)!.pos;
+    const supports: string[] = [];
+    for (const [dx, dy, dz] of NEIGHBORS) {
+      const nk = keyOf(x + dx, y + dy, z + dz);
+      if (depth.get(nk) === d - 1) supports.push(nk);
+    }
+    const share = (load.get(k) ?? 1) / supports.length;
+    for (const nk of supports) load.set(nk, (load.get(nk) ?? 1) + share);
   }
   for (const k of frontier) {
     const n = nodes.get(k)!;
