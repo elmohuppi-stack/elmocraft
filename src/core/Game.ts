@@ -27,8 +27,8 @@ import { DayCycle } from '../world/DayCycle';
 import { tickBlockEntities, stationFor } from '../world/BlockEntities';
 import { TerrainGenerator, Biome } from '../world/TerrainGenerator';
 import { World } from '../world/World';
-import { attachStability, collapseTool, type Collapsed } from '../world/Stability';
-import { dropsFor } from '../gameplay/Mining';
+import { attachStability, type Collapsed } from '../world/Stability';
+import { FallingBlocks } from '../entities/FallingBlocks';
 
 /** Hauptinventar (27) plus Hotbar (9). */
 const INVENTORY_SIZE = 36;
@@ -56,6 +56,8 @@ export class Game {
   readonly hostiles: Hostiles;
   /** Gegenstände in der Welt (abgebaute Blöcke, fallen gelassene Items). */
   readonly drops: ItemDrops;
+  /** Eingestürzte Blöcke, die gerade fallen. */
+  readonly falling: FallingBlocks;
   /** Bruchstücke beim Abbauen. */
   readonly fx: BreakParticles;
   /** Rüstung: Kopf, Brust, Beine, Füße. */
@@ -101,6 +103,7 @@ export class Game {
     });
     this.drops = new ItemDrops(this.scene, this.world);
     this.fx = new BreakParticles(this.scene);
+    this.falling = new FallingBlocks(this.scene, this.world, (id) => tileAverageColor(BlockRegistry.get(id).tiles.side));
     attachStability(this.world, (blocks) => this.onCollapse(blocks));
     this.interaction = new InteractionSystem(this.world, this.player, this.scene, this.inventory, {
       onSelect: () => {},
@@ -253,13 +256,11 @@ export class Game {
   }
 
   /** Abgebauter Block: Bruchstücke fliegen auf, die Items fallen in die Welt. */
-  /** Eingestürzte Blöcke fallen als Items herunter. Die Blöcke sind bereits aus der Welt entfernt. */
+  /** Eingestürzte Blöcke fallen als physische Blöcke. Sie sind bereits aus dem Gitter entfernt. */
   private onCollapse(blocks: Collapsed[]): void {
     let bursts = 0;
     for (const b of blocks) {
-      for (const d of dropsFor(b.id, collapseTool(b.id))) {
-        this.drops.spawn(d, b.x + 0.5, b.y + 0.5, b.z + 0.5, [0, 0, 0], 0.3);
-      }
+      this.falling.spawn(b.id, b.x, b.y, b.z);
       if (bursts < 20) {
         this.fx.burst(b.x + 0.5, b.y + 0.5, b.z + 0.5, tileAverageColor(BlockRegistry.get(b.id).tiles.side), 6);
         bursts++;
@@ -466,6 +467,7 @@ export class Game {
       this.trackFall();
       this.animals.update(dt, p.pos[0], p.pos[2], this.chunks.viewDistance);
       this.drops.update(dt, p.pos[0], p.pos[1], p.pos[2], this.inventory);
+      this.falling.update(dt);
       this.fx.update(dt);
       this.hostiles.update(dt, p.pos[0], p.pos[1], p.pos[2], this.chunks.viewDistance, this.day.daylight, this.gameMode === 'survival');
       if (this.survival.dead) this.respawn();

@@ -170,7 +170,34 @@ Heute ist ein Bauwerk optisch eine Ansammlung von Würfeln ohne Konsequenzen. Di
 - Die Prüfung läuft nur bei Änderungen, nicht jeden Frame.
 - Komplexe Spannungs- und Druckberechnung ist nicht Teil dieses Features.
 
-Abnahme: Ein Turm fällt, wenn man den Sockel entfernt; ein Dach über Pfeilern hält. Kein Ruckeln bei großen Bauwerken.
+**Stufe 2: Strukturelle Last (rudimentär)**
+
+Erweiterung der Verankerung um eine einfache Lastrechnung:
+
+1. **Freie Blöcke fliegen nicht.** Ein Block ohne Verbindung zum Boden oder zu einem Anker fällt sofort herunter.
+2. **Last wird nach unten weitergegeben.** Jeder Block trägt sein Eigengewicht plus die Last aller Blöcke darüber. Die Last läuft über die Stützen nach unten, bis zum Boden oder Anker.
+3. **Tragfähigkeit pro Material.** Jeder Block hat einen Grenzwert. Holz trägt weniger als Stein, Stein weniger als Eisen (Richtwerte, vor Umsetzung festlegen).
+4. **Versagen:** Überschreitet ein Block oder mehrere Blöcke an einer Stelle ihren Grenzwert, fällt alles, was darüber liegt, bis zu dieser Stelle herunter. Der Rest des Bauwerks bleibt stehen.
+5. **Seitliche Verteilung** (optional, später): Balken und Platten verteilen die Last auf mehrere Stützen, statt sie senkrecht weiterzugeben.
+
+Offene Fragen vor der Umsetzung:
+
+- Gewicht: Ist jeder Block gleich schwer, oder zählen Materialien unterschiedlich?
+- Versagen: Fällt nur der überlastete Teil, oder der gesamte Teil über dem Versagenspunkt? Die Beschreibung spricht für Letzteres.
+- Rechenaufwand: Die Last muss bei jeder Änderung neu berechnet werden. Begrenzung pro Bauwerk nötig (Obergrenze an Blöcken, verteilt über Ticks).
+
+Empfehlung: Stufe 1 (Verankerung) zuerst, Stufe 2 (Last) direkt danach in Sprint 11, auf der Command-Schicht aus A1.
+
+Abnahme Stufe 1: Ein Turm fällt, wenn man den Sockel entfernt; ein Dach über Pfeilern hält. Kein Ruckeln bei großen Bauwerken.
+Umsetzung (Stand dieser Version):
+- Fundamente sind Säulen, die lückenlos bis zum Boden massiv sind. Sie werden nicht geprüft und tragen die Last weiter. Geprüft werden Blöcke, die in der Luft hängen.
+- Laub trägt nicht und fällt nicht.
+- Materialstärke: Erde, Sand, Kies, Schnee, Glas 2; Holz, Planken 4; Stein, Kohle 8; Eisen, Gold, Kristall 16.
+- Eingestürzte Blöcke fallen als physische Blöcke, die zellenweise nach unten gleiten und im Gitter landen. Kollision kommt später.
+
+Bekannte Grenze: Ein hoher Turm aus Stein auf dem Boden fällt nicht unter seinem Eigengewicht, weil seine Säule als Fundament gilt. Offene Entscheidung.
+
+Abnahme Stufe 2: Ein Überhang aus Erde bricht ab drei Blöcken über der Stütze, Stein hält bis acht. Nur die Teile ohne Halt fallen.
 
 Abhängigkeit: A1 (Änderungen laufen über die Command-Schicht, sonst ist die Prüfung nicht sauber auslösbar).
 
