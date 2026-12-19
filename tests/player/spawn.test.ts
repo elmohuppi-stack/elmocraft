@@ -1,3 +1,4 @@
+import { CHUNK_HEIGHT } from '../../src/core/Config';
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { CHUNK_SIZE } from '../../src/core/Config';
@@ -11,7 +12,7 @@ const GROUND_Y = 40;
 function groundWorld(): World {
   const w = new World();
   const c = new Chunk(0, 0);
-  c.blocks = new Uint16Array(CHUNK_SIZE * CHUNK_SIZE * 128);
+  c.blocks = new Uint16Array(CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT);
   c.state = 'ready';
   for (let z = 0; z < CHUNK_SIZE; z++) {
     for (let x = 0; x < CHUNK_SIZE; x++) {

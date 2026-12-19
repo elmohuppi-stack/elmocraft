@@ -29,6 +29,11 @@ const LAYER = SX * SX;
  * Deterministischer Terrain-Generator: Ein Chunk hängt ausschließlich von
  * (Seed, cx, cz) ab – nie von Ladereihenfolge oder Zustand.
  */
+/** Wie viele Blöcke ein Gebirgskamm über das Vorland aufragt (vor Version 4: 52). */
+export const MOUNTAIN_RISE = 150;
+/** Ab dieser Höhe liegt Schnee auf den Gipfeln. */
+export const SNOW_LINE = 170;
+
 export class TerrainGenerator {
   private n: Noise;
   private seedNum: number;
@@ -49,7 +54,7 @@ export class TerrainGenerator {
     const mt = smoothstep(0.1, 0.4, n.fbm2(wx * 0.004 + 500, wz * 0.004 - 500, 2) * 1.8);
     if (mt > 0) {
       const ridge = 1 - Math.abs(n.fbm2(wx * 0.008, wz * 0.008 + 77, 4));
-      h += mt * (ridge * ridge * 52 + 6);
+      h += mt * (ridge * ridge * MOUNTAIN_RISE + 6);
     }
 
     const desert = smoothstep(0.2, 0.4, temp) * smoothstep(0.1, -0.1, moist) * (1 - mt);
@@ -94,7 +99,7 @@ export class TerrainGenerator {
         let top: BlockType, under: BlockType;
         if (biome === Biome.DESERT || beach) { top = BlockType.SAND; under = BlockType.SAND; }
         else if (biome === Biome.MOUNTAINS) {
-          top = h > 90 ? BlockType.SNOW : h > 64 ? BlockType.STONE : BlockType.GRASS;
+          top = h > SNOW_LINE ? BlockType.SNOW : h > 64 ? BlockType.STONE : BlockType.GRASS;
           under = h > 64 ? BlockType.STONE : BlockType.DIRT;
         } else if (h < SEA_LEVEL) { top = BlockType.DIRT; under = BlockType.DIRT; }
         else { top = BlockType.GRASS; under = BlockType.DIRT; }

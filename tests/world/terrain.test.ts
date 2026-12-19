@@ -1,3 +1,4 @@
+import { CHUNK_HEIGHT } from '../../src/core/Config';
 import { describe, expect, it } from 'vitest';
 import { TerrainGenerator } from '../../src/world/TerrainGenerator';
 import { BlockType } from '../../src/blocks/BlockTypes';
@@ -11,7 +12,7 @@ describe('TerrainGenerator', () => {
     const b0 = b.generateChunk(-3, 7);
     const b1 = b.generateChunk(10, 5);
     expect(Array.from(b1)).toEqual(Array.from(a1));
-    expect(b0.length).toBe(16 * 16 * 128);
+    expect(b0.length).toBe(16 * 16 * CHUNK_HEIGHT);
   });
 
   it('unterschiedliche Seeds ergeben unterschiedliche Welten', () => {
@@ -24,7 +25,7 @@ describe('TerrainGenerator', () => {
     const c = new TerrainGenerator('x').generateChunk(2, 2);
     for (let i = 0; i < 256; i++) {
       expect(c[i]).toBe(BlockType.BEDROCK);
-      expect(c[127 * 256 + i]).toBe(BlockType.AIR);
+      expect(c[(CHUNK_HEIGHT - 1) * 256 + i]).toBe(BlockType.AIR);
     }
   });
 

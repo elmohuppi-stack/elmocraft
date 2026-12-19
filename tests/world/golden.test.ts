@@ -49,6 +49,15 @@ const GOLDEN: Record<number, Record<string, string>> = {
     '-60,-60': 'dbee32ae',
     '120,90': '5255308c',
   },
+  // Version 4: Welt 256 hoch, Gebirgskämme 150 Blöcke über dem Vorland, Schnee ab 170.
+  4: {
+    '0,0': 'f0635f80',
+    '10,5': '5d0e73ed',
+    '-7,3': '44def792',
+    '40,-25': '07b7431d',
+    '-60,-60': '5bcae057',
+    '120,90': 'c86c5e06',
+  },
 };
 
 describe('Generator-Stabilität', () => {

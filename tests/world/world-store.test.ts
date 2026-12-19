@@ -1,3 +1,4 @@
+import { CHUNK_HEIGHT } from '../../src/core/Config';
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { Chunk } from '../../src/world/Chunk';
@@ -6,7 +7,7 @@ import { chunkKey, World } from '../../src/world/World';
 function makeWorld(cx = 0, cz = 0) {
   const w = new World();
   const c = new Chunk(cx, cz);
-  c.blocks = new Uint16Array(16 * 16 * 128);
+  c.blocks = new Uint16Array(16 * 16 * CHUNK_HEIGHT);
   c.state = 'ready';
   w.chunks.set(chunkKey(cx, cz), c);
   return { w, c };

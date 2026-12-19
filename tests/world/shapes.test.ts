@@ -1,3 +1,4 @@
+import { CHUNK_HEIGHT } from '../../src/core/Config';
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { stairIdFor, BOXES, IS_BOXED } from '../../src/blocks/BlockRegistry';
@@ -10,7 +11,7 @@ import { chunkKey, World } from '../../src/world/World';
 function groundWorld() {
   const w = new World();
   const c = new Chunk(0, 0);
-  c.blocks = new Uint16Array(16 * 16 * 128);
+  c.blocks = new Uint16Array(16 * 16 * CHUNK_HEIGHT);
   c.state = 'ready';
   w.chunks.set(chunkKey(0, 0), c);
   for (let y = 0; y <= 4; y++)

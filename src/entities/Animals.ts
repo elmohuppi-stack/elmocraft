@@ -1,3 +1,4 @@
+import { CHUNK_HEIGHT } from '../core/Config';
 import { BoxGeometry, Color, Group, Mesh, MeshLambertMaterial, Scene } from 'three';
 import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
@@ -229,7 +230,7 @@ export class Animals {
     const r = SPAWN_MIN + Math.random() * (maxR - SPAWN_MIN);
     const x = Math.floor(px + Math.cos(a) * r), z = Math.floor(pz + Math.sin(a) * r);
     if (!this.world.isLoadedAt(x, z)) return;
-    for (let y = 127; y > 0; y--) {
+    for (let y = CHUNK_HEIGHT - 1; y > 0; y--) {
       const id = this.world.getBlock(x, y, z);
       if (id === BlockType.AIR) continue;
       if (!isAnimalGround(id)) return;

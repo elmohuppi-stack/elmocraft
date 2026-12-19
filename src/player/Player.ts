@@ -1,3 +1,4 @@
+import { CHUNK_HEIGHT } from '../core/Config';
 import { BlockType } from '../blocks/BlockTypes';
 import { FOLIAGE, IS_SOLID, TREE_WOOD } from '../blocks/BlockRegistry';
 import { VoxelBody } from '../engine/VoxelBody';
@@ -111,7 +112,7 @@ export class Player extends VoxelBody {
 
 /** Oberster fester Block einer Spalte; null, wenn vorher Wasser kommt oder es keinen gibt. */
 function findSurface(world: World, bx: number, bz: number): { y: number; id: number } | null {
-  for (let y = 127; y > 0; y--) {
+  for (let y = CHUNK_HEIGHT - 1; y > 0; y--) {
     const id = world.getBlock(bx, y, bz);
     if (IS_SOLID[id]) return { y, id };
     if (id === BlockType.WATER) return null;

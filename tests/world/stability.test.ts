@@ -1,3 +1,4 @@
+import { CHUNK_HEIGHT } from '../../src/core/Config';
 import { describe, expect, it, vi } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { Chunk } from '../../src/world/Chunk';
@@ -9,7 +10,7 @@ import { chunkKey, World } from '../../src/world/World';
 function flatWorld(): World {
   const w = new World();
   const c = new Chunk(0, 0);
-  c.blocks = new Uint16Array(16 * 16 * 128);
+  c.blocks = new Uint16Array(16 * 16 * CHUNK_HEIGHT);
   c.state = 'ready';
   w.chunks.set(chunkKey(0, 0), c);
   for (let y = 0; y <= 4; y++)
@@ -206,7 +207,7 @@ describe('Statik in echtem Gelände', () => {
     // Eine Stelle suchen, unter der irgendwo Luft ist (Höhle): früher galt sie nicht als Fundament
     let spot: [number, number, number] | null = null;
     for (let x = -10; x < 10 && !spot; x++) for (let z = -10; z < 10 && !spot; z++) {
-      let y = 120;
+      let y = CHUNK_HEIGHT - 1;
       while (y > 0 && w.getBlock(x, y, z) === BlockType.AIR) y--;
       if (w.getBlock(x, y, z) === BlockType.WATER) continue;
       let cave = false;
