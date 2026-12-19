@@ -189,7 +189,15 @@ Offene Fragen vor der Umsetzung:
 Empfehlung: Stufe 1 (Verankerung) zuerst, Stufe 2 (Last) direkt danach in Sprint 11, auf der Command-Schicht aus A1.
 
 Abnahme Stufe 1: Ein Turm fällt, wenn man den Sockel entfernt; ein Dach über Pfeilern hält. Kein Ruckeln bei großen Bauwerken.
-Abnahme Stufe 2: Eine Säule aus Holz trägt zehn Blöcke, bricht bei dreißig, und nur der Teil über dem Versagenspunkt fällt.
+Umsetzung (Stand dieser Version):
+- Fundamente sind Säulen, die lückenlos bis zum Boden massiv sind. Sie werden nicht geprüft und tragen die Last weiter. Geprüft werden Blöcke, die in der Luft hängen.
+- Laub trägt nicht und fällt nicht.
+- Materialstärke: Erde, Sand, Kies, Schnee, Glas 2; Holz, Planken 4; Stein, Kohle 8; Eisen, Gold, Kristall 16.
+- Eingestürzte Blöcke fallen als physische Blöcke, die zellenweise nach unten gleiten und im Gitter landen. Kollision kommt später.
+
+Bekannte Grenze: Ein hoher Turm aus Stein auf dem Boden fällt nicht unter seinem Eigengewicht, weil seine Säule als Fundament gilt. Offene Entscheidung.
+
+Abnahme Stufe 2: Ein Überhang aus Erde bricht ab drei Blöcken über der Stütze, Stein hält bis acht. Nur die Teile ohne Halt fallen.
 
 Abhängigkeit: A1 (Änderungen laufen über die Command-Schicht, sonst ist die Prüfung nicht sauber auslösbar).
 

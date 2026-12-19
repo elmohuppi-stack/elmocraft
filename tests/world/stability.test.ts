@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { Chunk } from '../../src/world/Chunk';
-import { attachStability, findUnsupported, STABILITY_LIMIT } from '../../src/world/Stability';
+import { analyzeStructure, attachStability, STABILITY_LIMIT } from '../../src/world/Stability';
 import { chunkKey, World } from '../../src/world/World';
 
 /** Eine Chunk-Welt mit massivem Boden bis y=4 (Oberfläche bei y=5). */
@@ -85,7 +85,7 @@ describe('Verankerung (F18 Stufe 1)', () => {
     const w = makeWorld();
     w.setBlock(8, 40, 8, BlockType.STONE);
     w.setBlock(8, 41, 8, BlockType.STONE);
-    const group = findUnsupported(w, 8, 40, 8);
+    const group = analyzeStructure(w, [[8, 40, 8]]);
     expect(group).toHaveLength(2);
   });
 
@@ -97,5 +97,51 @@ describe('Verankerung (F18 Stufe 1)', () => {
     place(w, 10, 50, 10);
     expect(w.getBlock(10, 50, 10)).toBe(BlockType.STONE);
     expect(onCollapse).not.toHaveBeenCalled();
+  });
+});
+
+/** Säule aus Stein auf dem Boden (x=5, y 5..10), von der aus ein Überhang ausgeht. */
+function withPillar() {
+  const w = makeWorld();
+  attachStability(w, () => {});
+  for (let y = 5; y <= 10; y++) place(w, 5, y, 5);
+  return w;
+}
+
+describe('Strukturelle Last (F18 Stufe 2)', () => {
+  it('ein Überhang aus Erde über der Grenze bricht', () => {
+    const w = withPillar();
+    const id = (x: number) => w.applyCommand({ kind: 'setBlock', x, y: 10, z: 5, id: BlockType.DIRT });
+    id(6);
+    id(7);
+    expect(w.getBlock(6, 10, 5)).toBe(BlockType.DIRT);
+    id(8); // drei Erdblöcke tragen 3 > 2
+    expect(w.getBlock(6, 10, 5)).toBe(BlockType.AIR);
+    expect(w.getBlock(7, 10, 5)).toBe(BlockType.AIR);
+    expect(w.getBlock(8, 10, 5)).toBe(BlockType.AIR);
+  });
+
+  it('drei Steine als Überhang halten', () => {
+    const w = withPillar();
+    for (const x of [6, 7, 8]) place(w, x, 10, 5);
+    expect(w.getBlock(6, 10, 5)).toBe(BlockType.STONE);
+    expect(w.getBlock(8, 10, 5)).toBe(BlockType.STONE);
+  });
+
+  it('neun Steine als Überhang brechen (Stärke 8)', () => {
+    const w = withPillar();
+    for (let x = 6; x <= 14; x++) place(w, x, 10, 5);
+    expect(w.getBlock(6, 10, 5)).toBe(BlockType.AIR);
+    expect(w.getBlock(14, 10, 5)).toBe(BlockType.AIR);
+  });
+
+  it('Laub trägt nicht und fällt nicht', () => {
+    const w = makeWorld();
+    const onCollapse = vi.fn();
+    attachStability(w, onCollapse);
+    w.setBlock(10, 50, 10, BlockType.LEAVES);
+    place(w, 10, 51, 10);
+    expect(w.getBlock(10, 50, 10)).toBe(BlockType.LEAVES);
+    expect(onCollapse).toHaveBeenCalledTimes(1); // nur der Stein über dem Laub
   });
 });

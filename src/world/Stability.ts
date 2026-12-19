@@ -1,17 +1,19 @@
-import { BlockRegistry, IS_SOLID } from '../blocks/BlockRegistry';
+import { IS_SOLID } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
-import type { ToolProps } from '../items/Items';
 import type { World } from './World';
 import { chunkKey } from './World';
 
 /**
- * Verankerung (F18, Stufe 1): Ein massiver Block muss über eine Kette massiver Blöcke
- * mit dem Boden verbunden sein. Sonst fällt die ganze unverbundene Gruppe herunter.
+ * Statik (F18, Stufe 1 und 2).
  *
- * Geerdet heißt: Der Block liegt auf Höhe 0, oder die Säule unter ihm ist lückenlos massiv
- * bis zum Boden. Eine Säule, die in eine Höhle oder an eine ungeladene Grenze reicht, gilt
- * als gestützt, damit es keine falschen Einstürze gibt.
+ * - Fundament: Ein Block, dessen Säule lückenlos massiv bis zum Boden reicht (oder an eine
+ *   ungeladene Grenze). Fundamente werden nicht geprüft und tragen die Last weiter.
+ * - Struktur: Massive Blöcke außerhalb des Fundaments, außer Laub. Laub trägt nicht und fällt nicht.
+ * - Jede Struktur-Gruppe wird als Lastbaum von den Fundamenten aus aufgebaut. Jeder Block trägt
+ *   sein Gewicht (1) plus die Last aller Blöcke, die über ihn hängen. Überschreitet die Last die
+ *   Materialstärke, fällt der Block mit allem, was nur über ihn Halt hatte.
+ * - Gruppen ohne Anschluss an ein Fundament fallen komplett.
  */
 
 /** Obergrenze für eine Gruppe. Größere Gruppen gelten als gestützt. */
@@ -26,7 +28,30 @@ export interface Collapsed {
 
 type Pos = [number, number, number];
 
-const NEIGHBORS: Pos[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+/** Nachbarn, unten zuerst: Last geht bevorzugt nach unten. */
+const NEIGHBORS: Pos[] = [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]];
+
+const LEAF_IDS = new Set<number>([
+  BlockType.LEAVES, BlockType.BIRCH_LEAVES, BlockType.SPRUCE_LEAVES,
+  BlockType.PALM_LEAVES, BlockType.WILLOW_LEAVES, BlockType.MUSHROOM_CAP,
+]);
+const WEAK_IDS = new Set<number>([
+  BlockType.GRASS, BlockType.DIRT, BlockType.SAND, BlockType.GRAVEL, BlockType.SNOW, BlockType.GLASS,
+]);
+const HARD_IDS = new Set<number>([BlockType.IRON_ORE, BlockType.GOLD_ORE, BlockType.CRYSTAL_ORE]);
+
+/** Materialstärke: wie viel Last ein Block aushält (Gewicht je Block = 1). Richtwerte, vor allem zum Testen. */
+export function strengthOf(id: number): number {
+  if (WEAK_IDS.has(id)) return 2;
+  if (id === BlockType.STONE || id === BlockType.COAL_ORE) return 8;
+  if (HARD_IDS.has(id)) return 16;
+  return 4;
+}
+
+/** Teil der Statik: massiv und kein Laub. */
+export function isStructural(id: number): boolean {
+  return IS_SOLID[id] === 1 && !LEAF_IDS.has(id);
+}
 
 const keyOf = (x: number, y: number, z: number) => `${x},${y},${z}`;
 
@@ -36,53 +61,137 @@ function isLoaded(w: World, x: number, z: number): boolean {
   return !!c && !!c.blocks;
 }
 
-function isSolid(w: World, x: number, y: number, z: number): boolean {
-  return IS_SOLID[w.getBlock(x, y, z)] === 1;
-}
-
-/** true, wenn der Block geerdet ist oder seine Säule an eine ungeladene Grenze reicht. */
-function grounded(w: World, x: number, y: number, z: number): boolean {
+/** Fundament: Säule lückenlos massiv bis zum Boden, oder an eine ungeladene Grenze. */
+function isFundament(w: World, x: number, y: number, z: number): boolean {
   if (y === 0) return true;
   for (let yy = y - 1; yy >= 0; yy--) {
     if (!isLoaded(w, x, z)) return true;
-    if (!isSolid(w, x, yy, z)) return false;
+    if (!isStructural(w.getBlock(x, yy, z))) return false;
   }
   return true;
 }
 
 /**
- * Sucht die massive Gruppe um (sx, sy, sz). Gibt die Blöcke der Gruppe zurück, wenn keiner geerdet ist.
- * null bedeutet: gestützt, unbekannt (ungeladene Grenze) oder zu groß zum Prüfen.
+ * Prüft die Gruppen um die Startpositionen. Gibt alle Blöcke zurück, die fallen.
+ * Leer bedeutet: alles hält, oder die Gruppe ist zu groß oder grenzt an ungeladene Chunks.
  */
-export function findUnsupported(w: World, sx: number, sy: number, sz: number): Collapsed[] | null {
-  if (!isSolid(w, sx, sy, sz)) return null;
-  const seen = new Set<string>([keyOf(sx, sy, sz)]);
-  const queue: Pos[] = [[sx, sy, sz]];
-  const out: Collapsed[] = [];
+export function analyzeStructure(w: World, starts: Pos[]): Collapsed[] {
+  const fundCache = new Map<string, boolean>();
+  const isFund = (x: number, y: number, z: number) => {
+    const k = keyOf(x, y, z);
+    let v = fundCache.get(k);
+    if (v === undefined) {
+      v = isFundament(w, x, y, z);
+      fundCache.set(k, v);
+    }
+    return v;
+  };
+
+  // 1. Struktur einsammeln, Fundamente nicht betreten
+  const nodes = new Map<string, { pos: Pos; id: number }>();
+  const queue: Pos[] = [];
+  const add = (x: number, y: number, z: number) => {
+    const k = keyOf(x, y, z);
+    if (nodes.has(k)) return;
+    nodes.set(k, { pos: [x, y, z], id: w.getBlock(x, y, z) });
+    queue.push([x, y, z]);
+  };
+  for (const [x, y, z] of starts) {
+    if (!isLoaded(w, x, z)) return [];
+    if (!isStructural(w.getBlock(x, y, z)) || isFund(x, y, z)) continue;
+    add(x, y, z);
+  }
   for (let i = 0; i < queue.length; i++) {
+    if (nodes.size > STABILITY_LIMIT) return [];
     const [x, y, z] = queue[i];
-    if (!isLoaded(w, x, z)) return null;
-    if (grounded(w, x, y, z)) return null;
-    out.push({ x, y, z, id: w.getBlock(x, y, z) });
-    if (out.length > STABILITY_LIMIT) return null;
     for (const [dx, dy, dz] of NEIGHBORS) {
       const nx = x + dx, ny = y + dy, nz = z + dz;
       if (ny < 0 || ny >= CHUNK_HEIGHT) continue;
-      const k = keyOf(nx, ny, nz);
-      if (seen.has(k)) continue;
-      if (!isLoaded(w, nx, nz)) return null;
-      if (!isSolid(w, nx, ny, nz)) continue;
-      seen.add(k);
-      queue.push([nx, ny, nz]);
+      if (!isLoaded(w, nx, nz)) return [];
+      if (!isStructural(w.getBlock(nx, ny, nz))) continue;
+      if (isFund(nx, ny, nz)) continue;
+      add(nx, ny, nz);
     }
+  }
+  if (nodes.size === 0) return [];
+
+  // Nachbarn, die Fundament sind (Stützen von außen)
+  const anchored = new Set<string>();
+  for (const [k, { pos: [x, y, z] }] of nodes) {
+    for (const [dx, dy, dz] of NEIGHBORS) {
+      const nx = x + dx, ny = y + dy, nz = z + dz;
+      if (ny < 0 || ny >= CHUNK_HEIGHT) continue;
+      if (isStructural(w.getBlock(nx, ny, nz)) && isFund(nx, ny, nz)) {
+        anchored.add(k);
+        break;
+      }
+    }
+  }
+
+  // 2. Lastbaum aufbauen und Versagen prüfen, bis nichts mehr fällt
+  const alive = new Set(nodes.keys());
+  const out: Collapsed[] = [];
+  for (;;) {
+    const { remove } = settle(nodes, alive, anchored);
+    if (remove.size === 0) break;
+    for (const k of remove) {
+      const n = nodes.get(k)!;
+      out.push({ x: n.pos[0], y: n.pos[1], z: n.pos[2], id: n.id });
+      alive.delete(k);
+    }
+    if (alive.size === 0) break;
   }
   return out;
 }
 
+/** Ein Durchgang: Baum von den Stützen aus, Last je Block, und welche Blöcke fallen. */
+function settle(
+  nodes: Map<string, { pos: Pos; id: number }>,
+  alive: Set<string>,
+  roots: Set<string>,
+): { remove: Set<string> } {
+  const depth = new Map<string, number>();
+  const parent = new Map<string, string>();
+  const frontier: string[] = [];
+  for (const k of alive) {
+    if (roots.has(k)) {
+      depth.set(k, 0);
+      frontier.push(k);
+    }
+  }
+  for (let i = 0; i < frontier.length; i++) {
+    const k = frontier[i];
+    const [x, y, z] = nodes.get(k)!.pos;
+    for (const [dx, dy, dz] of NEIGHBORS) {
+      const nk = keyOf(x + dx, y + dy, z + dz);
+      if (!alive.has(nk) || depth.has(nk)) continue;
+      depth.set(nk, depth.get(k)! + 1);
+      parent.set(nk, k);
+      frontier.push(nk);
+    }
+  }
+
+  const remove = new Set<string>();
+  for (const k of alive) if (!depth.has(k)) remove.add(k); // ohne Anschluss
+
+  // Last: vom oberen Ende nach unten aufsummieren
+  const load = new Map<string, number>();
+  for (const k of frontier) load.set(k, 1);
+  for (let i = frontier.length - 1; i >= 0; i--) {
+    const k = frontier[i];
+    const p = parent.get(k);
+    if (p !== undefined) load.set(p, (load.get(p) ?? 1) + (load.get(k) ?? 1));
+  }
+  for (const k of frontier) {
+    const n = nodes.get(k)!;
+    if (load.get(k)! > strengthOf(n.id)) remove.add(k);
+  }
+  return { remove };
+}
+
 /**
- * Hängt die Verankerung an die Command-Schicht. Nach jedem angewendeten Command wird die Gruppe
- * an der geänderten Stelle und an ihren Nachbarn geprüft. Unverankerte Gruppen werden entfernt
- * und über `onCollapse` gemeldet, damit das Spiel Items fallen lassen kann.
+ * Hängt die Statik an die Command-Schicht. Nach jedem angewendeten Command wird die Umgebung
+ * der geänderten Stelle geprüft. Fallende Blöcke werden entfernt und über `onCollapse` gemeldet.
  * Liefert eine Funktion zum Abmelden.
  */
 export function attachStability(world: World, onCollapse: (blocks: Collapsed[]) => void): () => void {
@@ -91,23 +200,13 @@ export function attachStability(world: World, onCollapse: (blocks: Collapsed[]) 
     if (!applied || busy || cmd.kind !== 'setBlock') return;
     busy = true;
     try {
-      const groups = new Map<string, Collapsed>();
-      const origins: Pos[] = [[cmd.x, cmd.y, cmd.z], ...NEIGHBORS.map(([dx, dy, dz]) => [cmd.x + dx, cmd.y + dy, cmd.z + dz] as Pos)];
-      for (const [x, y, z] of origins) {
-        const group = findUnsupported(world, x, y, z);
-        if (group) for (const b of group) groups.set(keyOf(b.x, b.y, b.z), b);
-      }
-      if (groups.size === 0) return;
-      const blocks = [...groups.values()];
+      const starts: Pos[] = [[cmd.x, cmd.y, cmd.z], ...NEIGHBORS.map(([dx, dy, dz]) => [cmd.x + dx, cmd.y + dy, cmd.z + dz] as Pos)];
+      const blocks = analyzeStructure(world, starts);
+      if (blocks.length === 0) return;
       for (const b of blocks) world.applyCommand({ kind: 'setBlock', x: b.x, y: b.y, z: b.z, id: BlockType.AIR });
       onCollapse(blocks);
     } finally {
       busy = false;
     }
   });
-}
-
-/** Werkzeug, mit dem ein eingestürzter Block zuverlässig Drops gibt (wie beim Abbauen mit passender Stufe). */
-export function collapseTool(id: number): ToolProps {
-  return { kind: BlockRegistry.get(id).tool ?? 'pickaxe', tier: 3, speed: 1, durability: 1 };
 }
