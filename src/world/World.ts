@@ -1,6 +1,7 @@
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import { BlockType } from '../blocks/BlockTypes';
 import { createEntity, type BlockEntity, type EntityKind } from './BlockEntities';
+import type { CommandListener, WorldCommand } from './Commands';
 import { Chunk } from './Chunk';
 
 export const chunkKey = (cx: number, cz: number) => (cx + 0x8000) * 0x10000 + (cz + 0x8000);
@@ -27,6 +28,7 @@ export class World {
   readonly chunks = new Map<number, Chunk>();
   /** Veränderte Chunks, die gerade nicht geladen sind (sie werden beim Neuladen wiederhergestellt). */
   private saved = new Map<number, SavedEntry>();
+  private commandListeners = new Set<CommandListener>();
 
   /** Legt die Daten eines Chunks aus dem Speicher ab, ohne ihn zu laden. */
   putSaved(cx: number, cz: number, blocks: Uint16Array, entities: Map<number, BlockEntity>, dirty = false): void {
@@ -163,7 +165,33 @@ export class World {
     if (loc) loc.chunk.modified = true;
   }
 
-  /** Setzt einen Block und markiert betroffene Chunks (inkl. Nachbarn an der Grenze) zum Neu-Meshen. */
+  /** Meldet sich für alle Commands an. Liefert eine Funktion zum Abmelden. */
+  onCommand(listener: CommandListener): () => void {
+    this.commandListeners.add(listener);
+    return () => this.commandListeners.delete(listener);
+  }
+
+  /** Einziger Eingang für Gameplay-Änderungen an der Welt. */
+  applyCommand(cmd: WorldCommand): boolean {
+    let ok: boolean;
+    switch (cmd.kind) {
+      case 'setBlock':
+        ok = this.setBlock(cmd.x, cmd.y, cmd.z, cmd.id);
+        if (ok && cmd.entity) this.ensureEntity(cmd.x, cmd.y, cmd.z, cmd.entity);
+        break;
+      default: {
+        const unreachable: never = cmd.kind;
+        throw new Error(`Unbekannter Command: ${unreachable}`);
+      }
+    }
+    for (const l of this.commandListeners) l(cmd, ok);
+    return ok;
+  }
+
+  /**
+   * Setzt einen Block direkt und markiert betroffene Chunks (inkl. Nachbarn an der Grenze) zum Neu-Meshen.
+   * Gameplay nutzt applyCommand. Diese Methode ist für Weltgenerierung und Persistenz gedacht.
+   */
   setBlock(x: number, y: number, z: number, id: number): boolean {
     const loc = this.locate(x, y, z);
     if (!loc) return false;

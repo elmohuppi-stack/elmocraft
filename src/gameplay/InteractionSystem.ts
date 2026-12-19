@@ -194,7 +194,7 @@ export class InteractionSystem {
       tool.durability -= 1;
       if (tool.durability <= 0) this.inv.set(this.selected, null);
     }
-    this.world.setBlock(x, y, z, BlockType.AIR);
+    this.world.applyCommand({ kind: 'setBlock', x, y, z, id: BlockType.AIR });
     this.hooks.onBroken(x, y, z, id, this.creative ? [] : drops);
     playSfx('break');
     this.resetBreak();
@@ -210,9 +210,7 @@ export class InteractionSystem {
     const existing = this.world.getBlock(bx, by, bz);
     if (existing !== BlockType.AIR && existing !== BlockType.WATER) return;
     if (this.player.intersectsBlock(bx, by, bz) && IS_SOLID[placed]) return;
-    this.world.setBlock(bx, by, bz, placed);
-    const kind = entityKindFor(placed);
-    if (kind) this.world.ensureEntity(bx, by, bz, kind);
+    this.world.applyCommand({ kind: 'setBlock', x: bx, y: by, z: bz, id: placed, entity: entityKindFor(placed) });
     if (!this.creative) this.inv.consume(this.selected, 1);
     playSfx('place');
   }
