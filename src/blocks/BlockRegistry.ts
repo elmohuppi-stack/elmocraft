@@ -21,7 +21,20 @@ export interface BlockDefinition {
   light?: number;
   /** Keine Würfelform, sondern gekreuzte Flächen (z. B. Fackel). */
   cross?: boolean;
+  /** Teilboxen in Blockkoordinaten 0..1 (x0, y0, z0, x1, y1, z1). Ohne Angabe: voller Würfel. */
+  boxes?: Box[];
 }
+
+export type Box = [number, number, number, number, number, number];
+
+/** Stufe: halber Block. */
+const SLAB: Box[] = [[0, 0, 0, 1, 0.5, 1]];
+/** Treppe, die nach Norden (-z) ansteigt: unten voll, oben die nördliche Hälfte. */
+const STAIRS_BOXES_N: Box[] = [[0, 0, 0, 1, 0.5, 1], [0, 0.5, 0, 1, 1, 0.5]];
+const STAIRS_BOXES_S: Box[] = [[0, 0, 0, 1, 0.5, 1], [0, 0.5, 0.5, 1, 1, 1]];
+const STAIRS_BOXES_W: Box[] = [[0, 0, 0, 1, 0.5, 1], [0, 0.5, 0, 0.5, 1, 1]];
+const STAIRS_BOXES_E: Box[] = [[0, 0, 0, 1, 0.5, 1], [0.5, 0.5, 0, 1, 1, 1]];
+const STAIRS_ITEM = 'voxel:stairs';
 
 const all = (t: TileName) => ({ top: t, bottom: t, side: t });
 
@@ -62,7 +75,26 @@ const DEFINITIONS: BlockDefinition[] = [
   def(BlockType.WILLOW_LEAVES, 'Weidenlaub', all('willow_leaves'), { hardness: 0.2, drops: [] }),
   def(BlockType.MUSHROOM_STEM, 'Pilzstiel', all('mushroom_stem'), { hardness: 0.6, tool: 'axe' }),
   def(BlockType.MUSHROOM_CAP, 'Pilzhut', all('mushroom_cap'), { hardness: 0.6, tool: 'axe' }),
+  def(BlockType.PLANK_SLAB, 'Holzstufe', all('planks'), { opaque: false, hardness: 1.5, tool: 'axe', boxes: SLAB }),
+  def(BlockType.STAIRS_N, 'Treppe', all('planks'), { opaque: false, hardness: 1.5, tool: 'axe', boxes: STAIRS_BOXES_N, drops: [STAIRS_ITEM] }),
+  def(BlockType.STAIRS_E, 'Treppe', all('planks'), { opaque: false, hardness: 1.5, tool: 'axe', boxes: STAIRS_BOXES_E, drops: [STAIRS_ITEM] }),
+  def(BlockType.STAIRS_S, 'Treppe', all('planks'), { opaque: false, hardness: 1.5, tool: 'axe', boxes: STAIRS_BOXES_S, drops: [STAIRS_ITEM] }),
+  def(BlockType.STAIRS_W, 'Treppe', all('planks'), { opaque: false, hardness: 1.5, tool: 'axe', boxes: STAIRS_BOXES_W, drops: [STAIRS_ITEM] }),
 ];
+
+/** Treppen-Varianten nach Richtung, in die sie ansteigen (Item: `voxel:stairs`). */
+export const STAIR_IDS = [BlockType.STAIRS_N, BlockType.STAIRS_E, BlockType.STAIRS_S, BlockType.STAIRS_W];
+export const STAIRS_ITEM_KEY = STAIRS_ITEM;
+
+/**
+ * Treppenvariante für die Blickrichtung: Die hohe Seite zeigt vom Spieler weg, also in die Richtung,
+ * in die er schaut. Yaw wie im Spieler: Vorwärts ist (-sin yaw, -cos yaw).
+ */
+export function stairIdFor(yaw: number): BlockType {
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  if (Math.abs(fx) > Math.abs(fz)) return fx < 0 ? BlockType.STAIRS_W : BlockType.STAIRS_E;
+  return fz < 0 ? BlockType.STAIRS_N : BlockType.STAIRS_S;
+}
 
 /** Laubblöcke: beim Abbau fällt nur (in Eichenlaub) ein Apfel, sonst nichts. */
 export const FOLIAGE = new Set<number>([
@@ -82,6 +114,9 @@ export const IS_SOLID = new Uint8Array(BLOCK_COUNT);
 export const IS_TARGETABLE = new Uint8Array(BLOCK_COUNT);
 /** Gekreuzte Flächen statt Würfel (Fackel). */
 export const IS_CROSS = new Uint8Array(BLOCK_COUNT);
+/** Teilboxen statt Würfel (Stufe, Treppe). */
+export const IS_BOXED = new Uint8Array(BLOCK_COUNT);
+export const BOXES: (Box[] | undefined)[] = new Array(BLOCK_COUNT);
 /** Blocklicht-Quelle je Block-ID (0 = keine). */
 export const LIGHT_EMIT = new Uint8Array(BLOCK_COUNT);
 /** Index: id*3 + (0=top, 1=bottom, 2=side) */
@@ -92,6 +127,8 @@ for (const d of DEFINITIONS) {
   IS_SOLID[d.id] = d.solid ? 1 : 0;
   IS_TARGETABLE[d.id] = d.targetable ? 1 : 0;
   IS_CROSS[d.id] = d.cross ? 1 : 0;
+  IS_BOXED[d.id] = d.boxes ? 1 : 0;
+  BOXES[d.id] = d.boxes;
   LIGHT_EMIT[d.id] = d.light ?? 0;
   FACE_LAYER[d.id * 3] = tileIndex(d.tiles.top);
   FACE_LAYER[d.id * 3 + 1] = tileIndex(d.tiles.bottom);
@@ -103,7 +140,7 @@ export const blockKey = (id: number): string => `voxel:${BlockType[id].toLowerCa
 
 /** Blöcke, die man aus dem Inventar platzieren kann (Luft, Wasser und Grundgestein nicht). */
 export const isPlaceable = (id: number): boolean =>
-  id !== BlockType.AIR && id !== BlockType.WATER && id !== BlockType.BEDROCK;
+  id !== BlockType.AIR && id !== BlockType.WATER && id !== BlockType.BEDROCK && !STAIR_IDS.includes(id);
 
 /** Item-Schlüssel, die ein Block beim Abbau liefert. */
 export function dropKeys(id: number): string[] {

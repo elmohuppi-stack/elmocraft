@@ -1,5 +1,5 @@
 import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Scene } from 'three';
-import { blockKey, IS_SOLID, IS_TARGETABLE } from '../blocks/BlockRegistry';
+import { blockKey, IS_SOLID, IS_TARGETABLE, stairIdFor } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
 import type { InputManager } from '../engine/InputManager';
@@ -203,8 +203,10 @@ export class InteractionSystem {
   private tryPlace(t: RayHit): void {
     const s = this.held;
     if (!s) return;
-    const placed = item(s.key).placesBlock;
-    if (placed === undefined) return;
+    const base = item(s.key).placesBlock;
+    if (base === undefined) return;
+    // Treppen richten sich nach der Blickrichtung
+    const placed = base === BlockType.STAIRS_N ? stairIdFor(this.player.yaw) : base;
     const bx = t.x + t.nx, by = t.y + t.ny, bz = t.z + t.nz;
     if (by < 0 || by >= CHUNK_HEIGHT) return;
     const existing = this.world.getBlock(bx, by, bz);

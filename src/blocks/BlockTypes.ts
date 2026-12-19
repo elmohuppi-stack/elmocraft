@@ -32,4 +32,9 @@ export enum BlockType {
   WILLOW_LEAVES = 29,
   MUSHROOM_STEM = 30,
   MUSHROOM_CAP = 31,
+  PLANK_SLAB = 32,
+  STAIRS_N = 33,
+  STAIRS_E = 34,
+  STAIRS_S = 35,
+  STAIRS_W = 36,
 }

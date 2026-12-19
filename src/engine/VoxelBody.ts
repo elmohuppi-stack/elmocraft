@@ -1,7 +1,11 @@
-import { IS_SOLID } from '../blocks/BlockRegistry';
+import { BOXES, IS_SOLID, type Box } from '../blocks/BlockRegistry';
 import type { World } from '../world/World';
 
 const EPS = 1e-4;
+
+const FULL: Box = [0, 0, 0, 1, 1, 1];
+/** Teilboxen eines Blocks; ein Würfel, wenn keine angegeben sind. */
+const boxesOf = (id: number): Box[] => BOXES[id] ?? [FULL];
 
 /**
  * Aufrechte AABB mit Position am Fußpunkt (Mitte unten), Bewegung achsenweise gegen die Voxel-Daten.
@@ -37,8 +41,24 @@ export class VoxelBody {
     const h = this.half;
     for (let x = Math.floor(px - h); x <= Math.floor(px + h - 1e-6); x++)
       for (let y = Math.floor(py); y <= Math.floor(py + this.height - 1e-6); y++)
-        for (let z = Math.floor(pz - h); z <= Math.floor(pz + h - 1e-6); z++)
-          if (IS_SOLID[world.getBlock(x, y, z)]) return true;
+        for (let z = Math.floor(pz - h); z <= Math.floor(pz + h - 1e-6); z++) {
+          const id = world.getBlock(x, y, z);
+          if (!IS_SOLID[id]) continue;
+          if (this.overlapsCell(x, y, z, id, px, py, pz)) return true;
+        }
+    return false;
+  }
+
+  /** Überlappt der Körper an dieser Position den Block (Teilboxen werden einzeln geprüft)? */
+  private overlapsCell(x: number, y: number, z: number, id: number, px: number, py: number, pz: number): boolean {
+    const h = this.half;
+    const eps = 1e-6;
+    for (const b of boxesOf(id)) {
+      if (px + h <= x + b[0] + eps || px - h >= x + b[3] - eps) continue;
+      if (py + this.height <= y + b[1] + eps || py >= y + b[4] - eps) continue;
+      if (pz + h <= z + b[2] + eps || pz - h >= z + b[5] - eps) continue;
+      return true;
+    }
     return false;
   }
 
@@ -59,15 +79,26 @@ export class VoxelBody {
     const z0 = Math.floor(pz - h), z1 = Math.floor(pz + h - 1e-6);
     let hit = false;
     let limit = delta > 0 ? Infinity : -Infinity;
+    const ext = axis === 1 ? this.height : h;
     for (let x = x0; x <= x1; x++) {
       for (let y = y0; y <= y1; y++) {
         for (let z = z0; z <= z1; z++) {
-          if (!IS_SOLID[world.getBlock(x, y, z)]) continue;
-          hit = true;
-          const b = axis === 0 ? x : axis === 1 ? y : z;
-          const ext = axis === 1 ? this.height : h;
-          if (delta > 0) limit = Math.min(limit, b - ext - EPS);
-          else limit = Math.max(limit, b + 1 + (axis === 1 ? 0 : h) + EPS);
+          const id = world.getBlock(x, y, z);
+          if (!IS_SOLID[id]) continue;
+          // Nur die Teilboxen zählen, die der Körper an dieser Position tatsächlich berührt
+          for (const bx of boxesOf(id)) {
+            if (px + h <= x + bx[0] + 1e-6 || px - h >= x + bx[3] - 1e-6) continue;
+            if (py + this.height <= y + bx[1] + 1e-6 || py >= y + bx[4] - 1e-6) continue;
+            if (pz + h <= z + bx[2] + 1e-6 || pz - h >= z + bx[5] - 1e-6) continue;
+            hit = true;
+            if (delta > 0) {
+              const low = axis === 0 ? x + bx[0] : axis === 1 ? y + bx[1] : z + bx[2];
+              limit = Math.min(limit, low - ext - EPS);
+            } else {
+              const high = axis === 0 ? x + bx[3] : axis === 1 ? y + bx[4] : z + bx[5];
+              limit = Math.max(limit, high + (axis === 1 ? 0 : h) + EPS);
+            }
+          }
         }
       }
     }
