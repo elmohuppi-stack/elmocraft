@@ -27,6 +27,8 @@ import { DayCycle } from '../world/DayCycle';
 import { tickBlockEntities, stationFor } from '../world/BlockEntities';
 import { TerrainGenerator, Biome } from '../world/TerrainGenerator';
 import { World } from '../world/World';
+import { attachStability, collapseTool, type Collapsed } from '../world/Stability';
+import { dropsFor } from '../gameplay/Mining';
 
 /** Hauptinventar (27) plus Hotbar (9). */
 const INVENTORY_SIZE = 36;
@@ -99,6 +101,7 @@ export class Game {
     });
     this.drops = new ItemDrops(this.scene, this.world);
     this.fx = new BreakParticles(this.scene);
+    attachStability(this.world, (blocks) => this.onCollapse(blocks));
     this.interaction = new InteractionSystem(this.world, this.player, this.scene, this.inventory, {
       onSelect: () => {},
       onStation: (id, x, y, z) => this.openStation(id, x, y, z),
@@ -250,6 +253,20 @@ export class Game {
   }
 
   /** Abgebauter Block: Bruchstücke fliegen auf, die Items fallen in die Welt. */
+  /** Eingestürzte Blöcke fallen als Items herunter. Die Blöcke sind bereits aus der Welt entfernt. */
+  private onCollapse(blocks: Collapsed[]): void {
+    let bursts = 0;
+    for (const b of blocks) {
+      for (const d of dropsFor(b.id, collapseTool(b.id))) {
+        this.drops.spawn(d, b.x + 0.5, b.y + 0.5, b.z + 0.5, [0, 0, 0], 0.3);
+      }
+      if (bursts < 20) {
+        this.fx.burst(b.x + 0.5, b.y + 0.5, b.z + 0.5, tileAverageColor(BlockRegistry.get(b.id).tiles.side), 6);
+        bursts++;
+      }
+    }
+  }
+
   private onBroken(x: number, y: number, z: number, id: number, drops: ItemStack[]): void {
     this.fx.burst(x + 0.5, y + 0.5, z + 0.5, tileAverageColor(BlockRegistry.get(id).tiles.side), 12);
     for (const d of drops) {
