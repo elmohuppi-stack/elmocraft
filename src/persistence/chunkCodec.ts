@@ -27,6 +27,11 @@ export interface SavedChunk {
   palette: string[];
   cells: Uint16Array;
   entities: SavedEntity[];
+  /**
+   * Zellen mit gebauten Blöcken (für die Statik). Fehlt in älteren Spielständen; dann gilt alles als
+   * natürlich und damit verankert.
+   */
+  placed?: number[];
 }
 
 export const CHUNK_CELLS = CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT;
@@ -43,7 +48,9 @@ export function blockIdForKey(key: string): number | undefined {
 }
 
 /** Wandelt Blockdaten und Block-Entities in das Speicherformat um. Das Ergebnis hängt nicht mehr an den Eingabe-Arrays. */
-export function encodeChunk(blocks: Uint16Array, entities: Map<number, BlockEntity>): SavedChunk {
+export function encodeChunk(
+  blocks: Uint16Array, entities: Map<number, BlockEntity>, placed: Set<number> = new Set(),
+): SavedChunk {
   const palette: string[] = [];
   const paletteIndex = new Map<number, number>();
   const cells = new Uint16Array(blocks.length);
@@ -68,12 +75,14 @@ export function encodeChunk(blocks: Uint16Array, entities: Map<number, BlockEnti
       cook: e.cook,
     });
   }
-  return { format: CHUNK_FORMAT, palette, cells, entities: saved };
+  const placedCells = [...placed].filter((i) => blocks[i] !== BlockType.AIR).sort((a, b) => a - b);
+  return { format: CHUNK_FORMAT, palette, cells, entities: saved, placed: placedCells };
 }
 
 export interface DecodedChunk {
   blocks: Uint16Array;
   entities: Map<number, BlockEntity>;
+  placed: Set<number>;
   /** Anzahl der Blöcke oder Items, die es in dieser Version nicht mehr gibt (werden zu Luft bzw. entfallen). */
   dropped: number;
 }
@@ -112,5 +121,7 @@ export function decodeChunk(saved: SavedChunk): DecodedChunk | null {
     e.cook = se.cook;
     entities.set(se.cell, e);
   }
-  return { blocks, entities, dropped };
+  const placed = new Set<number>();
+  for (const i of saved.placed ?? []) if (i >= 0 && i < CHUNK_CELLS && blocks[i] !== BlockType.AIR) placed.add(i);
+  return { blocks, entities, placed, dropped };
 }

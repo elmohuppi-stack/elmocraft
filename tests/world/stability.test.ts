@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { Chunk } from '../../src/world/Chunk';
-import { analyzeStructure, attachStability, STABILITY_LIMIT } from '../../src/world/Stability';
+import { analyzeStructure, attachStability, reachOf, STABILITY_LIMIT } from '../../src/world/Stability';
+import { TerrainGenerator } from '../../src/world/TerrainGenerator';
 import { chunkKey, World } from '../../src/world/World';
 
-/** Eine Chunk-Welt mit massivem Boden bis y=4 (Oberfläche bei y=5). */
-function makeWorld() {
+/** Flache Welt: natürlicher Stein bis y=4 im Chunk (0,0), Nachbarn ungeladen. */
+function flatWorld(): World {
   const w = new World();
   const c = new Chunk(0, 0);
   c.blocks = new Uint16Array(16 * 16 * 128);
@@ -17,132 +18,208 @@ function makeWorld() {
   return w;
 }
 
-const place = (w: World, x: number, y: number, z: number) =>
-  w.applyCommand({ kind: 'setBlock', x, y, z, id: BlockType.STONE });
-const remove = (w: World, x: number, y: number, z: number) =>
+/** Wie der Spieler bauen, aber ohne dass die Statik dabei schon prüft. */
+function build(w: World, x: number, y: number, z: number, id: number = BlockType.PLANKS): void {
+  w.setBlock(x, y, z, id);
+  w.markPlaced(x, y, z, true);
+}
+const place = (w: World, x: number, y: number, z: number, id: number = BlockType.PLANKS) =>
+  w.applyCommand({ kind: 'setBlock', x, y, z, id });
+const mine = (w: World, x: number, y: number, z: number) =>
   w.applyCommand({ kind: 'setBlock', x, y, z, id: BlockType.AIR });
 
-describe('Verankerung (F18 Stufe 1)', () => {
-  it('ein Turm auf dem Boden bleibt stehen', () => {
-    const w = makeWorld();
+describe('Statik: Türme', () => {
+  it('ein gebauter Turm auf natürlichem Boden bleibt stehen, egal wie hoch', () => {
+    const w = flatWorld();
     const onCollapse = vi.fn();
     attachStability(w, onCollapse);
-    for (let y = 5; y <= 9; y++) place(w, 5, y, 5);
-    expect(w.getBlock(5, 9, 5)).toBe(BlockType.STONE);
+    for (let y = 5; y < 100; y++) place(w, 5, y, 5);
     expect(onCollapse).not.toHaveBeenCalled();
+    expect(w.getBlock(5, 99, 5)).toBe(BlockType.PLANKS);
   });
 
-  it('entfernt man den Sockel, fällt der Turm darüber', () => {
-    const w = makeWorld();
+  it('baut man den untersten Block eines hohen Turms ab, fällt der ganze Rest', () => {
+    const w = flatWorld();
+    for (let y = 5; y < 100; y++) build(w, 5, y, 5);
     const onCollapse = vi.fn();
     attachStability(w, onCollapse);
-    for (let y = 5; y <= 9; y++) place(w, 5, y, 5);
-    remove(w, 5, 5, 5);
-    for (let y = 6; y <= 9; y++) expect(w.getBlock(5, y, 5)).toBe(BlockType.AIR);
+    mine(w, 5, 5, 5);
     expect(onCollapse).toHaveBeenCalledTimes(1);
-    expect(onCollapse.mock.calls[0][0]).toHaveLength(4);
+    expect(onCollapse.mock.calls[0][0]).toHaveLength(94);
+    expect(w.getBlock(5, 99, 5)).toBe(BlockType.AIR);
   });
 
-  it('ein frei platzierter Block in der Luft fällt sofort', () => {
-    const w = makeWorld();
-    const onCollapse = vi.fn();
-    attachStability(w, onCollapse);
-    place(w, 10, 50, 10);
-    expect(w.getBlock(10, 50, 10)).toBe(BlockType.AIR);
-    expect(onCollapse).toHaveBeenCalledTimes(1);
-  });
-
-  it('ein Block, der seitlich an eine geerdete Wand grenzt, bleibt', () => {
-    const w = makeWorld();
+  it('baut man die Mitte ab, fällt nur der obere Teil', () => {
+    const w = flatWorld();
+    for (let y = 5; y < 20; y++) build(w, 5, y, 5);
     attachStability(w, () => {});
-    for (let y = 5; y <= 20; y++) place(w, 4, y, 3);
-    place(w, 3, 20, 3);
-    expect(w.getBlock(3, 20, 3)).toBe(BlockType.STONE);
+    mine(w, 5, 10, 5);
+    expect(w.getBlock(5, 9, 5)).toBe(BlockType.PLANKS);
+    expect(w.getBlock(5, 11, 5)).toBe(BlockType.AIR);
   });
 
-  it('Blöcke an der ungeladenen Chunkgrenze gelten als gestützt', () => {
-    const w = makeWorld();
+  it('baut man das Gelände unter einem Turm weg, fällt er', () => {
+    const w = flatWorld();
+    for (let y = 5; y < 12; y++) build(w, 5, y, 5);
     attachStability(w, () => {});
-    place(w, 15, 50, 5);
-    expect(w.getBlock(15, 50, 5)).toBe(BlockType.STONE);
+    mine(w, 5, 4, 5);
+    expect(w.getBlock(5, 8, 5)).toBe(BlockType.AIR);
   });
 
-  it('zu große Gruppen werden nicht geprüft und bleiben stehen', () => {
-    const w = makeWorld();
-    const onCollapse = vi.fn();
-    attachStability(w, onCollapse);
-    // Lagen à 256 Blöcke direkt setzen (ohne Command, damit nichts ausgelöst wird), über der Grenze
-    const layers = Math.ceil(STABILITY_LIMIT / 256) + 1;
-    for (let y = 60; y < 60 + layers; y++)
-      for (let z = 0; z < 16; z++)
-        for (let x = 0; x < 16; x++) w.setBlock(x, y, z, BlockType.STONE);
-    expect(layers * 256).toBeGreaterThan(STABILITY_LIMIT);
-    place(w, 0, 60 + layers, 0);
-    expect(onCollapse).not.toHaveBeenCalled();
-    expect(w.getBlock(7, 61, 7)).toBe(BlockType.STONE);
-  });
-
-  it('findUnsupported liefert die Gruppe ohne Boden-Anschluss', () => {
-    const w = makeWorld();
-    w.setBlock(8, 40, 8, BlockType.STONE);
-    w.setBlock(8, 41, 8, BlockType.STONE);
-    const group = analyzeStructure(w, [[8, 40, 8]]);
-    expect(group).toHaveLength(2);
-  });
-
-  it('nach dem Einsturz bleibt die Welt konsistent und Abmelden stoppt die Prüfung', () => {
-    const w = makeWorld();
-    const onCollapse = vi.fn();
-    const off = attachStability(w, onCollapse);
-    off();
-    place(w, 10, 50, 10);
-    expect(w.getBlock(10, 50, 10)).toBe(BlockType.STONE);
-    expect(onCollapse).not.toHaveBeenCalled();
+  it('natürliches Gelände fällt nie, auch wenn es frei schwebt', () => {
+    const w = flatWorld();
+    w.setBlock(5, 5, 5, BlockType.STONE);
+    w.setBlock(5, 6, 5, BlockType.STONE);
+    w.setBlock(6, 6, 5, BlockType.SAND); // natürlicher Überhang
+    attachStability(w, () => {});
+    mine(w, 5, 5, 5);
+    expect(w.getBlock(5, 6, 5)).toBe(BlockType.STONE);
+    expect(w.getBlock(6, 6, 5)).toBe(BlockType.SAND);
   });
 });
 
-/** Säule aus Stein auf dem Boden (x=5, y 5..10), von der aus ein Überhang ausgeht. */
-function withPillar() {
-  const w = makeWorld();
-  attachStability(w, () => {});
-  for (let y = 5; y <= 10; y++) place(w, 5, y, 5);
-  return w;
-}
+describe('Statik: Überhänge nach Material', () => {
+  /** Holzturm bis y=10, dann ein Arm nach +x auf y=10. Gibt zurück, wie viele Armblöcke stehen bleiben. */
+  function armLength(id: number, tries: number): number {
+    const w = flatWorld();
+    for (let y = 5; y <= 10; y++) build(w, 2, y, 5, BlockType.STONE);
+    attachStability(w, () => {});
+    let kept = 0;
+    for (let i = 1; i <= tries; i++) {
+      place(w, 2 + i, 10, 5, id);
+      if (w.getBlock(2 + i, 10, 5) !== id) break;
+      kept++;
+    }
+    return kept;
+  }
 
-describe('Strukturelle Last (F18 Stufe 2)', () => {
-  it('ein Überhang aus Erde über der Grenze bricht', () => {
-    const w = withPillar();
-    const id = (x: number) => w.applyCommand({ kind: 'setBlock', x, y: 10, z: 5, id: BlockType.DIRT });
-    id(6);
-    id(7);
-    expect(w.getBlock(6, 10, 5)).toBe(BlockType.DIRT);
-    id(8); // drei Erdblöcke tragen 3 > 2
-    expect(w.getBlock(6, 10, 5)).toBe(BlockType.AIR);
-    expect(w.getBlock(7, 10, 5)).toBe(BlockType.AIR);
-    expect(w.getBlock(8, 10, 5)).toBe(BlockType.AIR);
+  it('Sand hält einen Block weit, Erde zwei, Holz vier, Stein sechs', () => {
+    expect(armLength(BlockType.SAND, 8)).toBe(reachOf(BlockType.SAND));
+    expect(reachOf(BlockType.SAND)).toBe(1);
+    expect(armLength(BlockType.DIRT, 8)).toBe(2);
+    expect(armLength(BlockType.PLANKS, 8)).toBe(4);
+    expect(armLength(BlockType.STONE, 10)).toBe(6);
   });
 
-  it('drei Steine als Überhang halten', () => {
-    const w = withPillar();
-    for (const x of [6, 7, 8]) place(w, x, 10, 5);
-    expect(w.getBlock(6, 10, 5)).toBe(BlockType.STONE);
-    expect(w.getBlock(8, 10, 5)).toBe(BlockType.STONE);
+  it('ein langer Sandarm fällt beim Bauen, Block für Block', () => {
+    const w = flatWorld();
+    for (let y = 5; y <= 10; y++) build(w, 2, y, 5);
+    const fallen: number[] = [];
+    attachStability(w, (b) => fallen.push(b.length));
+    for (let i = 1; i <= 6; i++) place(w, 2 + i, 10, 5, BlockType.SAND);
+    expect(w.getBlock(3, 10, 5)).toBe(BlockType.SAND);
+    expect(w.getBlock(4, 10, 5)).toBe(BlockType.AIR);
+    expect(fallen.length).toBeGreaterThan(0);
   });
 
-  it('neun Steine als Überhang brechen (Stärke 8)', () => {
-    const w = withPillar();
-    for (let x = 6; x <= 14; x++) place(w, x, 10, 5);
-    expect(w.getBlock(6, 10, 5)).toBe(BlockType.AIR);
-    expect(w.getBlock(14, 10, 5)).toBe(BlockType.AIR);
+  it('Erde-Überhang: trennt man die Verbindung, fällt der Rest', () => {
+    const w = flatWorld();
+    for (let y = 5; y <= 10; y++) build(w, 2, y, 5);
+    build(w, 3, 10, 5, BlockType.DIRT);
+    build(w, 4, 10, 5, BlockType.DIRT);
+    build(w, 4, 9, 5, BlockType.DIRT); // hängt am Überhang, steht auf nichts
+    attachStability(w, () => {});
+    mine(w, 3, 10, 5);
+    expect(w.getBlock(4, 10, 5)).toBe(BlockType.AIR);
+    expect(w.getBlock(4, 9, 5)).toBe(BlockType.AIR);
   });
 
+  it('auf einem Armende kann man nicht weiter ausbauen als dessen Rest-Reichweite', () => {
+    const w = flatWorld();
+    for (let y = 5; y <= 10; y++) build(w, 2, y, 5);
+    attachStability(w, () => {});
+    place(w, 3, 10, 5, BlockType.SAND); // Wert 0
+    place(w, 3, 11, 5, BlockType.STONE); // steht darauf, Wert min(6, 0) = 0
+    place(w, 4, 11, 5, BlockType.STONE); // ragt von dort hinaus: fällt
+    expect(w.getBlock(3, 11, 5)).toBe(BlockType.STONE);
+    expect(w.getBlock(4, 11, 5)).toBe(BlockType.AIR);
+  });
+
+  it('ein Brückenbogen hält, wenn beide Seiten tragen, und bricht, wenn eine fehlt', () => {
+    const w = flatWorld();
+    for (let y = 5; y <= 8; y++) { build(w, 2, y, 5); build(w, 11, y, 5); }
+    for (let x = 3; x <= 10; x++) build(w, x, 8, 5); // 8 Planken: Holz trägt 4 von jeder Seite
+    expect(analyzeStructure(w, [[7, 8, 5]])).toHaveLength(0);
+    attachStability(w, () => {});
+    mine(w, 11, 5, 5); // rechter Pfeiler weg: Brücke ragt 8 weit, Holz hält 4
+    expect(w.getBlock(6, 8, 5)).toBe(BlockType.PLANKS);
+    expect(w.getBlock(7, 8, 5)).toBe(BlockType.AIR);
+  });
+});
+
+describe('Statik: Sonderfälle', () => {
   it('Laub trägt nicht und fällt nicht', () => {
-    const w = makeWorld();
+    const w = flatWorld();
+    build(w, 5, 10, 5, BlockType.LEAVES);
+    attachStability(w, () => {});
+    place(w, 5, 11, 5);
+    expect(w.getBlock(5, 10, 5)).toBe(BlockType.LEAVES);
+    expect(w.getBlock(5, 11, 5)).toBe(BlockType.AIR);
+  });
+
+  it('ein ungeladener Nachbar-Chunk gilt als Anker', () => {
+    const w = flatWorld();
+    attachStability(w, () => {});
+    place(w, 15, 20, 5); // Osten (x=16) ist ungeladen
+    expect(w.getBlock(15, 20, 5)).toBe(BlockType.PLANKS);
+  });
+
+  it('Gruppen über der Grenze bleiben ungeprüft stehen', () => {
+    const w = flatWorld();
+    const layers = Math.ceil(STABILITY_LIMIT / 196) + 1;
+    for (let y = 20; y < 20 + layers; y++) for (let z = 1; z < 15; z++) for (let x = 1; x < 15; x++) build(w, x, y, z);
     const onCollapse = vi.fn();
     attachStability(w, onCollapse);
-    w.setBlock(10, 50, 10, BlockType.LEAVES);
-    place(w, 10, 51, 10);
-    expect(w.getBlock(10, 50, 10)).toBe(BlockType.LEAVES);
-    expect(onCollapse).toHaveBeenCalledTimes(1); // nur der Stein über dem Laub
+    place(w, 7, 20 + layers, 7);
+    expect(onCollapse).not.toHaveBeenCalled();
+  });
+
+  it('nach dem Abmelden wird nicht mehr geprüft', () => {
+    const w = flatWorld();
+    const off = attachStability(w, () => {});
+    off();
+    place(w, 5, 30, 5);
+    expect(w.getBlock(5, 30, 5)).toBe(BlockType.PLANKS);
+  });
+
+  it('ein Abbau in einem Bauwerk mit rund 3000 Blöcken bleibt schnell', () => {
+    const w = flatWorld();
+    build(w, 1, 5, 1);
+    for (let y = 6; y <= 20; y++) for (let x = 1; x <= 14; x++) for (let z = 1; z <= 14; z++) build(w, x, y, z);
+    attachStability(w, () => {});
+    const t0 = performance.now();
+    mine(w, 1, 5, 1);
+    expect(performance.now() - t0).toBeLessThan(1500);
+  });
+});
+
+describe('Statik in echtem Gelände', () => {
+  it('ein Turm über einer Höhle fällt, wenn man unten einen Block abbaut', () => {
+    const g = new TerrainGenerator('probe');
+    const w = new World();
+    for (let cx = -2; cx <= 2; cx++) for (let cz = -2; cz <= 2; cz++) {
+      const c = new Chunk(cx, cz);
+      c.blocks = g.generateChunk(cx, cz);
+      c.state = 'ready';
+      w.chunks.set(chunkKey(cx, cz), c);
+    }
+    // Eine Stelle suchen, unter der irgendwo Luft ist (Höhle): früher galt sie nicht als Fundament
+    let spot: [number, number, number] | null = null;
+    for (let x = -10; x < 10 && !spot; x++) for (let z = -10; z < 10 && !spot; z++) {
+      let y = 120;
+      while (y > 0 && w.getBlock(x, y, z) === BlockType.AIR) y--;
+      if (w.getBlock(x, y, z) === BlockType.WATER) continue;
+      let cave = false;
+      for (let yy = y - 1; yy > 0; yy--) if (w.getBlock(x, yy, z) === BlockType.AIR) cave = true;
+      if (cave) spot = [x, y + 1, z];
+    }
+    expect(spot).not.toBeNull();
+    const [x, y0, z] = spot!;
+    attachStability(w, () => {});
+    for (let y = y0; y < y0 + 30; y++) place(w, x, y, z);
+    expect(w.getBlock(x, y0 + 29, z)).toBe(BlockType.PLANKS);
+    mine(w, x, y0 + 1, z);
+    expect(w.getBlock(x, y0, z)).toBe(BlockType.PLANKS);
+    expect(w.getBlock(x, y0 + 29, z)).toBe(BlockType.AIR);
   });
 });

@@ -189,15 +189,15 @@ Offene Fragen vor der Umsetzung:
 Empfehlung: Stufe 1 (Verankerung) zuerst, Stufe 2 (Last) direkt danach in Sprint 11, auf der Command-Schicht aus A1.
 
 Abnahme Stufe 1: Ein Turm fällt, wenn man den Sockel entfernt; ein Dach über Pfeilern hält. Kein Ruckeln bei großen Bauwerken.
-Umsetzung (Stand dieser Version):
-- Fundamente sind Säulen, die lückenlos bis zum Boden massiv sind. Sie werden nicht geprüft und tragen die Last weiter. Geprüft werden Blöcke, die in der Luft hängen.
-- Laub trägt nicht und fällt nicht.
-- Materialstärke: Erde, Sand, Kies, Schnee, Glas 2; Holz, Planken 4; Stein, Kohle 8; Eisen, Gold, Kristall 16.
+Umsetzung (Stand dieser Version): Modell „Reichweite“, Begründung und Ausblick in docs/DECISIONS.md, Abschnitt „Statik“.
+- Anker ist natürliches Gelände (vom Generator erzeugt) und unbekannter Boden an ungeladenen Chunks. Gelände fällt nie.
+- Nur gebaute Blöcke unterliegen der Statik. Jeder Chunk merkt sich, welche Blöcke gebaut sind, auch im Spielstand.
+- Jedes Material hat eine Reichweite: so weit darf es seitlich über eine Stütze hinausragen. Sand, Kies, Glas 1; Erde, Gras, Schnee 2; Holz und alles andere 4; Stein, Kohle 6; Eisen, Gold, Kristall 8.
+- Wer auf etwas steht, behält höchstens den Rest-Wert darunter. Ein Turm auf dem Boden trägt sich beliebig hoch. Ein Block auf einem Armende kann nicht weiter ausragen.
+- Laub trägt nicht und fällt nicht. Hängen von oben trägt nicht.
 - Eingestürzte Blöcke fallen als physische Blöcke, die zellenweise nach unten gleiten und im Gitter landen. Kollision kommt später.
 
-Bekannte Grenze: Ein hoher Turm aus Stein auf dem Boden fällt nicht unter seinem Eigengewicht, weil seine Säule als Fundament gilt. Offene Entscheidung.
-
-Abnahme Stufe 2: Ein Überhang aus Erde bricht ab drei Blöcken über der Stütze, Stein hält bis acht. Nur die Teile ohne Halt fallen.
+Abnahme: Ein Turm fällt komplett, wenn man den untersten Block abbaut, auch über Höhlen. Ein Sandarm hält einen Block, Stein sechs. Ein Erde-Überhang fällt, wenn man die Verbindung trennt. Eine Holzbrücke hält zwischen Pfeilern mit bis zu 8 Feldern Abstand.
 
 Abhängigkeit: A1 (Änderungen laufen über die Command-Schicht, sonst ist die Prüfung nicht sauber auslösbar).
 

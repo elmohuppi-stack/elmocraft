@@ -4,7 +4,12 @@
 services:
   elmocraft-web:
     container_name: elmocraft-web
-    build: .
+    build:
+      context: .
+      # optional, für die Versionsanzeige; leer ist erlaubt
+      args:
+        GIT_SHA: ${GIT_SHA:-}
+        BUILD_NUMBER: ${BUILD_NUMBER:-}
     ports:
       - "127.0.0.1:${WEB_PORT}:80"
     mem_limit: 64m

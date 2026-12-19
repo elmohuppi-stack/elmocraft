@@ -170,3 +170,44 @@ Die neue Reihenfolge der Sprints steht in „Vorgeschlagene neue Reihenfolge" un
 ## Mesh-Verfahren: Greedy Merge (beschlossen)
 
 Entscheidung durch den Projektleiter: **Option A**. Das Block-Gitter bleibt die Wahrheit, der Mesher bleibt Greedy Merge für Würfel (`src/meshing/GreedyMesher.ts`). Nicht-Würfel-Formen bekommen einen eigenen Mesh-Durchgang (F21). Marching Cubes und Dual Contouring werden nicht umgesetzt. Surface Nets über dem Gitter bleibt als Option B offen, falls der weichere Look später gewünscht wird. Begründung und Vergleich: siehe [FEATURE-IDEEN.md](FEATURE-IDEEN.md), Abschnitt A2.
+
+## Statik: Modell „Reichweite“ (umgesetzt 20.12.2026, zur Bestätigung)
+
+### Was am bisherigen Modell falsch war
+
+1. **Fundament über die Säule.** Ein Block galt als Fundament, wenn seine Säule lückenlos massiv bis y=0 reicht. In echtem Gelände trifft das nur auf etwa 37 % der Bodenspalten zu, der Rest hat Höhlen darunter. Über Höhlen zählte das Gelände selbst als Bauwerk. Die Prüfung lief in den Boden hinein, überschritt die Obergrenze und gab auf. Folge: Ob ein Turm fällt, hing davon ab, ob unter ihm eine Höhle liegt. Die flachen Testwelten hatten keine Höhlen, deshalb fiel das in den Tests nicht auf.
+2. **Last über einen Baum.** Jeder Block gab sein Gewicht an genau einen Elternblock weiter. Das Ergebnis hing von der Prüfreihenfolge ab (behoben in PR #9, das Grundproblem aber nicht).
+3. **Last ist global.** Ein Block ganz oben verändert die Last ganz unten. Jede Änderung musste das ganze Bauwerk neu rechnen.
+
+### Gewählt: natürliches Gelände als Anker, Reichweite je Material
+
+- Jeder Chunk merkt sich, welche Blöcke gebaut sind (`Chunk.placed`, im Spielstand als Liste `placed`). Alles, was über die Command-Schicht gesetzt wird, ist gebaut. Generiertes Gelände nicht.
+- Natürliches Gelände ist immer verankert. Die Prüfung betritt es nie, nur die Gruppe gebauter Blöcke um eine Änderung.
+- Jeder gebaute Block hat einen Wert: die Reichweite, die ihm noch bleibt. Auf einem Anker bekommt er seine Materialreichweite. Auf einem gebauten Block bekommt er min(eigene, darunter). Seitlich bekommt er min(eigene, Nachbar) − 1. Unter 0 fällt er.
+- Das Prinzip kennt man aus Valheim (Stabilität nimmt mit Abstand zum Boden ab). Es ist für Spieler lesbar, das Ergebnis ist eindeutig (ein Fixpunkt, unabhängig von der Reihenfolge), es sind nur kleine ganze Zahlen, und die Rechnung bleibt in der Gruppe gebauter Blöcke.
+
+Bewusst verworfen:
+- **Echte Last (Gewicht, Kräfte, Spannungen).** Physikalisch reizvoll, aber global, teuer und für Spieler schwer vorherzusagen. Eine echte Lastverteilung ist ein Fluss- bzw. Gleichungsproblem über das ganze Bauwerk.
+- **Fundament über Säulen.** Siehe oben, funktioniert nicht mit Höhlen.
+- **Gelände ebenfalls fallen lassen.** Höhlendecken und Überhänge würden beim Erkunden einstürzen. Wenn gewünscht, kommt das als eigene, lokale Regel (siehe unten).
+
+Kosten: Gemessen in Tests mit rund 3000 gebauten Blöcken unter 1,5 s unter Volllast der Testsuite, allein deutlich schneller. Grenze: 16 384 gebaute Blöcke pro Gruppe, darüber wird nicht geprüft.
+
+### Was als Nächstes kommen kann, und wie
+
+| Problem | Wann es auftritt | Lösung |
+|---|---|---|
+| Spielstände von vor dieser Version | Alles gilt dort als natürlich und hält | Hinnehmen. Neu gebaute Blöcke werden normal geprüft. |
+| Fackeln, Türen, Leitern auf fallenden Blöcken | Ihr Halteblock fällt, sie schweben | Regel „hängt an“: nicht massive Blöcke fallen als Item, wenn ihr Halteblock verschwindet. Gleiche Command-Schicht. |
+| Hängende Bauteile (Ketten, Lampen, Seile) | Von oben hängen trägt heute nicht | Eigene Verbindungsart „von oben“ mit eigenem Abzug pro Block. |
+| Balken und Stützen (F11) | Größere Spannweiten bauen | Eigenes Material mit hoher Reichweite, oder Bonus in Balkenrichtung. Passt direkt ins Modell. |
+| Teilblöcke (Stufe, Treppe, Tür) | Tragen heute wie volle Blöcke | Pro Block festlegen, ob er nach oben und zur Seite trägt (Tür: nein). |
+| Explosionen, Feuer | Viele Blöcke auf einmal weg | Mehrere Änderungen in einem Command bündeln und eine Prüfung mit allen Startpunkten machen (analyzeStructure kann das schon). |
+| Sehr große Bauwerke | Über 16 384 gebaute Blöcke | Inkrementelle Rechnung wie beim Licht (nur betroffene Werte neu ausbreiten), oder über mehrere Frames verteilen. |
+| Chunk-Grenzen | Ungeladener Nachbar gilt als Anker | Beim Laden eines Chunks die Gruppen an der Grenze einmal nachprüfen. |
+| Fallende Blöcke | Kollision mit Spieler und Tieren, Landung auf Teilblöcken und in Wasser | Mit F13 (Fluid) und der Spielerphysik zusammen lösen. Schaden durch Treffer. |
+| Höhleneinsturz | Gelände soll manchmal fallen | Getrennte Regel nur für lockeres Material (Sand, Kies) im Gelände, nur lokal um den Abbau. |
+| Koop (später) | Alle müssen dasselbe Ergebnis sehen | Ist schon vorbereitet: Ergebnis hängt nur vom Weltzustand ab, ganze Zahlen, Einstürze laufen als Commands. Nur der Host rechnet. |
+| Bauen ist schwer zu lesen | Spieler sehen den Wert nicht | Statik-Ansicht wie in Valheim: Blöcke beim Bauen nach Restwert einfärben (grün bis rot). |
+
+Offen für die Bestätigung: die Reichweiten je Material, und ob Gelände (Sand, Kies) später einstürzen soll.

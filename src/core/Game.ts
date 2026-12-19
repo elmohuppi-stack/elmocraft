@@ -130,6 +130,7 @@ export class Game {
         this.onUiChange?.();
       },
       onClose: (pos) => this.onScreenClosed(pos),
+      creative: () => this.gameMode === 'creative',
       lock: () => this.input.lock(),
     });
 

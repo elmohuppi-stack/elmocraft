@@ -1,5 +1,5 @@
 import { consumeGrid, findCraft, findSmelting, resultOf } from '../crafting/Recipes';
-import { fuelTime, item, type ItemStack } from '../items/Items';
+import { fuelTime, item, ITEM_LIST, makeStack, type ItemStack } from '../items/Items';
 import { ARMOR_SLOT_NAMES, armorSlotOf } from '../gameplay/Armor';
 import { clickSlot, ItemContainer, type Accept, type Cursor } from '../inventory/ItemContainer';
 import {
@@ -22,6 +22,8 @@ export interface ScreenOptions {
   onClose(pos: Pos | null): void;
   /** Maus wieder einfangen (nach Schließen mit E). */
   lock(): void;
+  /** Kreativmodus: das Inventar zeigt zusätzlich alle Items zum Nehmen. */
+  creative?(): boolean;
 }
 
 interface Bound {
@@ -54,6 +56,8 @@ export class ScreenController {
   private hand = new ItemContainer(4);
   private bench = new ItemContainer(9);
   private result = new ItemContainer(1);
+  /** Alle Items für den Kreativmodus; Klicks nehmen daraus, statt hineinzulegen. */
+  private palette = paletteContainer();
   private bound: Bound[] = [];
   private kind: ScreenKind | null = null;
   private entity: BlockEntity | null = null;
@@ -155,7 +159,13 @@ export class ScreenController {
 
     // Hauptinventar (9–35) zuerst, danach die Hotbar als unterste Reihe
     const mainRows = [...range(9, 36), ...range(0, 9)];
-    this.body.append(top, this.area('Inventar', inv, 9, mainRows));
+    if (kind === 'inventory' && this.opts.creative?.()) {
+      const pal = this.area('Alle Items (Klick: Stapel, Rechtsklick: eins, mit Item in der Hand: löschen)', this.palette, 12, range(0, this.palette.size), nothing);
+      pal.classList.add('palette');
+      this.body.append(top, pal, this.area('Inventar', inv, 9, mainRows));
+    } else {
+      this.body.append(top, this.area('Inventar', inv, 9, mainRows));
+    }
   }
 
   private area(label: string, box: ItemContainer, cols: number, indices: number[], accept: Accept = anything): HTMLElement {
@@ -254,6 +264,7 @@ export class ScreenController {
 
   private onSlot(b: Bound, button: number): void {
     if (b.box === this.result) this.craft();
+    else if (b.box === this.palette) creativePick(this.palette, b.index, button, this.opts.cursor);
     else clickSlot(b.box, b.index, button, this.opts.cursor, b.accept);
     this.refresh();
   }
@@ -291,6 +302,27 @@ export class ScreenController {
     this.heldEl.style.left = `${this.mouse.x - 22}px`;
     this.heldEl.style.top = `${this.mouse.y - 22}px`;
   }
+}
+
+/** Ein Slot je Item, in der Reihenfolge der Registrierung. */
+function paletteContainer(): ItemContainer {
+  const box = new ItemContainer(ITEM_LIST.length);
+  ITEM_LIST.forEach((def, i) => box.set(i, makeStack(def.key, 1)));
+  return box;
+}
+
+/**
+ * Klick in die Kreativ-Palette: leere Hand nimmt einen vollen Stapel (Rechtsklick: eins),
+ * mit einem Item in der Hand wird dieses gelöscht.
+ */
+export function creativePick(palette: ItemContainer, index: number, button: number, cursor: Cursor): void {
+  if (cursor.stack) {
+    cursor.stack = null;
+    return;
+  }
+  const s = palette.get(index);
+  if (!s) return;
+  cursor.stack = makeStack(s.key, button === 2 ? 1 : item(s.key).maxStack);
 }
 
 function range(from: number, to: number): number[] {
