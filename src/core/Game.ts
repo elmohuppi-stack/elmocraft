@@ -356,16 +356,26 @@ export class Game {
 
   /** Nach dem Tod: Neustart am Spawnpunkt mit vollen Werten. Das Inventar bleibt. */
   private respawn() {
-    // Am Bett, wenn es noch steht und sein Chunk geladen ist; sonst am Spawnpunkt
+    // Am Bett, wenn es noch steht und sein Chunk geladen ist
     const bed = bedSpawnPoint(this.bedSpawn, (x, y, z) => this.world.getBlock(x, y, z));
-    const [x, z] = bed ? [bed[0], bed[2]] : [this.spawnTarget[0] + 0.5, this.spawnTarget[1] + 0.5];
-    this.player.pos = [x, bed ? bed[1] : 90, z];
-    this.player.vel = [0, 0, 0];
     this.survival.reset();
     this.hostiles.clear();
-    this.fallPeak = this.player.pos[1];
     this.airborne = false;
-    this.hud.notify(bed ? 'Du bist gestorben – Neustart am Bett' : 'Du bist gestorben – Neustart am Spawnpunkt');
+    if (bed) {
+      this.player.pos = bed;
+      this.player.vel = [0, 0, 0];
+      this.fallPeak = bed[1];
+      this.hud.notify('Du bist gestorben – Neustart am Bett');
+      return;
+    }
+    // Ohne Bett wie beim Spielstart: Spieler über den Spawnpunkt setzen und die Spawn-Suche
+    // erneut laufen lassen. Sie setzt ihn auf den Boden. Hier direkt auf Höhe 90 zu stehen
+    // würde den Spieler aus der Luft fallen lassen und sofort wieder töten.
+    this.player.pos = [this.spawnTarget[0] + 0.5, 90, this.spawnTarget[1] + 0.5];
+    this.player.vel = [0, 0, 0];
+    this.fallPeak = this.player.pos[1];
+    this.spawned = false;
+    this.hud.notify('Du bist gestorben – Neustart am Spawnpunkt');
   }
 
   private frame() {
