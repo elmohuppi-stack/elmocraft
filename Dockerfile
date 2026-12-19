@@ -5,6 +5,10 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
+# Für die Versionsanzeige; ohne Angabe zeigt das Spiel den Build-Zeitpunkt (src/core/Version.ts)
+ARG GIT_SHA=""
+ARG BUILD_NUMBER=""
+ENV GIT_SHA=$GIT_SHA BUILD_NUMBER=$BUILD_NUMBER
 RUN npm run build
 
 FROM nginx:alpine
