@@ -1,5 +1,7 @@
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
-import { BlockRegistry } from '../blocks/BlockRegistry';
+import { BlockRegistry, TREE_WOOD } from '../blocks/BlockRegistry';
+import { BlockType } from '../blocks/BlockTypes';
+import { Hints } from '../gameplay/Hints';
 import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, GENERATOR_VERSION } from './Config';
 import { parseGameMode, type GameMode } from './GameMode';
 import { playSfx } from '../audio/SoundFx';
@@ -60,6 +62,8 @@ export class Game {
   readonly falling: FallingBlocks;
   /** Bruchstücke beim Abbauen. */
   readonly fx: BreakParticles;
+  /** Onboarding-Hinweise, die einmal erscheinen (F16). */
+  readonly hints: Hints;
   /** Rüstung: Kopf, Brust, Beine, Füße. */
   readonly armor = new ItemContainer(4);
   /** Faktor auf die Mausbewegung (Einstellung). */
@@ -105,6 +109,10 @@ export class Game {
     this.fx = new BreakParticles(this.scene);
     this.falling = new FallingBlocks(this.scene, this.world, (id) => tileAverageColor(BlockRegistry.get(id).tiles.side));
     attachStability(this.world, (blocks) => this.onCollapse(blocks));
+    this.hints = new Hints((text) => this.hud.notify(text), typeof localStorage !== 'undefined' ? localStorage : null);
+    this.world.onCommand((cmd, applied) => {
+      if (applied && cmd.kind === 'setBlock' && cmd.id === BlockType.WORKBENCH) this.hints.show('workbench');
+    });
     this.interaction = new InteractionSystem(this.world, this.player, this.scene, this.inventory, {
       onSelect: () => {},
       onStation: (id, x, y, z) => this.openStation(id, x, y, z),
@@ -269,6 +277,9 @@ export class Game {
   }
 
   private onBroken(x: number, y: number, z: number, id: number, drops: ItemStack[]): void {
+    if (TREE_WOOD.has(id)) this.hints.show('wood');
+    if (id === BlockType.STONE) this.hints.show('stone');
+    if (id === BlockType.IRON_ORE) this.hints.show('iron');
     this.fx.burst(x + 0.5, y + 0.5, z + 0.5, tileAverageColor(BlockRegistry.get(id).tiles.side), 12);
     for (const d of drops) {
       this.drops.spawn(d, x + 0.25 + Math.random() * 0.5, y + 0.3, z + 0.25 + Math.random() * 0.5, [0, 1.5, 0], 0.5);
@@ -441,6 +452,7 @@ export class Game {
       if (inp.wasPressed('KeyE')) {
         this.screens.open('inventory');
       } else {
+        if (inp.wasPressed('KeyH')) this.hints.help();
         const sens = 0.0022 * this.mouseSensitivity;
         p.yaw -= inp.mouseDX * sens;
         p.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p.pitch - inp.mouseDY * sens));
@@ -464,6 +476,8 @@ export class Game {
       this.day.advance(dt);
       const sprinting = p.moving && inp.down('KeyW') && (inp.down('ShiftLeft') || inp.down('ShiftRight'));
       this.survival.tick(dt, p.moving, sprinting);
+      if (this.day.daylight < 0.25) this.hints.show('night');
+      if (this.survival.hunger < 8) this.hints.show('hunger');
       this.trackFall();
       this.animals.update(dt, p.pos[0], p.pos[2], this.chunks.viewDistance);
       this.drops.update(dt, p.pos[0], p.pos[1], p.pos[2], this.inventory);
