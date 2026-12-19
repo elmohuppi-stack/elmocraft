@@ -2,6 +2,9 @@ import type { ItemContainer } from '../inventory/ItemContainer';
 import { MAX_HEALTH, MAX_HUNGER } from '../gameplay/Survival';
 import { SlotView } from './SlotView';
 
+/** Version und Build, von vite.config.ts eingesetzt. */
+declare const __APP_VERSION__: string;
+
 export class HUD {
   private text = document.getElementById('hud')!;
   /** Dieselben Werte live im Debug-Menü. */
@@ -27,6 +30,10 @@ export class HUD {
   fps = 0;
 
   constructor(hotbarSize: number) {
+    const version = document.createElement('div');
+    version.textContent = __APP_VERSION__;
+    version.style.cssText = 'position:fixed;left:8px;bottom:6px;font:12px monospace;color:rgba(255,255,255,0.75);text-shadow:0 0 3px #000;pointer-events:none;z-index:4';
+    document.body.append(version);
     for (let i = 0; i < hotbarSize; i++) {
       const view = new SlotView('slot');
       const n = document.createElement('span');
