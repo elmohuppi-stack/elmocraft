@@ -26,7 +26,16 @@ const game = new Game(canvas, seed, rd);
 (window as any).__game = game;
 
 // Das Menü erscheint, wenn weder die Maus gefangen ist noch ein Bildschirm offen ist
-const syncOverlay = () => { overlay.style.display = game.input.locked || game.screens.isOpen ? 'none' : 'flex'; };
+// Untermenüs: Hauptansicht mit Kacheln, jede Kachel öffnet eine eigene Ansicht
+const showView = (name: string) => {
+  document.querySelectorAll<HTMLElement>('#menu .view').forEach((v) => v.classList.toggle('on', v.dataset.view === name));
+};
+document.querySelectorAll<HTMLElement>('#menu [data-go]').forEach((b) => b.addEventListener('click', () => showView(b.dataset.go!)));
+const syncOverlay = () => {
+  const hidden = game.input.locked || game.screens.isOpen;
+  overlay.style.display = hidden ? 'none' : 'flex';
+  if (hidden) showView('main'); // beim nächsten Öffnen beginnt das Menü wieder oben
+};
 const play = () => game.input.lock();
 overlay.addEventListener('click', play); // Klick außerhalb des Menüs startet das Spiel
 menu.addEventListener('click', (e) => e.stopPropagation()); // Klicks im Menü nicht
@@ -34,7 +43,7 @@ game.input.onLockChange = syncOverlay;
 game.onUiChange = syncOverlay;
 $('play').addEventListener('click', play);
 const MODE_LABEL: Record<GameMode, string> = { survival: 'Überleben', creative: 'Kreativ' };
-const showWorldLabel = () => { $('curworld').textContent = `Aktuelle Welt: ${seed} · ${MODE_LABEL[game.gameMode]}`; };
+const showWorldLabel = () => { $('curworld').textContent = `„${seed}“ · ${MODE_LABEL[game.gameMode]}`; };
 showWorldLabel();
 
 // Hintergrundmusik: M schaltet, der Schalter im Menü ebenso
@@ -50,6 +59,13 @@ musicBtn.addEventListener('click', () => music.toggle());
 window.addEventListener('keydown', (e) => {
   if (isTyping(e) || e.repeat) return;
   if (e.code === 'KeyM') music.toggle();
+  if (e.code === 'F3') {
+    e.preventDefault();
+    settings.debug = !settings.debug;
+    debugInput.checked = settings.debug;
+    apply();
+  }
+  if (e.code === 'Escape' && overlay.style.display !== 'none') showView('main');
 });
 
 // Browser erlauben Ton erst nach einer Eingabe; die Musik startet bei der ersten Eingabe.
@@ -98,11 +114,13 @@ $('newworld').addEventListener('submit', (e) => {
 const viewInput = $<HTMLInputElement>('set-view');
 const sensInput = $<HTMLInputElement>('set-sens');
 const soundInput = $<HTMLInputElement>('set-sound');
+const debugInput = $<HTMLInputElement>('set-debug');
 const hasUrlRd = urlRd > 0;
 const apply = () => {
   saveSettings(settings);
   game.mouseSensitivity = settings.mouseSensitivity;
   setSfxEnabled(settings.sound);
+  game.hud.setDebugVisible(settings.debug);
   $('set-view-v').textContent = hasUrlRd ? `${rd} (URL)` : `${settings.viewDistance} Chunks`;
   $('set-sens-v').textContent = settings.mouseSensitivity.toFixed(1);
 };
@@ -113,6 +131,7 @@ sensInput.min = String(SETTINGS_LIMITS.mouseSensitivity.min);
 sensInput.max = String(SETTINGS_LIMITS.mouseSensitivity.max);
 sensInput.value = String(settings.mouseSensitivity);
 soundInput.checked = settings.sound;
+debugInput.checked = settings.debug;
 viewInput.addEventListener('input', () => {
   settings.viewDistance = Number(viewInput.value);
   if (!hasUrlRd) game.setViewDistance(settings.viewDistance);
@@ -124,6 +143,10 @@ sensInput.addEventListener('input', () => {
 });
 soundInput.addEventListener('change', () => {
   settings.sound = soundInput.checked;
+  apply();
+});
+debugInput.addEventListener('change', () => {
+  settings.debug = debugInput.checked;
   apply();
 });
 apply();
@@ -151,6 +174,7 @@ async function renderWorlds(store: SaveStore): Promise<void> {
     const info = document.createElement('div');
     const name = document.createElement('div');
     name.textContent = w.id + (w.id === seed ? '  (aktiv)' : '');
+    name.style.fontWeight = w.id === seed ? 'bold' : 'normal';
     const when = document.createElement('div');
     when.className = 'meta';
     when.textContent = `gespeichert ${new Date(w.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} · ${MODE_LABEL[w.gameMode]}`;
@@ -164,7 +188,7 @@ async function renderWorlds(store: SaveStore): Promise<void> {
     open.addEventListener('click', () => openWorld(w.id));
     const del = document.createElement('button');
     del.type = 'button';
-    del.className = 'btn danger';
+    del.className = 'btn danger quiet';
     del.textContent = 'Löschen';
     del.disabled = w.id === seed;
     del.title = w.id === seed ? 'Die aktive Welt kann nicht gelöscht werden' : '';

@@ -4,6 +4,8 @@ import { SlotView } from './SlotView';
 
 export class HUD {
   private text = document.getElementById('hud')!;
+  /** Dieselben Werte live im Debug-Menü. */
+  private menuText = document.getElementById('dbg');
   private bar = document.getElementById('hotbar')!;
   private breakEl = document.getElementById('break')!;
   private breakFill = this.breakEl.firstElementChild as HTMLElement;
@@ -44,6 +46,11 @@ export class HUD {
     });
   }
 
+  /** Debug-Anzeige im Spiel ein- oder ausblenden. */
+  setDebugVisible(on: boolean) {
+    this.text.classList.toggle('off', !on);
+  }
+
   setBreak(ratio: number) {
     this.breakEl.style.opacity = ratio > 0 ? '1' : '0';
     this.breakFill.style.width = `${ratio * 100}%`;
@@ -76,7 +83,9 @@ export class HUD {
       this.fps = Math.round(this.frames / this.acc);
       this.frames = 0;
       this.acc = 0;
-      this.text.textContent = `${this.fps} FPS\n${lines()}`;
+      const t = `${this.fps} FPS\n${lines()}`;
+      this.text.textContent = t;
+      if (this.menuText) this.menuText.textContent = t;
     }
   }
 }
