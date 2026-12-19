@@ -75,6 +75,8 @@ export const RECIPES: Recipe[] = [
   shaped('chest', 'workbench', ['PPP', 'P P', 'PPP'], { P: PLANKS }, v('chest')),
   shaped('plank_slab', 'hand', ['PPP'], { P: PLANKS }, v('plank_slab'), 6),
   shaped('stairs', 'workbench', ['P  ', 'PP ', 'PPP'], { P: PLANKS }, v('stairs'), 4),
+  shaped('door', 'workbench', ['PP', 'PP', 'PP'], { P: PLANKS }, v('door'), 3),
+  shapeless('campfire', 'hand', [STICK, STICK, v('coal')], v('campfire')),
   shaped('furnace', 'workbench', ['SSS', 'S S', 'SSS'], { S: STONE }, v('furnace')),
   shaped('torch', 'hand', ['C', 'S'], { C: v('coal'), S: STICK }, v('torch'), 4),
   shaped('bed', 'workbench', ['WWW', 'PPP'], { W: v('wool'), P: PLANKS }, v('bed')),

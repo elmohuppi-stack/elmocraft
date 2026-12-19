@@ -1,5 +1,5 @@
 import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Scene } from 'three';
-import { blockKey, IS_SOLID, IS_TARGETABLE, stairIdFor } from '../blocks/BlockRegistry';
+import { blockKey, DOOR_IDS, doorIdFor, IS_SOLID, IS_TARGETABLE, stairIdFor, toggledDoor } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
 import type { InputManager } from '../engine/InputManager';
@@ -135,6 +135,12 @@ export class InteractionSystem {
       } else if (stationFor(id) !== null) {
         this.hooks.onStation(id, t.x, t.y, t.z);
         this.cooldown = 0.3;
+      } else if (DOOR_IDS.has(id)) {
+        this.world.applyCommand({ kind: 'setBlock', x: t.x, y: t.y, z: t.z, id: toggledDoor(id) });
+        playSfx('place');
+        this.cooldown = 0.3;
+      } else if (id === BlockType.CAMPFIRE && this.tryCook()) {
+        this.cooldown = 0.3;
       } else if (this.tryEat()) {
         this.cooldown = 0.3;
       } else {
@@ -206,7 +212,8 @@ export class InteractionSystem {
     const base = item(s.key).placesBlock;
     if (base === undefined) return;
     // Treppen richten sich nach der Blickrichtung
-    const placed = base === BlockType.STAIRS_N ? stairIdFor(this.player.yaw) : base;
+    const placed = base === BlockType.STAIRS_N ? stairIdFor(this.player.yaw)
+      : base === BlockType.DOOR_X ? doorIdFor(this.player.yaw) : base;
     const bx = t.x + t.nx, by = t.y + t.ny, bz = t.z + t.nz;
     if (by < 0 || by >= CHUNK_HEIGHT) return;
     const existing = this.world.getBlock(bx, by, bz);
@@ -218,6 +225,15 @@ export class InteractionSystem {
   }
 
   /** Rechtsklick mit Essen in der Hand: essen. Gibt false zurück, wenn es kein Essen ist. */
+  /** Rohes Fleisch über einem Lagerfeuer wird gebraten. */
+  private tryCook(): boolean {
+    const s = this.held;
+    if (!s || s.key !== 'voxel:raw_meat') return false;
+    this.inv.set(this.selected, makeStack('voxel:cooked_meat', s.count));
+    playSfx('place');
+    return true;
+  }
+
   private tryEat(): boolean {
     const s = this.held;
     const points = s ? foodPoints(s.key) : 0;
