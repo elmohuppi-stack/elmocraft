@@ -34,6 +34,7 @@ Die größte Lücke: Die Nacht ist nur dunkel, Erze gibt es nur zwei, und es feh
 | F18 | Bau-Stabilität | Bauen | sehr hoch | 1–2 Wochen | A1 (Command-Schicht) |
 | F19 | Seltene Vorkommen in Biomen | Entdeckung | hoch | 3–5 Tage | F4, Generatorversion |
 | F20 | Koop-Multiplayer im Browser | Gemeinsam | sehr hoch | 4–8 Wochen | A1, A3 |
+| F21 | Nicht-Würfel-Blöcke (Treppen, Lagerfeuer, Türen u. a.) | Bauen | hoch | 3–5 Tage Basis, dann je 0,5–3 Tage | A2, Zustandsbits |
 
 Die Aufwände sind Schätzungen für einen Entwickler mit KI-Unterstützung, keine Zusage.
 
@@ -197,6 +198,41 @@ Abnahme: Zwei Browser in verschiedenen Netzwerken sehen dieselben Blöcke, Tiere
 
 ---
 
+### F21: Nicht-Würfel-Blöcke
+
+Bauwerke wirken erst wohnlich, wenn es Treppen, Stufen, Türen und Lagerfeuer gibt. Die Idee: Jede Form ist eine Liste von Boxen. Diese Liste dient gleichzeitig der Darstellung, der Kollision und der Auswahl. Das Gitter bleibt die Wahrheit (A2).
+
+**Formklassen:**
+
+- **Würfel:** wie bisher, mit Greedy Merge.
+- **Kreuz:** zwei gekreuzte Flächen, transparent. Vorhanden für Fackel und Pflanzen.
+- **Boxen:** eine oder mehrere Teilboxen, z. B. Stufe (halber Block), Treppe (zwei Boxen), Tür (dünne Box).
+- **Verbindend:** Form hängt von Nachbarn ab, z. B. Zaun, Glasscheibe, Gitter. Nachbarwechsel ändert das Mesh des Blocks.
+
+**Zustand:** Ausrichtung und Hälfte brauchen Zustandsbits, z. B. als eigenes Byte-Array pro Chunk. Varianten wie Stufe oder Kreuz bekommen eigene Block-IDs. Das passt zu L4 (Block-Entities nur minimal). Neue IDs werden nur angehängt, nie umsortiert.
+
+**Beispiele:**
+
+- **Lagerfeuer:** zwei bis drei gekreuzte Holzboxen, Flamme als Kreuz-Fläche mit animierter UV, Lichtquelle, Rauchpartikel (F14). Gameplay: Fleisch grillen, ohne Ofen.
+- **Treppe:** zwei Boxen, vier Ausrichtungen. Innen- und Außenecken später.
+- **Stufe:** halbe Box, oben oder unten über Zustandsbit.
+- **Zaun:** Pfosten plus Verbindungen zu Nachbarn (verbindend).
+- **Tür:** zwei Blöcke (unten und oben), offen oder geschlossen über Zustandsbit. Der Zustand wird im Koop über Commands aus A1 synchronisiert.
+- **Leiter, Hebel, Fackel an der Wand:** Ausrichtung an einer Wand, dünne Box.
+
+**Auswirkungen:**
+
+- **Kollision und Auswahl:** Die Boxen aus der Form werden genutzt, nicht das Gitter.
+- **Stabilität (F18):** Jede Form braucht ein Flag „trägt“. Stufe und Zaun tragen nicht, ein Vollblock trägt.
+- **Licht:** Das Flag `opaque` aus der Registry reicht.
+- **Mesh:** Nicht-Würfel-Blöcke laufen aus dem Greedy-Durchgang heraus und bekommen einen eigenen Durchgang, wie Kreuz-Blöcke heute.
+
+Abnahme: Ein Spieler kann eine Treppe bauen und darauf laufen, eine Tür öffnen und schließen, und ein Lagerfeuer brennt mit Licht und Flamme. Kollision entspricht der Form, nicht dem Würfel.
+
+Abhängigkeit: A2 (Gitter bleibt Wahrheit), für Türen A1 (Command-Schicht) und für Stabilität F18.
+
+---
+
 ## Architekturentscheidungen (Vorschlag, noch nicht beschlossen)
 
 Diese Punkte entscheiden, ob ein Feature später günstig oder nur mit einem Umbau kommt. Sie sind bewusst zusammen gedacht.
@@ -249,7 +285,7 @@ Wasser als Zellautomat auf dem Block-Gitter (F6) ist mit A1 sauber integrierbar.
 | 9 Gefahr | F1 Nachtgegner, F2 Schwert, F3 Bett | Die Nacht ist spannend |
 | 10 Fortschritt | F4 Erze und Werkzeuge, F17 harte Erze, F5 Rüstung, F14 Items und Partikel | Klare Progression |
 | 11a Architektur | A1 Command-Schicht, A3 Vorbereitung (IDs, Zufall, Ticks) | Kernumbau, Grundlage für Stabilität, Wasser und Koop |
-| 11 Bauen | F18 Bau-Stabilität, F11 Baublöcke, F12 Dekorpflanzen, F10 Tiermodelle | Bauwerke wirken wohnlich und haben Konsequenzen |
+| 11 Bauen | F18 Bau-Stabilität, F21 Nicht-Würfel-Blöcke, F11 Baublöcke, F12 Dekorpflanzen, F10 Tiermodelle | Bauwerke wirken wohnlich und haben Konsequenzen |
 | 12 Lebendige Welt | F6 Flüssigkeiten, F7 Landwirtschaft, F9 Wetter, F16 Onboarding | Welt verändert sich, Einstieg ist geführt |
 | 13 Abenteuer | F8 Strukturen, F19 seltene Vorkommen, F13 Erfahrung, Karte, Kompass, F15 Geräusche | Entdecken lohnt sich |
 | nach 13 | F20 Koop-Multiplayer | Gemeinsam im Browser spielen |
