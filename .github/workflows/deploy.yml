@@ -16,6 +16,6 @@ jobs:
     uses: elmohuppi-stack/deploy-workflow/.github/workflows/deploy.yml@de10a7db3f9b88f113dbde39874b5fa6c1e0a618
     with:
       sha: ${{ inputs.sha || github.sha }}
-      public_url: https://games.elmarhepp.de/games/voxel/
+      public_url: https://games.elmarhepp.de/games/elmocraft/
     secrets:
       DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}

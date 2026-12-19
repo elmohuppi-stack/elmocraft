@@ -2,7 +2,7 @@
 
 ## Kurzfassung
 
-**Voxel Worlds** – Explore. Build. Survive. Discover.
+**elmocraft** – Explore. Build. Survive. Discover.
 
 Ein 3D-Sandbox-Spiel im Browser. Der Spieler startet ohne Ausrüstung in einer unbekannten, prozedural erzeugten Welt aus veränderbaren Blöcken. Er sammelt Ressourcen, stellt Werkzeuge her, erkundet Höhlen, baut eine Unterkunft und errichtet immer größere Bauwerke. Es gibt kein vorgeschriebenes Spielende.
 

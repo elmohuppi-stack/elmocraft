@@ -1,4 +1,4 @@
-# Voxel Worlds
+# elmocraft
 
 Ein eigenständiges 3D-Sandbox-Spiel für den Browser: prozedural generierte Voxel-Welt, First-Person, abbauen und bauen. Gebaut mit TypeScript, Three.js und einer eigenen Voxel-Engine.
 
