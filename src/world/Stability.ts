@@ -16,8 +16,8 @@ import { chunkKey } from './World';
  * - Gruppen ohne Anschluss an ein Fundament fallen komplett.
  */
 
-/** Obergrenze für eine Gruppe. Größere Gruppen gelten als gestützt. */
-export const STABILITY_LIMIT = 512;
+/** Obergrenze für eine Gruppe. Größere Gruppen gelten als gestützt (Laufzeit-Schutz, siehe Doku). */
+export const STABILITY_LIMIT = 4096;
 
 export interface Collapsed {
   x: number;
