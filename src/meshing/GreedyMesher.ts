@@ -1,5 +1,5 @@
 import { BlockType } from '../blocks/BlockTypes';
-import { FACE_LAYER, IS_CROSS, IS_OPAQUE } from '../blocks/BlockRegistry';
+import { BOXES, FACE_LAYER, IS_BOXED, IS_CROSS, IS_OPAQUE, type Box } from '../blocks/BlockRegistry';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import { SKY_OPEN } from '../world/Lighting';
 
@@ -78,7 +78,7 @@ function greedyPass(p: Uint16Array, pl: Uint8Array, transparentPass: boolean): M
   };
   // Gekreuzte Blöcke (Fackeln) erzeugen keine Würfelflächen; sie stehen im transparenten Durchlauf.
   const inPass = (id: number) =>
-    id !== BlockType.AIR && IS_CROSS[id] === 0 && (IS_OPAQUE[id] === 0) === transparentPass;
+    id !== BlockType.AIR && IS_CROSS[id] === 0 && IS_BOXED[id] === 0 && (IS_OPAQUE[id] === 0) === transparentPass;
 
   for (let d = 0; d < 3; d++) {
     const u = (d + 1) % 3, v = (d + 2) % 3;
@@ -146,7 +146,68 @@ function greedyPass(p: Uint16Array, pl: Uint8Array, transparentPass: boolean): M
     }
   }
   if (transparentPass) addCrossBlocks(b, p, pl);
+  else addBoxBlocks(b, p, pl);
   return b.finish();
+}
+
+/**
+ * Blöcke mit Teilboxen (Stufe, Treppe): jede Box wird als sechs Flächen erzeugt, ohne Verdeckungsprüfung.
+ * Die Flächen zeigen nach außen, egal wie die Eckenreihenfolge gewählt ist.
+ */
+function addBoxBlocks(b: Builder, p: Uint16Array, pl: Uint8Array): void {
+  for (let y = 0; y < CHUNK_HEIGHT; y++) {
+    for (let z = 0; z < CHUNK_SIZE; z++) {
+      for (let x = 0; x < CHUNK_SIZE; x++) {
+        const pi = paddedIndex(x, y, z);
+        const id = p[pi];
+        if (IS_BOXED[id] === 0) continue;
+        const layer = [FACE_LAYER[id * 3], FACE_LAYER[id * 3 + 1], FACE_LAYER[id * 3 + 2]];
+        const light = pl[pi];
+        for (const box of BOXES[id] ?? []) addBox(b, x, y, z, box, layer, light);
+      }
+    }
+  }
+}
+
+/** Corner-Reihenfolge je Fläche, mit der äußeren Normale. Koordinaten in 0..1 der Box. */
+const BOX_FACES: { n: [number, number, number]; corners: [number, number, number][]; face: 'top' | 'bottom' | 'side' }[] = [
+  { n: [1, 0, 0], corners: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], face: 'side' },
+  { n: [-1, 0, 0], corners: [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]], face: 'side' },
+  { n: [0, 1, 0], corners: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]], face: 'top' },
+  { n: [0, -1, 0], corners: [[0, 0, 1], [0, 0, 0], [1, 0, 0], [1, 0, 1]], face: 'bottom' },
+  { n: [0, 0, 1], corners: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], face: 'side' },
+  { n: [0, 0, -1], corners: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], face: 'side' },
+];
+const BOX_UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+function addBox(b: Builder, x: number, y: number, z: number, box: Box, layer: number[], light: number): void {
+  const [x0, y0, z0, x1, y1, z1] = box;
+  const lo = [x0, y0, z0], hi = [x1, y1, z1];
+  for (const f of BOX_FACES) {
+    // Ecken in Weltkoordinaten: 0 nimmt die Box-Untergrenze, 1 die Obergrenze
+    const pts = f.corners.map(([cx, cy, cz]) => [
+      x + (cx ? hi[0] : lo[0]), y + (cy ? hi[1] : lo[1]), z + (cz ? hi[2] : lo[2]),
+    ] as [number, number, number]);
+    // Windung prüfen: die Normale des ersten Dreiecks muss nach außen zeigen
+    const [a, bb, c] = pts;
+    const ux = bb[0] - a[0], uy = bb[1] - a[1], uz = bb[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const flip = nx * f.n[0] + ny * f.n[1] + nz * f.n[2] < 0;
+    const shade = f.n[1] === 1 ? 1 : f.n[1] === -1 ? 0.55 : f.n[0] !== 0 ? 0.8 : 0.68;
+    const tile = f.face === 'top' ? layer[0] : f.face === 'bottom' ? layer[1] : layer[2];
+    const base = b.position.length / 3;
+    for (let k = 0; k < 4; k++) {
+      const p = pts[k];
+      b.position.push(p[0], p[1], p[2]);
+      b.uv.push(BOX_UV[k][0], BOX_UV[k][1]);
+      b.layer.push(tile);
+      b.shade.push(shade);
+      b.light.push(light);
+    }
+    if (flip) b.index.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    else b.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
 }
 
 /** Fackeln: zwei gekreuzte Flächen je Zelle, von beiden Seiten sichtbar (Material ist doppelseitig). */
