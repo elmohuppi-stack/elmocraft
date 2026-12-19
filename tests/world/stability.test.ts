@@ -71,12 +71,13 @@ describe('Verankerung (F18 Stufe 1)', () => {
     const w = makeWorld();
     const onCollapse = vi.fn();
     attachStability(w, onCollapse);
-    // Drei Lagen à 256 Blöcke direkt setzen (ohne Command, damit nichts ausgelöst wird)
-    for (let y = 60; y < 63; y++)
+    // Lagen à 256 Blöcke direkt setzen (ohne Command, damit nichts ausgelöst wird), über der Grenze
+    const layers = Math.ceil(STABILITY_LIMIT / 256) + 1;
+    for (let y = 60; y < 60 + layers; y++)
       for (let z = 0; z < 16; z++)
         for (let x = 0; x < 16; x++) w.setBlock(x, y, z, BlockType.STONE);
-    expect(3 * 256).toBeGreaterThan(STABILITY_LIMIT);
-    place(w, 0, 63, 0);
+    expect(layers * 256).toBeGreaterThan(STABILITY_LIMIT);
+    place(w, 0, 60 + layers, 0);
     expect(onCollapse).not.toHaveBeenCalled();
     expect(w.getBlock(7, 61, 7)).toBe(BlockType.STONE);
   });
