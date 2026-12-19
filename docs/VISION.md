@@ -10,7 +10,7 @@ Das Spiel erinnert erkennbar an Minecraft, soll aber nicht wie Minecraft aussehe
 
 ## Leitentscheidung
 
-Wir bauen **keine Minecraft-Kopie mit möglichst vielen Funktionen**. Zuerst entsteht eine technisch solide Voxel-Engine. Darauf wächst ein schönes, abwechslungsreiches Survival- und Exploration-Spiel. Die Engine muss Erweiterungen erlauben, ohne dass die Grundlagen neu geschrieben werden.
+Wir bauen **keine Minecraft-Kopie mit möglichst vielen Funktionen**. Zuerst entsteht eine technisch solide Voxel-Engine. Darauf wächst ein schönes, abwechslungsreiches Survival- und Exploration-Spiel. Die Engine muss Erweiterungen erlauben, ohne dass die Grundlagen neu geschrieben werden. Dazu gehört: Die Welt wird nur über eine zentrale Command-Schicht verändert. So sind Physik, Wasser und gemeinsames Spielen später ohne Umbau des Kerns möglich.
 
 ## Eckdaten
 
@@ -22,7 +22,7 @@ Wir bauen **keine Minecraft-Kopie mit möglichst vielen Funktionen**. Zuerst ent
 | Technik | TypeScript, Three.js, WebGL 2, Vite |
 | Plattform | Desktop-Browser |
 | Welt | Prozedural, seed-basiert, theoretisch unbegrenzt |
-| Modus | Singleplayer |
+| Modus | Singleplayer zuerst, Koop im Browser als späterer Ausbau (siehe [FEATURE-IDEEN.md](FEATURE-IDEEN.md), F20) |
 | Speicherung | Lokal im Browser (IndexedDB) |
 | Monetarisierung | Keine |
 
@@ -34,6 +34,9 @@ Wir bauen **keine Minecraft-Kopie mit möglichst vielen Funktionen**. Zuerst ent
 4. **Progression** – neue Ressourcen ermöglichen bessere Werkzeuge und Möglichkeiten.
 5. **Atmosphäre** – die Welt ist auch ohne ständige Aufgaben interessant.
 6. **Einfachheit** – Bedienung und Mechaniken sind intuitiv.
+7. **Führung** – Das Spiel erklärt sich selbst. Ein neuer Spieler erfährt ohne Wiki, was als Nächstes sinnvoll ist (siehe F16).
+8. **Konsequenz** – Was der Spieler baut oder abbaut, hat Folgen. Progression lässt sich nicht überspringen, und Bauwerke müssen halten (siehe F17, F18).
+9. **Gemeinsam** – Die Welt ist so gebaut, dass eine Gruppe sie später zusammen im Browser erleben kann, ohne Installation (siehe F20).
 
 ## Spielschleife
 
@@ -45,6 +48,7 @@ Ressourcen sammeln → Werkzeuge herstellen → Gebiete erkunden → Höhlen und
 - Abwechslung durch Höhenunterschiede, Vegetation, Farbpaletten und Licht.
 - Dynamischer Sonnenstand, Distanznebel, Nacht mit Mond und Lichtquellen.
 - Keine aufwendige Echtzeitbeleuchtung pro Block: vorberechnete Lichtinformation, einfache Modelle, wenige dynamische Lichter.
+- Die Welt bleibt ein Block-Gitter. Gelände und Gebäude werden mit Würfeln und Greedy Merge dargestellt (Entscheidung, siehe [DECISIONS.md](DECISIONS.md)). Nicht-Würfel-Formen wie Treppen, Türen und Lagerfeuer kommen als eigene Formen dazu (F21).
 
 ## Welt
 
@@ -72,4 +76,5 @@ Multiplayer, komplexe Gegner-KI, NPCs und Dörfer, Landwirtschaft, Wetter, Jahre
 
 - **1.1 Lebendige Welt:** Tiere, Landwirtschaft, Gegner, Ruinen, Wetter, mehr Ressourcen und Rezepte.
 - **1.2 Abenteuer:** Dungeons, Schatzkammern, verlassene Städte, Händler, Quests, größere Höhlensysteme.
-- **2.0 Neue Dimensionen:** weitere Dimensionen und Planeten, Portale, Fahrzeuge, optional Multiplayer. Multiplayer ist ein eigenes Architekturprojekt mit serverautoritativem Zustand und darf nicht nachträglich auf die Singleplayer-Architektur gesetzt werden.
+- **Koop im Browser (nach 1.2):** Eine Gruppe öffnet denselben Link und spielt gemeinsam. Ein Browser ist Host und hält die Welt, Gäste verbinden sich per WebRTC oder über einen Relay-Server (siehe F20). Die Vorbereitung im Kern (Command-Schicht, stabile IDs, Zufall und Ticks, siehe A1 bis A3) gehört schon vorher zur Architektur. Der Netcode selbst ist ein Addon.
+- **2.0 Neue Dimensionen:** weitere Dimensionen und Planeten, Portale, Fahrzeuge.
