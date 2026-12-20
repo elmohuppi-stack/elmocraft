@@ -1,6 +1,6 @@
 import { BlockRegistry, blockKey } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
-import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
+import { CHUNK_HEIGHT, CHUNK_SIZE, LEGACY_CHUNK_HEIGHT } from '../core/Config';
 import { hasItem, type ItemStack } from '../items/Items';
 import { createEntity, type BlockEntity, type EntityKind } from '../world/BlockEntities';
 
@@ -35,6 +35,9 @@ export interface SavedChunk {
 }
 
 export const CHUNK_CELLS = CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT;
+const LEGACY_CELLS = CHUNK_SIZE * CHUNK_SIZE * LEGACY_CHUNK_HEIGHT;
+/** Zellwert, der auf keine Palette zeigt: wird beim Lesen zu Luft. */
+const NO_CELL = 0xffff;
 
 let idByKey: Map<string, number> | null = null;
 
@@ -89,7 +92,16 @@ export interface DecodedChunk {
 
 /** Liest einen gespeicherten Chunk. null, wenn das Format oder die Größe nicht passt. */
 export function decodeChunk(saved: SavedChunk): DecodedChunk | null {
-  if (saved.format !== CHUNK_FORMAT || saved.cells.length !== CHUNK_CELLS) return null;
+  if (saved.format !== CHUNK_FORMAT) return null;
+  let cells = saved.cells;
+  if (cells.length === LEGACY_CELLS) {
+    // Älterer Spielstand (128 Blöcke hoch): die Zellen liegen Schicht für Schicht von unten, also
+    // bleiben alle Indizes gleich. Darüber ist Luft.
+    cells = new Uint16Array(CHUNK_CELLS).fill(NO_CELL);
+    cells.set(saved.cells);
+  } else if (cells.length !== CHUNK_CELLS) {
+    return null;
+  }
   let dropped = 0;
   const ids = saved.palette.map((key) => {
     const id = blockIdForKey(key);
@@ -101,7 +113,7 @@ export function decodeChunk(saved: SavedChunk): DecodedChunk | null {
   });
   const blocks = new Uint16Array(CHUNK_CELLS);
   for (let i = 0; i < CHUNK_CELLS; i++) {
-    const p = saved.cells[i];
+    const p = cells[i];
     blocks[i] = p < ids.length ? ids[p] : BlockType.AIR;
   }
 

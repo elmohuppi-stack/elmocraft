@@ -4,6 +4,7 @@ import { PADDED_SIZE, paddedIndex, type MeshArrays } from '../meshing/GreedyMesh
 import { WorkerPool } from '../meshing/WorkerPool';
 import type { ChunkMaterials } from './ChunkMaterials';
 import { Chunk } from './Chunk';
+import { FarTerrain } from './FarTerrain';
 import { computeLight, edgeChanged } from './Lighting';
 import { chunkKey, World } from './World';
 
@@ -19,6 +20,8 @@ export class ChunkManager {
   private lastPcz = NaN;
   private lastRadius = -1;
   stats = { generating: 0, meshing: 0, meshed: 0, queued: 0 };
+  /** Fernsicht: Höhenflächen außerhalb der geladenen Chunks. */
+  readonly far: FarTerrain;
 
   constructor(
     readonly world: World,
@@ -27,7 +30,9 @@ export class ChunkManager {
     private materials: ChunkMaterials,
     private seed: string,
     public viewDistance: number,
-  ) {}
+  ) {
+    this.far = new FarTerrain(scene, seed);
+  }
 
   update(px: number, pz: number): void {
     const pcx = Math.floor(px / CHUNK_SIZE), pcz = Math.floor(pz / CHUNK_SIZE);
@@ -40,6 +45,7 @@ export class ChunkManager {
     this.submitGenJobs();
     this.processLight(pcx, pcz);
     this.submitMeshJobs(pcx, pcz, R);
+    this.far.update(pcx, pcz);
     this.stats.queued = this.genQueue.length;
   }
 

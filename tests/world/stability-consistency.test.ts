@@ -1,3 +1,4 @@
+import { CHUNK_HEIGHT } from '../../src/core/Config';
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { analyzeStructure, isStructural } from '../../src/world/Stability';
@@ -14,7 +15,7 @@ function randomWorld(seed: number): World {
   const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const w = new World();
   const c = new Chunk(0, 0);
-  c.blocks = new Uint16Array(16 * 16 * 128);
+  c.blocks = new Uint16Array(16 * 16 * CHUNK_HEIGHT);
   c.state = 'ready';
   w.chunks.set(chunkKey(0, 0), c);
   for (let y = 0; y <= 4; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) c.blocks[(y * 16 + z) * 16 + x] = BlockType.STONE;

@@ -2,7 +2,7 @@ import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, SRGBCo
 import { BlockRegistry, TREE_WOOD } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { Hints } from '../gameplay/Hints';
-import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, GENERATOR_VERSION } from './Config';
+import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, FAR2_BLOCKS, GENERATOR_VERSION } from './Config';
 import { parseGameMode, type GameMode } from './GameMode';
 import { playSfx } from '../audio/SoundFx';
 import { Animals, type AnimalKind } from '../entities/Animals';
@@ -216,7 +216,7 @@ export class Game {
   setViewDistance(r: number) {
     this.chunks.viewDistance = r;
     this.viewDistanceBlocks = r * CHUNK_SIZE;
-    this.camera.far = this.viewDistanceBlocks * 2 + 200;
+    this.camera.far = FAR2_BLOCKS + 200;
     this.camera.updateProjectionMatrix();
   }
 
@@ -376,8 +376,10 @@ export class Game {
   private applyAtmosphere() {
     const [r, g, b] = this.day.skyColor;
     this.skyColor.setRGB(r, g, b, SRGBColorSpace);
-    const far = this.viewDistanceBlocks;
-    this.materials.setFog([this.skyColor.r, this.skyColor.g, this.skyColor.b], far * 0.55, far * 0.95);
+    const near = this.viewDistanceBlocks * 0.55, far = FAR2_BLOCKS * 0.95;
+    const fogColor: [number, number, number] = [this.skyColor.r, this.skyColor.g, this.skyColor.b];
+    this.materials.setFog(fogColor, near, far);
+    this.chunks.far.setFog(fogColor, near, far);
     this.materials.setDaylight(this.day.skyLightFactor);
     const daylight = this.day.daylight;
     this.ambient.intensity = 0.25 + 0.55 * daylight;

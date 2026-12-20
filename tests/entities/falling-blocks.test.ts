@@ -1,3 +1,4 @@
+import { CHUNK_HEIGHT } from '../../src/core/Config';
 import { describe, expect, it } from 'vitest';
 import { Scene } from 'three';
 import { BlockType } from '../../src/blocks/BlockTypes';
@@ -8,7 +9,7 @@ import { chunkKey, World } from '../../src/world/World';
 function makeWorld() {
   const w = new World();
   const c = new Chunk(0, 0);
-  c.blocks = new Uint16Array(16 * 16 * 128);
+  c.blocks = new Uint16Array(16 * 16 * CHUNK_HEIGHT);
   c.state = 'ready';
   w.chunks.set(chunkKey(0, 0), c);
   // Boden bis y=4, Oberfläche bei y=5
