@@ -15,7 +15,7 @@ export const CHUNK_HEIGHT = 256;
 /** Höhe der Welt vor Version 4: alte Spielstände werden beim Laden auf diese Höhe aufgefüllt. */
 export const LEGACY_CHUNK_HEIGHT = 128;
 export const SEA_LEVEL = 42;
-export const GENERATOR_VERSION = 4;
+export const GENERATOR_VERSION = 5;
 export const DEFAULT_VIEW_DISTANCE = 6;
 /** Sekunden zwischen automatischen Speicherungen. */
 export const AUTOSAVE_SECONDS = 30;

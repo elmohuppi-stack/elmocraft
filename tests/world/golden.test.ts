@@ -58,6 +58,15 @@ const GOLDEN: Record<number, Record<string, string>> = {
     '-60,-60': '5bcae057',
     '120,90': 'c86c5e06',
   },
+  // Version 5: Geländeformen (Hügel, Mittelgebirge, Hochgebirge, Plateau, einsame Gipfel), weiche Übergänge.
+  5: {
+    '0,0': 'a03f2165',
+    '10,5': '45770d46',
+    '-7,3': '400bb3fa',
+    '40,-25': 'bf620b06',
+    '-60,-60': '168cdd60',
+    '120,90': 'a30a079d',
+  },
 };
 
 describe('Generator-Stabilität', () => {

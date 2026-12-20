@@ -1,6 +1,7 @@
 import { BlockType } from '../blocks/BlockTypes';
 import { CHUNK_HEIGHT, CHUNK_SIZE, SEA_LEVEL } from '../core/Config';
 import { Noise } from './Noise';
+import { reliefAt, type ReliefKind } from './Relief';
 import { hash2, seedToNumber } from './WorldSeed';
 
 export enum Biome {
@@ -14,6 +15,8 @@ export enum Biome {
 export interface ColumnInfo {
   height: number;
   biome: Biome;
+  /** Geländeform (Hügel, Mittelgebirge, ...). */
+  relief: ReliefKind;
 }
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -29,8 +32,6 @@ const LAYER = SX * SX;
  * Deterministischer Terrain-Generator: Ein Chunk hängt ausschließlich von
  * (Seed, cx, cz) ab – nie von Ladereihenfolge oder Zustand.
  */
-/** Wie viele Blöcke ein Gebirgskamm über das Vorland aufragt (vor Version 4: 52). */
-export const MOUNTAIN_RISE = 150;
 /** Ab dieser Höhe liegt Schnee auf den Gipfeln. */
 export const SNOW_LINE = 170;
 
@@ -49,26 +50,23 @@ export class TerrainGenerator {
     const temp = Math.max(-1, Math.min(1, n.fbm2(wx * 0.0018 + 1000, wz * 0.0018 + 1000, 2) * 1.8));
     const moist = Math.max(-1, Math.min(1, n.fbm2(wx * 0.0018 - 1000, wz * 0.0018 - 1000, 2) * 1.8));
 
-    let h = 46 + cont * 24 + n.fbm2(wx * 0.012, wz * 0.012, 3) * 7 + n.noise2(wx * 0.05, wz * 0.05) * 1.5;
-
-    const mt = smoothstep(0.1, 0.4, n.fbm2(wx * 0.004 + 500, wz * 0.004 - 500, 2) * 1.8);
-    if (mt > 0) {
-      const ridge = 1 - Math.abs(n.fbm2(wx * 0.008, wz * 0.008 + 77, 4));
-      h += mt * (ridge * ridge * MOUNTAIN_RISE + 6);
-    }
+    const base = 46 + cont * 24 + n.fbm2(wx * 0.012, wz * 0.012, 3) * 7 + n.noise2(wx * 0.05, wz * 0.05) * 1.5;
+    const rel = reliefAt(n, this.seedNum, wx, wz, base);
+    let h = rel.height;
+    const mt = rel.mountainness;
 
     const desert = smoothstep(0.2, 0.4, temp) * smoothstep(0.1, -0.1, moist) * (1 - mt);
     const swamp = smoothstep(0.25, 0.5, moist) * smoothstep(-0.1, 0.1, temp) * (1 - mt) * (1 - desert);
     h = h + (SEA_LEVEL + 0.8 + cont * 2 - h) * swamp * 0.85;
 
     let biome: Biome;
-    if (mt > 0.35) biome = Biome.MOUNTAINS;
+    if (mt > 0.5) biome = Biome.MOUNTAINS;
     else if (desert > 0.5) biome = Biome.DESERT;
     else if (swamp > 0.5) biome = Biome.SWAMP;
     else if (moist > 0.05) biome = Biome.FOREST;
     else biome = Biome.GRASSLAND;
 
-    return { height: Math.max(3, Math.min(CHUNK_HEIGHT - 12, Math.floor(h))), biome };
+    return { height: Math.max(3, Math.min(CHUNK_HEIGHT - 12, Math.floor(h))), biome, relief: rel.kind };
   }
 
   private isCave(wx: number, y: number, wz: number): boolean {
