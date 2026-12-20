@@ -1,3 +1,5 @@
+import { localX, localZ } from '../core/RenderOrigin';
+import { nearTo, shortestDelta, wrap } from '../world/Torus';
 import { CHUNK_HEIGHT } from '../core/Config';
 import { BoxGeometry, Color, Group, Mesh, MeshLambertMaterial, Scene } from 'three';
 import { BlockType } from '../blocks/BlockTypes';
@@ -118,7 +120,7 @@ export class Animal extends VoxelBody {
   /** Schaden aus Richtung des Angreifers; das Tier flieht danach. Gibt true zurück, wenn es tot ist. */
   hurt(amount: number, fromX: number, fromZ: number): boolean {
     this.hp -= amount;
-    const dx = this.pos[0] - fromX, dz = this.pos[2] - fromZ;
+    const dx = shortestDelta(fromX, this.pos[0]), dz = shortestDelta(fromZ, this.pos[2]);
     const len = Math.hypot(dx, dz) || 1;
     this.dir = [dx / len, dz / len];
     this.state = 'flee';
@@ -155,7 +157,7 @@ export class Animal extends VoxelBody {
 
     // Steckt das Tier fest, springt es hoch (Stufe) oder wählt eine neue Richtung.
     if (speed > 0) {
-      const moved = Math.hypot(this.pos[0] - startX, this.pos[2] - startZ);
+      const moved = Math.hypot(shortestDelta(startX, this.pos[0]), shortestDelta(startZ, this.pos[2]));
       if (moved < speed * dt * 0.4) {
         if (this.onGround) this.vel[1] = JUMP;
         if (this.state === 'wander') this.pickDirection();
@@ -169,8 +171,8 @@ export class Animal extends VoxelBody {
     this.dir = [Math.cos(a), Math.sin(a)];
   }
 
-  private syncGroup(): void {
-    this.group.position.set(this.pos[0], this.pos[1], this.pos[2]);
+  syncGroup(): void {
+    this.group.position.set(localX(this.pos[0]), this.pos[1], localZ(this.pos[2]));
     this.group.rotation.y = Math.atan2(this.dir[0], this.dir[1]);
   }
 }
@@ -214,11 +216,12 @@ export class Animals {
       for (let i = 0; i < SPAWN_TRIES && this.list.length < ANIMAL_CAP; i++) this.trySpawn(px, pz, viewDistance);
     }
     for (const a of [...this.list]) {
-      if (Math.hypot(a.pos[0] - px, a.pos[2] - pz) > DESPAWN_DISTANCE) {
+      if (Math.hypot(shortestDelta(px, a.pos[0]), shortestDelta(pz, a.pos[2])) > DESPAWN_DISTANCE) {
         this.remove(a);
         continue;
       }
       a.update(dt, this.world);
+      a.syncGroup();
     }
   }
 
@@ -228,7 +231,7 @@ export class Animals {
     if (maxR <= SPAWN_MIN) return;
     const a = Math.random() * Math.PI * 2;
     const r = SPAWN_MIN + Math.random() * (maxR - SPAWN_MIN);
-    const x = Math.floor(px + Math.cos(a) * r), z = Math.floor(pz + Math.sin(a) * r);
+    const x = wrap(Math.floor(px + Math.cos(a) * r)), z = wrap(Math.floor(pz + Math.sin(a) * r));
     if (!this.world.isLoadedAt(x, z)) return;
     for (let y = CHUNK_HEIGHT - 1; y > 0; y--) {
       const id = this.world.getBlock(x, y, z);
@@ -249,7 +252,7 @@ export class Animals {
       const hw = a.width / 2;
       const dist = rayBox(
         [ox, oy, oz], [dx, dy, dz],
-        [a.pos[0] - hw, a.pos[1], a.pos[2] - hw], [a.pos[0] + hw, a.pos[1] + a.height, a.pos[2] + hw],
+        [nearTo(ox, a.pos[0]) - hw, a.pos[1], nearTo(oz, a.pos[2]) - hw], [nearTo(ox, a.pos[0]) + hw, a.pos[1] + a.height, nearTo(oz, a.pos[2]) + hw],
         maxDist,
       );
       if (dist !== null && (!best || dist < best.dist)) best = { animal: a, dist };

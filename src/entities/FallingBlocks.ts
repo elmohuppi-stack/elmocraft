@@ -1,3 +1,4 @@
+import { localX, localZ } from '../core/RenderOrigin';
 import { BoxGeometry, Mesh, MeshLambertMaterial, Scene } from 'three';
 import { IS_SOLID } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
@@ -108,7 +109,7 @@ export class FallingBlocks {
     if (!f.mesh) return;
     // Zwischen zwei Zellen gleitet der Block sichtbar nach unten
     const t = Math.min(f.timer / FALL_STEP, 1);
-    f.mesh.position.set(f.x + 0.5, f.y + 0.5 + (1 - t), f.z + 0.5);
+    f.mesh.position.set(localX(f.x + 0.5), f.y + 0.5 + (1 - t), localZ(f.z + 0.5));
   }
 
   private materialFor(id: number): MeshLambertMaterial {

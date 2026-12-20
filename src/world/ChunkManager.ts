@@ -9,6 +9,8 @@ import { computeLight, edgeChanged } from './Lighting';
 import { TerrainGenerator } from './TerrainGenerator';
 import { GENERATOR_VERSION } from '../core/Config';
 import { chunkKey, World } from './World';
+import { chunksPerSide, shortestDelta, wrap, wrapChunk } from './Torus';
+import { localX, localZ } from '../core/RenderOrigin';
 
 const BOUNDS_SPHERE = new Sphere(new Vector3(CHUNK_SIZE / 2, CHUNK_HEIGHT / 2, CHUNK_SIZE / 2), Math.hypot(CHUNK_SIZE / 2, CHUNK_HEIGHT / 2, CHUNK_SIZE / 2) + 1);
 const BOUNDS_BOX = new Box3(new Vector3(0, 0, 0), new Vector3(CHUNK_SIZE, CHUNK_HEIGHT, CHUNK_SIZE));
@@ -18,6 +20,8 @@ const LIGHT_PER_FRAME = 3;
 const MAX_WORKER_ATTEMPTS = 2;
 /** Wie oft Meshing neu versucht wird, bevor der Chunk ohne Neubau bleibt. */
 const MAX_MESH_ATTEMPTS = 3;
+/** Anzahl der Chunks je Richtung auf dem Torus. */
+const CHUNKS = chunksPerSide();
 
 /** Streaming: Chunks um den Spieler generieren (Worker), beleuchten, meshen (Worker), in die Szene hängen, entladen. */
 export class ChunkManager {
@@ -41,6 +45,7 @@ export class ChunkManager {
   }
 
   update(px: number, pz: number): void {
+    px = wrap(px); pz = wrap(pz);
     const pcx = Math.floor(px / CHUNK_SIZE), pcz = Math.floor(pz / CHUNK_SIZE);
     const R = this.viewDistance;
     if (pcx !== this.lastPcx || pcz !== this.lastPcz || R !== this.lastRadius) {
@@ -59,7 +64,7 @@ export class ChunkManager {
     const q: { cx: number; cz: number; d: number }[] = [];
     for (let dz = -r; dz <= r; dz++) {
       for (let dx = -r; dx <= r; dx++) {
-        const cx = pcx + dx, cz = pcz + dz;
+        const cx = wrapChunk(pcx + dx), cz = wrapChunk(pcz + dz);
         if (!this.world.chunks.has(chunkKey(cx, cz))) q.push({ cx, cz, d: dx * dx + dz * dz });
       }
     }
@@ -122,7 +127,7 @@ export class ChunkManager {
     const cand: { c: Chunk; score: number }[] = [];
     for (const c of this.world.chunks.values()) {
       if (c.state !== 'ready' || !c.lightDirty || c.busy) continue;
-      const dx = c.cx - pcx, dz = c.cz - pcz;
+      const dx = shortestDelta(pcx, c.cx, CHUNKS), dz = shortestDelta(pcz, c.cz, CHUNKS);
       cand.push({ c, score: dx * dx + dz * dz });
     }
     if (cand.length === 0) return;
@@ -170,7 +175,7 @@ export class ChunkManager {
     const cand: { c: Chunk; score: number }[] = [];
     for (const c of this.world.chunks.values()) {
       if (c.state !== 'ready' || !c.dirty || c.busy) continue;
-      const dx = c.cx - pcx, dz = c.cz - pcz;
+      const dx = shortestDelta(pcx, c.cx, CHUNKS), dz = shortestDelta(pcz, c.cz, CHUNKS);
       if (Math.abs(dx) > R || Math.abs(dz) > R) continue;
       if (!this.lightReady(c.cx, c.cz) || !this.neighborsReady(c.cx, c.cz)) continue;
       cand.push({ c, score: dx * dx + dz * dz - (c.urgent ? 1e6 : 0) });
@@ -244,9 +249,7 @@ export class ChunkManager {
     g.boundingSphere = BOUNDS_SPHERE.clone();
     g.boundingBox = BOUNDS_BOX.clone();
     const m = new Mesh(g, transparent ? this.materials.transparent : this.materials.opaque);
-    m.position.set(c.cx * CHUNK_SIZE, 0, c.cz * CHUNK_SIZE);
-    m.matrixAutoUpdate = false;
-    m.updateMatrix();
+    m.position.set(localX(c.cx * CHUNK_SIZE), 0, localZ(c.cz * CHUNK_SIZE));
     if (transparent) m.renderOrder = 1;
     return m;
   }
@@ -267,6 +270,16 @@ export class ChunkManager {
     if (mesh) this.scene.add(mesh);
   }
 
+  /** Nach jedem Setzen des Bezugspunkts aufrufen: Chunks und Fernsicht liegen dann relativ zu ihm. */
+  placeMeshes(): void {
+    for (const c of this.world.chunks.values()) {
+      const x = localX(c.cx * CHUNK_SIZE), z = localZ(c.cz * CHUNK_SIZE);
+      if (c.opaque) c.opaque.position.set(x, 0, z);
+      if (c.transparent) c.transparent.position.set(x, 0, z);
+    }
+    this.far.place();
+  }
+
   private countMeshed(): number {
     let n = 0;
     for (const c of this.world.chunks.values()) if (c.opaque || c.transparent) n++;
@@ -275,7 +288,7 @@ export class ChunkManager {
 
   private unloadFar(pcx: number, pcz: number, r: number) {
     for (const c of [...this.world.chunks.values()]) {
-      if (Math.abs(c.cx - pcx) > r || Math.abs(c.cz - pcz) > r) {
+      if (Math.abs(shortestDelta(pcx, c.cx, CHUNKS)) > r || Math.abs(shortestDelta(pcz, c.cz, CHUNKS)) > r) {
         this.replace(c, 'opaque', null);
         this.replace(c, 'transparent', null);
         this.world.removeChunk(c);

@@ -3,6 +3,7 @@ import { BlockType } from '../blocks/BlockTypes';
 import { FOLIAGE, IS_SOLID, TREE_WOOD } from '../blocks/BlockRegistry';
 import { VoxelBody } from '../engine/VoxelBody';
 import type { World } from '../world/World';
+import { wrap } from '../world/Torus';
 
 export interface MoveInput {
   forward: number; // -1..1
@@ -104,7 +105,7 @@ export class Player extends VoxelBody {
         }
       }
     }
-    this.pos = [bx + 0.5, feet + EPS, bz + 0.5];
+    this.pos = [wrap(bx + 0.5), feet + EPS, wrap(bz + 0.5)];
     this.vel = [0, 0, 0];
     return true;
   }

@@ -45,3 +45,11 @@ export function torusChunkKey(cx: number, cz: number, size: number = WORLD_BLOCK
   const n = chunksPerSide(size);
   return wrap(cx, n) * n + wrap(cz, n);
 }
+
+/**
+ * `x` so verschoben, dass es direkt mit `ref` gerechnet werden kann, ohne den Umbruch zu beachten.
+ * Derselbe Punkt auf dem Torus, aber in der Nähe von `ref` (kann außerhalb von [0, size) liegen).
+ */
+export function nearTo(ref: number, x: number, size: number = WORLD_BLOCKS): number {
+  return ref + shortestDelta(ref, x, size);
+}

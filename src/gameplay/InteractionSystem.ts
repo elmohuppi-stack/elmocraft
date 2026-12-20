@@ -1,3 +1,5 @@
+import { localX, localZ } from '../core/RenderOrigin';
+import { wrap } from '../world/Torus';
 import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Scene } from 'three';
 import { blockKey, DOOR_IDS, doorIdFor, IS_SOLID, IS_TARGETABLE, stairIdFor, toggledDoor } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
@@ -89,8 +91,11 @@ export class InteractionSystem {
       eyeX, eyeY, eyeZ, dx, dy, dz, REACH,
     );
     if (this.target) {
+      // Der Strahl kann über den Rand des Torus laufen: den Zielblock wieder in den Umfang bringen
+      this.target.x = wrap(this.target.x);
+      this.target.z = wrap(this.target.z);
       this.highlight.visible = true;
-      this.highlight.position.set(this.target.x + 0.5, this.target.y + 0.5, this.target.z + 0.5);
+      this.highlight.position.set(localX(this.target.x + 0.5), this.target.y + 0.5, localZ(this.target.z + 0.5));
     } else this.highlight.visible = false;
 
     for (let i = 0; i < HOTBAR_SIZE; i++) if (input.wasPressed(`Digit${i + 1}`)) this.select(i);
