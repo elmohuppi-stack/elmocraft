@@ -229,7 +229,7 @@ export class Game {
     }
     this.day.time = meta.dayTime;
     if (meta.generatorVersion !== GENERATOR_VERSION) {
-      this.hud.notify('Welt stammt von einer anderen Generatorversion: nur unveränderte Bereiche werden neu erzeugt');
+      this.hud.notify('Welt aus einer älteren Generatorversion: neue Bereiche entstehen mit dem aktuellen Generator');
     }
   }
 

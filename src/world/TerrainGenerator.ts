@@ -1,7 +1,8 @@
 import { BlockType } from '../blocks/BlockTypes';
-import { CHUNK_HEIGHT, CHUNK_SIZE, SEA_LEVEL } from '../core/Config';
+import { CHUNK_HEIGHT, CHUNK_SIZE, GENERATOR_VERSION, SEA_LEVEL } from '../core/Config';
 import { Noise } from './Noise';
-import { reliefAt, type ReliefKind } from './Relief';
+import type { ReliefKind } from './Relief';
+import { reliefFor, type ReliefFn } from './GeneratorVersions';
 import { hash2, seedToNumber } from './WorldSeed';
 
 export enum Biome {
@@ -38,10 +39,13 @@ export const SNOW_LINE = 170;
 export class TerrainGenerator {
   private n: Noise;
   private seedNum: number;
+  private relief: ReliefFn;
 
-  constructor(seed: string) {
+  /** `version`: Generatorversion, mit der das Gelände entsteht (Standard: die aktuelle). */
+  constructor(seed: string, version: number = GENERATOR_VERSION) {
     this.seedNum = seedToNumber(seed);
     this.n = new Noise(this.seedNum);
+    this.relief = reliefFor(version);
   }
 
   columnInfo(wx: number, wz: number): ColumnInfo {
@@ -51,7 +55,7 @@ export class TerrainGenerator {
     const moist = Math.max(-1, Math.min(1, n.fbm2(wx * 0.0018 - 1000, wz * 0.0018 - 1000, 2) * 1.8));
 
     const base = 46 + cont * 24 + n.fbm2(wx * 0.012, wz * 0.012, 3) * 7 + n.noise2(wx * 0.05, wz * 0.05) * 1.5;
-    const rel = reliefAt(n, this.seedNum, wx, wz, base);
+    const rel = this.relief(n, this.seedNum, wx, wz, base);
     let h = rel.height;
     const mt = rel.mountainness;
 

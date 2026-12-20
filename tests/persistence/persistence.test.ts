@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { CHUNK_CELLS } from '../../src/persistence/chunkCodec';
-import { MemorySaveStore, type PlayerSave, type SaveStore, type StoredChunk, type WorldMeta } from '../../src/persistence/SaveStore';
+import { MemorySaveStore, type GeneratedEntry, type PlayerSave, type SaveStore, type StoredChunk, type WorldMeta } from '../../src/persistence/SaveStore';
 import { WorldPersistence } from '../../src/persistence/WorldPersistence';
 import { Chunk } from '../../src/world/Chunk';
 import { chunkKey, World } from '../../src/world/World';
@@ -27,13 +27,16 @@ class FlakyStore implements SaveStore {
   readChunks(id: string): Promise<StoredChunk[]> {
     return this.inner.readChunks(id);
   }
-  async write(id: string, meta: WorldMeta, chunks: StoredChunk[]): Promise<void> {
+  readGenerated(id: string) {
+    return this.inner.readGenerated(id);
+  }
+  async write(id: string, meta: WorldMeta, chunks: StoredChunk[], generated: GeneratedEntry[] = []): Promise<void> {
     if (this.failNext) {
       this.failNext = false;
       throw new Error('Speicher voll');
     }
     this.writes.push(chunks);
-    return this.inner.write(id, meta, chunks);
+    return this.inner.write(id, meta, chunks, generated);
   }
 
   listWorlds() {

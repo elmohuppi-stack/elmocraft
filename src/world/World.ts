@@ -3,6 +3,7 @@ import { BlockType } from '../blocks/BlockTypes';
 import { createEntity, type BlockEntity, type EntityKind } from './BlockEntities';
 import type { CommandListener, WorldCommand } from './Commands';
 import { Chunk } from './Chunk';
+import type { GeneratedEntry } from '../persistence/SaveStore';
 
 export const chunkKey = (cx: number, cz: number) => (cx + 0x8000) * 0x10000 + (cz + 0x8000);
 
@@ -31,6 +32,40 @@ export class World {
   /** Veränderte Chunks, die gerade nicht geladen sind (sie werden beim Neuladen wiederhergestellt). */
   private saved = new Map<number, SavedEntry>();
   private commandListeners = new Set<CommandListener>();
+  /** Welt-Index: Generatorversion je Chunk, sobald er zum ersten Mal erzeugt wurde (D4). */
+  private generated = new Map<number, number>();
+  /** Neue Einträge des Index, die noch nicht gespeichert sind. */
+  private generatedPending = new Map<number, GeneratedEntry>();
+
+  /** Übernimmt den gespeicherten Welt-Index beim Laden. */
+  loadGenerated(entries: GeneratedEntry[]): void {
+    for (const e of entries) this.generated.set(chunkKey(e.cx, e.cz), e.version);
+  }
+
+  /** Generatorversion, mit der dieser Chunk schon einmal erzeugt wurde; undefined = noch nie. */
+  generatedVersion(cx: number, cz: number): number | undefined {
+    return this.generated.get(chunkKey(cx, cz));
+  }
+
+  /** Hält fest, mit welcher Version ein Chunk zum ersten Mal erzeugt wurde. Schon bekannte bleiben. */
+  markGenerated(cx: number, cz: number, version: number): void {
+    const key = chunkKey(cx, cz);
+    if (this.generated.has(key)) return;
+    this.generated.set(key, version);
+    this.generatedPending.set(key, { cx, cz, version });
+  }
+
+  /** Liefert (und entnimmt) die neuen Einträge des Index zum Speichern. */
+  collectGenerated(): GeneratedEntry[] {
+    const out = [...this.generatedPending.values()];
+    this.generatedPending.clear();
+    return out;
+  }
+
+  /** Macht `collectGenerated` rückgängig, wenn das Schreiben fehlschlägt. */
+  markGeneratedUnsaved(entries: GeneratedEntry[]): void {
+    for (const e of entries) this.generatedPending.set(chunkKey(e.cx, e.cz), e);
+  }
 
   /** Legt die Daten eines Chunks aus dem Speicher ab, ohne ihn zu laden. */
   putSaved(
@@ -120,6 +155,7 @@ export class World {
 
   /** Gibt es seit dem letzten Speichern Änderungen? Anders als `collectDirty` verändert das nichts. */
   hasDirty(): boolean {
+    if (this.generatedPending.size > 0) return true;
     for (const c of this.chunks.values()) if (c.modified && c.saveDirty && c.blocks && c.state === 'ready') return true;
     for (const e of this.saved.values()) if (e.dirty) return true;
     return false;

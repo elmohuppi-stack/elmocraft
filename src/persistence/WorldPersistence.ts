@@ -21,7 +21,10 @@ export class WorldPersistence {
 
   /** Lädt Metadaten und veränderte Chunks. null, wenn die Welt noch nicht gespeichert wurde. */
   async load(): Promise<WorldMeta | null> {
-    const [meta, chunks] = await Promise.all([this.store.readMeta(this.worldId), this.store.readChunks(this.worldId)]);
+    const [meta, chunks, generated] = await Promise.all([
+      this.store.readMeta(this.worldId), this.store.readChunks(this.worldId), this.store.readGenerated(this.worldId),
+    ]);
+    this.world.loadGenerated(generated);
     for (const { cx, cz, data } of chunks) {
       const d = decodeChunk(data);
       if (d) this.world.putSaved(cx, cz, d.blocks, d.entities, false, d.placed);
@@ -38,6 +41,7 @@ export class WorldPersistence {
 
   private async write(player: PlayerSave | null, dayTime: number, gameMode: GameMode): Promise<void> {
     const records = this.world.collectDirty();
+    const generated = this.world.collectGenerated();
     // Kodieren, bevor der nächste Frame die Arrays ändern kann
     const chunks: StoredChunk[] = records.map((r) => ({ cx: r.cx, cz: r.cz, data: encodeChunk(r.blocks, r.entities, r.placed) }));
     const meta: WorldMeta = {
@@ -48,9 +52,10 @@ export class WorldPersistence {
       gameMode,
     };
     try {
-      await this.store.write(this.worldId, meta, chunks);
+      await this.store.write(this.worldId, meta, chunks, generated);
     } catch (e) {
       this.world.markUnsaved(records);
+      this.world.markGeneratedUnsaved(generated);
       throw e;
     }
   }

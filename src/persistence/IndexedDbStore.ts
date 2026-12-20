@@ -1,14 +1,24 @@
 import type { SavedChunk } from './chunkCodec';
-import { MemorySaveStore, summarize, type SaveStore, type StoredChunk, type WorldMeta, type WorldSummary } from './SaveStore';
+import { MemorySaveStore, summarize, type GeneratedEntry, type SaveStore, type StoredChunk, type WorldMeta, type WorldSummary } from './SaveStore';
 
 const DB_NAME = 'voxel-worlds';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const META = 'worlds';
 const CHUNKS = 'chunks';
+/** Welt-Index: Generatorversion je erzeugtem Chunk (Version 2 der Datenbank, D4). */
+const GENERATED = 'generated';
 
 interface MetaRecord {
   id: string;
   meta: WorldMeta;
+}
+
+interface GeneratedRecord {
+  id: string; // `${worldId}|${cx},${cz}`
+  worldId: string;
+  cx: number;
+  cz: number;
+  version: number;
 }
 
 interface ChunkRecord {
@@ -35,10 +45,17 @@ export class IndexedDbStore implements SaveStore {
       this.dbPromise = new Promise((resolve, reject) => {
         const r = indexedDB.open(DB_NAME, DB_VERSION);
         r.onupgradeneeded = () => {
+          // Läuft von jeder älteren Version aus: nur fehlende Ablagen anlegen, bestehende unangetastet lassen
           const db = r.result;
-          db.createObjectStore(META, { keyPath: 'id' });
-          const chunks = db.createObjectStore(CHUNKS, { keyPath: 'id' });
-          chunks.createIndex('byWorld', 'worldId');
+          if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: 'id' });
+          if (!db.objectStoreNames.contains(CHUNKS)) {
+            const chunks = db.createObjectStore(CHUNKS, { keyPath: 'id' });
+            chunks.createIndex('byWorld', 'worldId');
+          }
+          if (!db.objectStoreNames.contains(GENERATED)) {
+            const gen = db.createObjectStore(GENERATED, { keyPath: 'id' });
+            gen.createIndex('byWorld', 'worldId');
+          }
         };
         r.onsuccess = () => resolve(r.result);
         r.onerror = () => reject(r.error);
@@ -60,16 +77,28 @@ export class IndexedDbStore implements SaveStore {
     return recs.map((r) => ({ cx: r.cx, cz: r.cz, data: r.data }));
   }
 
-  async write(worldId: string, meta: WorldMeta, chunks: StoredChunk[]): Promise<void> {
+  async readGenerated(worldId: string): Promise<GeneratedEntry[]> {
+    const db = await this.open();
+    const store = db.transaction(GENERATED, 'readonly').objectStore(GENERATED);
+    const recs = await req(store.index('byWorld').getAll(IDBKeyRange.only(worldId)) as IDBRequest<GeneratedRecord[]>);
+    return recs.map((r) => ({ cx: r.cx, cz: r.cz, version: r.version }));
+  }
+
+  async write(worldId: string, meta: WorldMeta, chunks: StoredChunk[], generated: GeneratedEntry[] = []): Promise<void> {
     const db = await this.open();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([META, CHUNKS], 'readwrite');
+      const tx = db.transaction([META, CHUNKS, GENERATED], 'readwrite');
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error ?? new Error('Speichern abgebrochen'));
       const metaRec: MetaRecord = { id: worldId, meta };
       tx.objectStore(META).put(metaRec);
       const store = tx.objectStore(CHUNKS);
+      const gstore = tx.objectStore(GENERATED);
+      for (const g of generated) {
+        const rec: GeneratedRecord = { id: `${worldId}|${g.cx},${g.cz}`, worldId, cx: g.cx, cz: g.cz, version: g.version };
+        gstore.put(rec);
+      }
       for (const c of chunks) {
         const rec: ChunkRecord = { id: `${worldId}|${c.cx},${c.cz}`, worldId, cx: c.cx, cz: c.cz, data: c.data };
         store.put(rec);
@@ -88,18 +117,20 @@ export class IndexedDbStore implements SaveStore {
   async deleteWorld(worldId: string): Promise<void> {
     const db = await this.open();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([META, CHUNKS], 'readwrite');
+      const tx = db.transaction([META, CHUNKS, GENERATED], 'readwrite');
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error ?? new Error('Löschen abgebrochen'));
       tx.objectStore(META).delete(worldId);
-      const cursorReq = tx.objectStore(CHUNKS).index('byWorld').openCursor(IDBKeyRange.only(worldId));
-      cursorReq.onsuccess = () => {
-        const cursor = cursorReq.result;
-        if (!cursor) return;
-        cursor.delete();
-        cursor.continue();
-      };
+      for (const name of [CHUNKS, GENERATED]) {
+        const cursorReq = tx.objectStore(name).index('byWorld').openCursor(IDBKeyRange.only(worldId));
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor) return;
+          cursor.delete();
+          cursor.continue();
+        };
+      }
     });
   }
 }

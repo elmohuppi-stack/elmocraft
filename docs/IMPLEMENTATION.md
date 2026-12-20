@@ -42,7 +42,7 @@ Chunk 16 × 16 × 128, Meeresspiegel Y = 42, Standard-Sichtweite 6 Chunks, Gener
 **Regeln für Änderungen am Generator**
 - `GENERATOR_VERSION` (`Config.ts`) bezeichnet das Weltformat. Jede Änderung, die die erzeugten Blöcke verändert (Noise-Konstanten, Schwellen, Biome, Baumregeln, neue Blöcke im Generator), erfordert eine neue Version.
 - `tests/world/golden.test.ts` hält Hashes von Beispiel-Chunks pro Version fest und schlägt bei jeder Abweichung fehl. Bei einer gewollten Änderung: Version erhöhen, neuen Golden-Eintrag anlegen, die alte Version bleibt im Test (später mit Migration für Spielstände).
-- Im Generator (`TerrainGenerator.ts`, `Noise.ts`, `WorldSeed.ts`) sind `Math.sin/cos/exp/log/pow` und ähnliche Funktionen verboten, weil ihre Ergebnisse zwischen Browser-Engines minimal abweichen können und dieselbe Welt dann verschieden aussähe. Ein Test prüft das.
+- Im Generator (`TerrainGenerator.ts`, `Noise.ts`, `WorldSeed.ts`, `Relief.ts`, `GeneratorVersions.ts`) sind `Math.sin/cos/exp/log/pow/hypot` und ähnliche Funktionen verboten (Wurzel `Math.sqrt` ist erlaubt, sie ist exakt gerundet). Eingefrorene Fassungen unter `legacy/` sind ausgenommen, weil ihre Ergebnisse zwischen Browser-Engines minimal abweichen können und dieselbe Welt dann verschieden aussähe. Ein Test prüft das.
 
 - **Seed:** beliebiger String → FNV-1a-Hash → Perlin-Permutation (`Noise.ts`).
 - **Höhe:** Kontinent-Noise, Hügel- und Detail-Noise; Gebirge über Ridged Noise mit weich eingeblendeter Gewichtung.
@@ -175,7 +175,7 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - **Änderungen merken:** `Chunk.saveDirty` zeigt, ob seit dem letzten Speichern etwas geändert wurde. Entladene veränderte Chunks bleiben in `World.saved` mit eigenem Flag. `World.collectDirty()` liefert nur die geänderten Chunks; `markUnsaved` setzt das Flag zurück, wenn das Schreiben fehlschlägt.
 - **Ablauf:** `main.ts` öffnet den Speicher und lädt die Welt, bevor die Schleife startet. Danach speichert das Spiel alle 30 Sekunden (`AUTOSAVE_SECONDS`), beim Verstecken des Tabs und beim Verlassen. Schreibvorgänge laufen nacheinander, damit sich Stände nicht überholen.
 - **Spielstart:** Der Spieler wird an der gespeicherten x/z-Position auf den obersten festen Block gesetzt, die gespeicherte Höhe wird nicht verwendet. Der Spawnpunkt für den Tod bleibt der ursprüngliche.
-- **Generatorversion:** Weicht sie ab, meldet das Spiel es. Unveränderte Bereiche entstehen dann mit dem aktuellen Generator, an Übergängen zu geänderten Bereichen kann das sichtbare Nähte geben. Die Regeln aus „Weltgenerierung“ gelten unverändert.
+- **Generatorversion je Chunk (D4):** Jeder Chunk wird mit der Version erzeugt, mit der er zum ersten Mal entstand. Dieser Wert steht im Welt-Index (eigene Ablage `generated`, nur eine Zahl je Chunk) und wird beim Wiederladen verwendet. Die Generatoren früherer Versionen bleiben in `src/world/GeneratorVersions.ts` eingefroren (`legacy/ReliefV5.ts`). Welten ohne Index (vor diesem Update) erzeugen Gelände ab dem Update mit der aktuellen Version. Eine unbekannte Version wirft einen Fehler.
 - **Grenzen:** Beim Start werden alle gespeicherten Chunks in den Arbeitsspeicher geladen (je 64 KB unkomprimiert). Für große Welten fehlen Kompression oder Nachladen aus IndexedDB.
 - Tiere und Licht werden nicht gespeichert (siehe [DECISIONS.md](DECISIONS.md), L5).
 

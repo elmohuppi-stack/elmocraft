@@ -11,6 +11,8 @@ export class Chunk {
    */
   placed = new Set<number>();
   state: 'generating' | 'ready' = 'generating';
+  /** Generatorversion, mit der dieser Chunk erzeugt wird (siehe D4). */
+  genVersion = 0;
   /** Fehlgeschlagene Erzeugungsversuche (Worker-Fehler, Phase 0 B6). */
   genAttempts = 0;
   /** Fehlgeschlagene Meshing-Versuche. */

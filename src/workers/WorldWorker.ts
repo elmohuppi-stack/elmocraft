@@ -2,7 +2,7 @@ import { TerrainGenerator } from '../world/TerrainGenerator';
 import { collectBuffers, meshChunk } from '../meshing/GreedyMesher';
 
 export type WorkerRequest =
-  | { type: 'gen'; id: number; seed: string; cx: number; cz: number }
+  | { type: 'gen'; id: number; seed: string; cx: number; cz: number; version: number }
   | { type: 'mesh'; id: number; padded: Uint16Array; light: Uint8Array };
 
 const ctx = self as unknown as {
@@ -11,12 +11,13 @@ const ctx = self as unknown as {
 };
 
 let gen: TerrainGenerator | null = null;
-let genSeed = '';
+let genKey = '';
 
 ctx.onmessage = (e) => {
   const m = e.data;
   if (m.type === 'gen') {
-    if (!gen || genSeed !== m.seed) { gen = new TerrainGenerator(m.seed); genSeed = m.seed; }
+    const key = `${m.seed}|${m.version}`;
+    if (!gen || genKey !== key) { gen = new TerrainGenerator(m.seed, m.version); genKey = key; }
     const blocks = gen.generateChunk(m.cx, m.cz);
     ctx.postMessage({ type: 'gen', id: m.id, blocks }, [blocks.buffer]);
   } else {
