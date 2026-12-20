@@ -1,3 +1,4 @@
+import { localX, localZ } from '../core/RenderOrigin';
 import { BoxGeometry, Mesh, MeshLambertMaterial, Scene } from 'three';
 
 /** Bruchstücke beim Abbauen: kleine Würfel in der Farbe des Blocks, die kurz fliegen und dann verschwinden. */
@@ -12,6 +13,10 @@ interface Particle {
   mesh: Mesh;
   vel: [number, number, number];
   life: number;
+  /** Position in Welt-Koordinaten; die Darstellung wird daraus jede Frame berechnet. */
+  x: number;
+  y: number;
+  z: number;
 }
 
 function materialFor(color: number): MeshLambertMaterial {
@@ -32,10 +37,12 @@ export class BreakParticles {
   burst(x: number, y: number, z: number, color: number, count = 10): void {
     for (let i = 0; i < count && this.list.length < PARTICLE_CAP; i++) {
       const mesh = new Mesh(geometry, materialFor(color));
-      mesh.position.set(x + (Math.random() - 0.5) * 0.6, y + (Math.random() - 0.5) * 0.6, z + (Math.random() - 0.5) * 0.6);
+      const px = x + (Math.random() - 0.5) * 0.6, py = y + (Math.random() - 0.5) * 0.6, pz = z + (Math.random() - 0.5) * 0.6;
+      mesh.position.set(localX(px), py, localZ(pz));
       this.scene.add(mesh);
       this.list.push({
         mesh,
+        x: px, y: py, z: pz,
         vel: [(Math.random() - 0.5) * 3, 1 + Math.random() * 2.5, (Math.random() - 0.5) * 3],
         life: PARTICLE_LIFE,
       });
@@ -51,9 +58,10 @@ export class BreakParticles {
         continue;
       }
       p.vel[1] -= GRAVITY * dt;
-      p.mesh.position.x += p.vel[0] * dt;
-      p.mesh.position.y += p.vel[1] * dt;
-      p.mesh.position.z += p.vel[2] * dt;
+      p.x += p.vel[0] * dt;
+      p.y += p.vel[1] * dt;
+      p.z += p.vel[2] * dt;
+      p.mesh.position.set(localX(p.x), p.y, localZ(p.z));
     }
   }
 

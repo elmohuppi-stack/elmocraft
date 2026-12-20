@@ -4,6 +4,8 @@ import {
   FAR_BLOCK_CHUNKS, FAR_CHUNKS, FAR_STEP, SEA_LEVEL,
 } from '../core/Config';
 import { Biome, SNOW_LINE, TerrainGenerator } from './TerrainGenerator';
+import { chunksPerSide, wrap } from './Torus';
+import { localX, localZ } from '../core/RenderOrigin';
 
 /**
  * Fernsicht als Detailstufen: Gelände ohne Blöcke, nur als Höhenfläche aus der Höhenformel des Generators.
@@ -51,6 +53,9 @@ interface Block {
   mesh: Mesh;
   pos: Float32Array;
   col: Float32Array;
+  /** Ursprung des Stücks in Welt-Blöcken (nicht verpackt, darf über den Rand zeigen). */
+  ox: number;
+  oz: number;
 }
 
 /** Eine Detailstufe: Stücke aus Höhenproben, die um den Spieler gehalten werden. */
@@ -81,7 +86,18 @@ class FarLayer {
 
   /** Ob ein Chunk in einem fertigen Stück dieser Stufe liegt. */
   has(cx: number, cz: number): boolean {
-    return this.blocks.has(`${Math.floor(cx / this.blockChunks)},${Math.floor(cz / this.blockChunks)}`);
+    return this.blocks.has(this.keyFor(Math.floor(cx / this.blockChunks), Math.floor(cz / this.blockChunks)));
+  }
+
+  /** Schlüssel eines Stücks, verpackt auf dem Torus: Stücke, die um eine Welt-Länge verschoben sind, sind dasselbe. */
+  private keyFor(bx: number, bz: number): string {
+    const nb = chunksPerSide() / this.blockChunks;
+    return `${wrap(bx, nb)},${wrap(bz, nb)}`;
+  }
+
+  /** Stellt alle Stücke relativ zum Bezugspunkt auf (siehe RenderOrigin). */
+  place(): void {
+    for (const b of this.blocks.values()) b.mesh.position.set(localX(b.ox), 0, localZ(b.oz));
   }
 
   update(pcx: number, pcz: number, cover: Cover | null): void {
@@ -93,34 +109,37 @@ class FarLayer {
     const rKey = `${r.minBx},${r.maxBx},${r.minBz},${r.maxBz}`;
     if (rKey !== this.rangeKey) {
       this.rangeKey = rKey;
+      // Stücke im Bereich, verpackt auf dem Torus: am Rand der Welt stimmen so die Schlüssel überein
+      const want = new Set<string>();
+      for (let bz = r.minBz; bz <= r.maxBz; bz++) {
+        for (let bx = r.minBx; bx <= r.maxBx; bx++) want.add(this.keyFor(bx, bz));
+      }
       for (const [key, block] of this.blocks) {
-        const [bx, bz] = key.split(',').map(Number);
-        if (bx < r.minBx || bx > r.maxBx || bz < r.minBz || bz > r.maxBz) {
-          this.scene.remove(block.mesh);
-          block.mesh.geometry.dispose();
-          this.blocks.delete(key);
-          this.version++;
-        }
+        if (want.has(key)) continue;
+        this.scene.remove(block.mesh);
+        block.mesh.geometry.dispose();
+        this.blocks.delete(key);
+        this.version++;
       }
       const cx = (r.minBx + r.maxBx) / 2, cz = (r.minBz + r.maxBz) / 2;
       const q: { bx: number; bz: number; d: number }[] = [];
       for (let bz = r.minBz; bz <= r.maxBz; bz++) for (let bx = r.minBx; bx <= r.maxBx; bx++) {
-        if (!this.blocks.has(`${bx},${bz}`)) q.push({ bx, bz, d: (bx - cx) ** 2 + (bz - cz) ** 2 });
+        if (!this.blocks.has(this.keyFor(bx, bz))) q.push({ bx, bz, d: (bx - cx) ** 2 + (bz - cz) ** 2 });
       }
       q.sort((a, b) => a.d - b.d);
       this.queue = q;
     }
     for (let i = 0; i < BUILD_PER_FRAME && this.queue.length > 0; i++) {
       const { bx, bz } = this.queue.shift()!;
-      if (!this.blocks.has(`${bx},${bz}`)) this.build(bx, bz, cover);
+      if (!this.blocks.has(this.keyFor(bx, bz))) this.build(bx, bz, cover);
     }
     // Fertige Stücke mit Ausschnitt neu indizieren, wenn die andere Stufe sich geändert hat.
     const cKey = cover ? `${cover.version}` : '-';
     if (cKey !== this.coverKey) {
       this.coverKey = cKey;
-      for (const [key, block] of this.blocks) {
-        const [bx, bz] = key.split(',').map(Number);
-        block.mesh.geometry.setIndex(new BufferAttribute(this.indexFor(bx, bz, cover), 1));
+      for (const block of this.blocks.values()) {
+        const idx = this.indexFor(block.ox / this.blockWorld, block.oz / this.blockWorld, cover);
+        block.mesh.geometry.setIndex(new BufferAttribute(idx, 1));
       }
     }
   }
@@ -148,12 +167,13 @@ class FarLayer {
     const { v, step } = this;
     const pos = new Float32Array(v * v * 3);
     const col = new Float32Array(v * v * 3);
+    const ox = bx * this.blockWorld, oz = bz * this.blockWorld;
     for (let j = 0; j < v; j++) {
       for (let i = 0; i < v; i++) {
-        const wx = bx * this.blockWorld + i * step, wz = bz * this.blockWorld + j * step;
-        const { y, color } = farColumn(this.gen.columnInfo(wx, wz));
+        // Der Generator rechnet mit Koordinaten auf dem Torus; die Eckpunkte selbst liegen lokal zum Stück
+        const { y, color } = farColumn(this.gen.columnInfo(wrap(ox + i * step), wrap(oz + j * step)));
         const p = (j * v + i) * 3;
-        pos[p] = wx; pos[p + 1] = this.sink ? y : y + FAR_SINK; pos[p + 2] = wz;
+        pos[p] = i * step; pos[p + 1] = this.sink ? y : y + FAR_SINK; pos[p + 2] = j * step;
         col[p] = color[0]; col[p + 1] = color[1]; col[p + 2] = color[2];
       }
     }
@@ -163,8 +183,9 @@ class FarLayer {
     geometry.setIndex(new BufferAttribute(this.indexFor(bx, bz, cover), 1));
     geometry.computeVertexNormals();
     const mesh = new Mesh(geometry, this.material);
+    mesh.position.set(localX(ox), 0, localZ(oz));
     this.scene.add(mesh);
-    this.blocks.set(`${bx},${bz}`, { mesh, pos, col });
+    this.blocks.set(this.keyFor(bx, bz), { mesh, pos, col, ox, oz });
     this.version++;
   }
 }
@@ -182,6 +203,12 @@ export class FarTerrain {
     this.inner = new FarLayer(scene, gen, material, FAR_STEP, FAR_BLOCK_CHUNKS, FAR_CHUNKS, true);
     // Außen ohne Absenkung: die Stufe liegt ohnehin weit weg und die Kante wird vom Nebel verschluckt.
     this.outer = new FarLayer(scene, gen, material, FAR2_STEP, FAR2_BLOCK_CHUNKS, FAR2_CHUNKS, false);
+  }
+
+  /** Stellt die Fernsicht relativ zum Bezugspunkt auf. */
+  place(): void {
+    this.inner.place();
+    this.outer.place();
   }
 
   setFog(color: [number, number, number], near: number, far: number): void {

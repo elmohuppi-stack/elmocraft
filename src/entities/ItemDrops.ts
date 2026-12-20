@@ -1,3 +1,5 @@
+import { localX, localZ } from '../core/RenderOrigin';
+import { shortestDelta, wrap } from '../world/Torus';
 import { BoxGeometry, DataTexture, Mesh, MeshLambertMaterial, NearestFilter, Scene } from 'three';
 import { BlockRegistry, isPlaceable } from '../blocks/BlockRegistry';
 import { generateTile, TILE_SIZE } from '../blocks/TextureAtlas';
@@ -59,7 +61,7 @@ export class ItemDrops {
   spawn(stack: ItemStack, x: number, y: number, z: number, velocity: [number, number, number] = [0, 0, 0], delay = 0.5): void {
     if (!hasItem(stack.key)) return;
     const body = new VoxelBody(SIZE, SIZE);
-    body.pos = [x, y, z];
+    body.pos = [wrap(x), y, wrap(z)];
     body.vel = [...velocity];
     const mesh = new Mesh(geometry, materialFor(stack.key));
     this.scene.add(mesh);
@@ -88,11 +90,11 @@ export class ItemDrops {
         }
         b.sweep(dt, this.world);
       }
-      d.mesh.position.set(b.pos[0], b.pos[1] + SIZE / 2 + 0.05 * Math.sin(d.age * 3), b.pos[2]);
+      d.mesh.position.set(localX(b.pos[0]), b.pos[1] + SIZE / 2 + 0.05 * Math.sin(d.age * 3), localZ(b.pos[2]));
       d.mesh.rotation.y = d.age * 2;
 
       if (d.delay > 0) continue;
-      const dx = b.pos[0] - px, dy = b.pos[1] + SIZE / 2 - (py + 0.9), dz = b.pos[2] - pz;
+      const dx = shortestDelta(px, b.pos[0]), dy = b.pos[1] + SIZE / 2 - (py + 0.9), dz = shortestDelta(pz, b.pos[2]);
       if (dx * dx + dy * dy + dz * dz > PICKUP_RANGE * PICKUP_RANGE) continue;
       const rest = inv.add({ ...d.stack });
       if (rest) d.stack = rest;

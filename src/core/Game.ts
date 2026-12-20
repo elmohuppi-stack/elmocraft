@@ -1,3 +1,4 @@
+import { setRenderOrigin } from './RenderOrigin';
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
 import { BlockRegistry, dropKeys, TREE_WOOD } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
@@ -497,6 +498,9 @@ export class Game {
       }
     }
     inp.endFrame();
+    // Bezugspunkt für die Darstellung ist der Spieler: alles, was gezeichnet wird, liegt relativ dazu
+    setRenderOrigin(p.pos[0], p.pos[2]);
+    this.chunks.placeMeshes();
 
     // Solange das Menü offen ist (Maus nicht gefangen, kein Inventar), steht die Welt still
     const paused = !inp.locked && !this.screens.isOpen;
@@ -522,7 +526,7 @@ export class Game {
     this.hud.setBreak(this.interaction.breakRatio);
     this.hud.setStats(this.survival.health, this.survival.hunger);
 
-    this.camera.position.set(p.pos[0], p.pos[1] + p.eyeHeight, p.pos[2]);
+    this.camera.position.set(0, p.pos[1] + p.eyeHeight, 0);
     this.camera.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
     this.renderer.render(this.scene, this.camera);
 

@@ -1,3 +1,5 @@
+import { localX, localZ } from '../core/RenderOrigin';
+import { nearTo, shortestDelta, wrap } from '../world/Torus';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Scene } from 'three';
 import { FOLIAGE, IS_SOLID } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
@@ -171,7 +173,7 @@ export class Hostile extends VoxelBody {
   /** Schaden aus Richtung des Angreifers: der Gegner wird zurückgestoßen und blinkt rot. Gibt true zurück, wenn er tot ist. */
   hurt(amount: number, fromX: number, fromZ: number): boolean {
     this.hp -= amount;
-    const dx = this.pos[0] - fromX, dz = this.pos[2] - fromZ;
+    const dx = shortestDelta(fromX, this.pos[0]), dz = shortestDelta(fromZ, this.pos[2]);
     const len = Math.hypot(dx, dz) || 1;
     this.dir = [dx / len, dz / len];
     this.stagger = STAGGER_SECONDS;
@@ -195,7 +197,7 @@ export class Hostile extends VoxelBody {
       }
     }
 
-    const dx = px - this.pos[0], dz = pz - this.pos[2];
+    const dx = shortestDelta(this.pos[0], px), dz = shortestDelta(this.pos[2], pz);
     const dist = Math.hypot(dx, dz);
     let speed = 0;
     let melee = false;
@@ -239,7 +241,7 @@ export class Hostile extends VoxelBody {
 
     // Steckt der Gegner fest, springt er hoch; beim Umherirren wählt er eine neue Richtung
     if (speed > 0 && this.stagger <= 0) {
-      const moved = Math.hypot(this.pos[0] - startX, this.pos[2] - startZ);
+      const moved = Math.hypot(shortestDelta(startX, this.pos[0]), shortestDelta(startZ, this.pos[2]));
       if (moved < speed * dt * 0.4) {
         if (this.onGround) this.vel[1] = JUMP;
         if (this.wandering) this.chooseWander();
@@ -269,8 +271,8 @@ export class Hostile extends VoxelBody {
     this.wanderTimer = this.wandering ? 2 + Math.random() * 2 : 2 + Math.random() * 3;
   }
 
-  private syncGroup(): void {
-    this.group.position.set(this.pos[0], this.pos[1], this.pos[2]);
+  syncGroup(): void {
+    this.group.position.set(localX(this.pos[0]), this.pos[1], localZ(this.pos[2]));
     this.group.rotation.y = Math.atan2(this.dir[0], this.dir[1]);
   }
 }
@@ -314,7 +316,7 @@ export class Hostiles {
 
   /** Ist ein Gegner im Umkreis (horizontal) um den Punkt? */
   nearby(px: number, pz: number, radius: number): boolean {
-    return this.list.some((h) => Math.hypot(h.pos[0] - px, h.pos[2] - pz) <= radius);
+    return this.list.some((h) => Math.hypot(shortestDelta(px, h.pos[0]), shortestDelta(pz, h.pos[2])) <= radius);
   }
 
   /**
@@ -332,7 +334,7 @@ export class Hostiles {
       for (let i = 0; i < SPAWN_TRIES && this.list.length < HOSTILE_CAP; i++) this.trySpawn(px, pz, viewDistance, daylight);
     }
     for (const h of [...this.list]) {
-      if (Math.hypot(h.pos[0] - px, h.pos[2] - pz) > DESPAWN_DISTANCE) {
+      if (Math.hypot(shortestDelta(px, h.pos[0]), shortestDelta(pz, h.pos[2])) > DESPAWN_DISTANCE) {
         this.remove(h);
         continue;
       }
@@ -348,6 +350,7 @@ export class Hostiles {
         h.litSeconds = 0;
       }
       if (h.update(dt, this.world, px, py, pz)) this.hooks.onHitPlayer(h.spec.damage);
+      h.syncGroup();
       if (h.takeShot() && this.lineOfSight(h, px, py, pz)) {
         playSfx('place');
         this.hooks.onHitPlayer(h.spec.damage);
@@ -358,7 +361,7 @@ export class Hostiles {
   /** Freie Sicht vom Skelett zum Spieler: kein fester Block dazwischen. */
   private lineOfSight(h: Hostile, px: number, py: number, pz: number): boolean {
     const ox = h.pos[0], oy = h.pos[1] + h.height * 0.8, oz = h.pos[2];
-    const tx = px, ty = py + 1.2, tz = pz;
+    const tx = nearTo(ox, px), ty = py + 1.2, tz = nearTo(oz, pz);
     const len = Math.hypot(tx - ox, ty - oy, tz - oz);
     const steps = Math.ceil(len / 0.25);
     for (let i = 1; i < steps; i++) {
@@ -376,7 +379,7 @@ export class Hostiles {
       const hw = h.width / 2;
       const dist = rayBox(
         [ox, oy, oz], [dx, dy, dz],
-        [h.pos[0] - hw, h.pos[1], h.pos[2] - hw], [h.pos[0] + hw, h.pos[1] + h.height, h.pos[2] + hw],
+        [nearTo(ox, h.pos[0]) - hw, h.pos[1], nearTo(oz, h.pos[2]) - hw], [nearTo(ox, h.pos[0]) + hw, h.pos[1] + h.height, nearTo(oz, h.pos[2]) + hw],
         maxDist,
       );
       if (dist !== null && (!best || dist < best.dist)) best = { hostile: h, dist };
@@ -410,7 +413,7 @@ export class Hostiles {
     if (maxR <= SPAWN_MIN) return;
     const a = Math.random() * Math.PI * 2;
     const r = SPAWN_MIN + Math.random() * (maxR - SPAWN_MIN);
-    const x = Math.floor(px + Math.cos(a) * r), z = Math.floor(pz + Math.sin(a) * r);
+    const x = wrap(Math.floor(px + Math.cos(a) * r)), z = wrap(Math.floor(pz + Math.sin(a) * r));
     if (!this.world.isLoadedAt(x, z)) return;
     // Gleichmäßig eine von mehreren möglichen Standflächen wählen (Reservoir-Auswahl mit einem Element)
     let found = -1, seen = 0;

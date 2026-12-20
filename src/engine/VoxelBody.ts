@@ -1,5 +1,6 @@
 import { BOXES, IS_SOLID, type Box } from '../blocks/BlockRegistry';
 import type { World } from '../world/World';
+import { wrap } from '../world/Torus';
 
 const EPS = 1e-4;
 
@@ -34,6 +35,9 @@ export class VoxelBody {
       this.moveAxis(2, this.vel[2] * sdt, world);
       this.moveAxis(1, this.vel[1] * sdt, world);
     }
+    // Auf dem Torus wiederholt sich die Welt in X und Z: die Position bleibt im Umfang
+    this.pos[0] = wrap(this.pos[0]);
+    this.pos[2] = wrap(this.pos[2]);
   }
 
   /** Überlappt der Körper an dieser Position einen festen Block? */
