@@ -1,0 +1,13 @@
+[package]
+name = "elmo_kern"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Weltkern von elmocraft: deterministische Ganzzahl-Funktionen, nativ und als WebAssembly"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
