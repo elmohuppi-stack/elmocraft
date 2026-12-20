@@ -210,6 +210,9 @@ describe('Statik in echtem Gelände', () => {
       let y = CHUNK_HEIGHT - 1;
       while (y > 0 && w.getBlock(x, y, z) === BlockType.AIR) y--;
       if (w.getBlock(x, y, z) === BlockType.WATER) continue;
+      // Nur fester Boden als Untergrund: Laub trägt nicht
+      const ground = w.getBlock(x, y, z);
+      if (ground !== BlockType.STONE && ground !== BlockType.DIRT && ground !== BlockType.GRASS) continue;
       let cave = false;
       for (let yy = y - 1; yy > 0; yy--) if (w.getBlock(x, yy, z) === BlockType.AIR) cave = true;
       if (cave) spot = [x, y + 1, z];

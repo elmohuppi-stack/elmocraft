@@ -6,10 +6,10 @@ import { Biome, SNOW_LINE } from '../../src/world/TerrainGenerator';
 
 describe('Fernsicht', () => {
   it('Ozean ist Wasser, Gipfel über der Schneegrenze sind Schnee', () => {
-    const ocean = farColumn({ height: SEA_LEVEL - 5, biome: Biome.GRASSLAND });
+    const ocean = farColumn({ height: SEA_LEVEL - 5, biome: Biome.GRASSLAND, relief: 'flach' });
     expect(ocean.color[2]).toBeGreaterThan(ocean.color[0]); // blau
     expect(ocean.y).toBeCloseTo(SEA_LEVEL + 0.6);
-    const peak = farColumn({ height: SNOW_LINE + 5, biome: Biome.MOUNTAINS });
+    const peak = farColumn({ height: SNOW_LINE + 5, biome: Biome.MOUNTAINS, relief: 'hochgebirge' });
     expect(peak.color).toEqual([0.95, 0.96, 1]);
   });
 
