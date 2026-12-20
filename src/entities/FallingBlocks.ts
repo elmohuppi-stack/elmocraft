@@ -1,5 +1,6 @@
 import { BoxGeometry, Mesh, MeshLambertMaterial, Scene } from 'three';
 import { IS_SOLID } from '../blocks/BlockRegistry';
+import { BlockType } from '../blocks/BlockTypes';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import type { World } from '../world/World';
 
@@ -29,6 +30,8 @@ export class FallingBlocks {
     private scene: Scene | null,
     private world: World,
     private colorOf: (id: number) => number = () => 0x9a8a6a,
+    /** Ein Block, der beim Landen verdrängt wird (z. B. eine Fackel), wird hier gemeldet, damit er nicht verschwindet. */
+    private onDisplaced: (id: number, x: number, y: number, z: number) => void = () => {},
   ) {}
 
   get count(): number {
@@ -77,8 +80,10 @@ export class FallingBlocks {
     this.items = [];
   }
 
+  /** Nur ein fertig erzeugter Chunk zählt. Ein Chunk im Aufbau hat noch keine Blöcke. */
   private hasChunk(x: number, z: number): boolean {
-    return this.world.getChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))?.blocks !== undefined;
+    const c = this.world.getChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
+    return !!c && c.state === 'ready' && !!c.blocks;
   }
 
   /** Darf der Block eine Zelle tiefer fallen? Ja über Luft und Wasser, nein auf massivem Block oder am Boden. */
@@ -92,6 +97,9 @@ export class FallingBlocks {
   private land(f: Falling): void {
     let y = f.y;
     while (y < CHUNK_HEIGHT - 1 && IS_SOLID[this.world.getBlock(f.x, y, f.z)] === 1) y++;
+    // Nicht massive Blöcke (Fackel, Wasser) an der Landestelle werden ersetzt: sie melden sich vorher
+    const displaced = this.world.getBlock(f.x, y, f.z);
+    if (displaced !== BlockType.AIR) this.onDisplaced(displaced, f.x, y, f.z);
     this.world.applyCommand({ kind: 'setBlock', x: f.x, y, z: f.z, id: f.id });
     if (f.mesh && this.scene) this.scene.remove(f.mesh);
   }

@@ -17,5 +17,9 @@ export const LEGACY_CHUNK_HEIGHT = 128;
 export const SEA_LEVEL = 42;
 export const GENERATOR_VERSION = 5;
 export const DEFAULT_VIEW_DISTANCE = 6;
-/** Sekunden zwischen automatischen Speicherungen. */
-export const AUTOSAVE_SECONDS = 30;
+/**
+ * Sekunden zwischen den Prüfungen des Autosaves. Gespeichert wird nur, wenn sich seit dem letzten
+ * Speichern etwas geändert hat (Welt oder Spielerstand). Kurz genug, damit ein Schließen der Seite
+ * höchstens wenige Sekunden Arbeit kostet (Phase 0, B5).
+ */
+export const AUTOSAVE_SECONDS = 2;

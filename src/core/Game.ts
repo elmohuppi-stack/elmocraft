@@ -1,5 +1,5 @@
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three';
-import { BlockRegistry, TREE_WOOD } from '../blocks/BlockRegistry';
+import { BlockRegistry, dropKeys, TREE_WOOD } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { Hints } from '../gameplay/Hints';
 import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, FAR2_BLOCKS, GENERATOR_VERSION } from './Config';
@@ -88,6 +88,8 @@ export class Game {
   private persistence: WorldPersistence | null = null;
   /** Bett, auf dem man nach dem Tod erscheint (null = am Spawnpunkt). */
   private bedSpawn: BedPos | null = null;
+  /** Spielerstand, wie er beim letzten Speichern gesichert wurde (für den Autosave). */
+  private savedSignature = '';
 
   constructor(canvas: HTMLCanvasElement, readonly seed: string, viewDistance = DEFAULT_VIEW_DISTANCE) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -107,7 +109,10 @@ export class Game {
     });
     this.drops = new ItemDrops(this.scene, this.world);
     this.fx = new BreakParticles(this.scene);
-    this.falling = new FallingBlocks(this.scene, this.world, (id) => tileAverageColor(BlockRegistry.get(id).tiles.side));
+    this.falling = new FallingBlocks(
+      this.scene, this.world, (id) => tileAverageColor(BlockRegistry.get(id).tiles.side),
+      (id, x, y, z) => this.dropDisplaced(id, x, y, z),
+    );
     attachStability(this.world, (blocks) => this.onCollapse(blocks));
     this.hints = new Hints((text) => this.hud.notify(text), typeof localStorage !== 'undefined' ? localStorage : null);
     this.world.onCommand((cmd, applied) => {
@@ -154,7 +159,7 @@ export class Game {
     const meta = await p.load();
     this.setGameMode(meta ? parseGameMode(meta.gameMode) : requested);
     if (meta) this.applyMeta(meta);
-    setInterval(() => void this.save(), AUTOSAVE_SECONDS * 1000);
+    setInterval(() => this.autosaveTick(), AUTOSAVE_SECONDS * 1000);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) void this.save();
     });
@@ -162,12 +167,10 @@ export class Game {
     return meta;
   }
 
-  /** Speichert veränderte Chunks, Block-Entities, Inventar und Spielerstand. Fehler werden gemeldet, das Spiel läuft weiter. */
-  save(): Promise<void> {
-    // Vor dem ersten Spawn ist die Position noch nicht sinnvoll: nichts überschreiben
-    if (!this.persistence || !this.spawned) return Promise.resolve();
+  /** Spielerstand, wie er gespeichert wird. */
+  private playerSnapshot(): PlayerSave {
     const pl = this.player;
-    const player: PlayerSave = {
+    return {
       x: pl.pos[0],
       z: pl.pos[2],
       yaw: pl.yaw,
@@ -178,6 +181,23 @@ export class Game {
       bed: this.bedSpawn,
       armor: this.armor.slots.map((s) => (s ? { ...s } : null)),
     };
+  }
+
+  /** Speichert nur, wenn sich seit dem letzten Speichern etwas geändert hat (Welt oder Spielerstand). */
+  private autosaveTick(): void {
+    if (!this.persistence || !this.spawned) return;
+    const player = this.playerSnapshot();
+    const signature = JSON.stringify(player);
+    if (signature === this.savedSignature && !this.world.hasDirty()) return;
+    void this.save();
+  }
+
+  /** Speichert veränderte Chunks, Block-Entities, Inventar und Spielerstand. Fehler werden gemeldet, das Spiel läuft weiter. */
+  save(): Promise<void> {
+    // Vor dem ersten Spawn ist die Position noch nicht sinnvoll: nichts überschreiben
+    if (!this.persistence || !this.spawned) return Promise.resolve();
+    const player = this.playerSnapshot();
+    this.savedSignature = JSON.stringify(player);
     return this.persistence.save(player, this.day.time, this.gameMode).catch(() => this.hud.notify('Speichern fehlgeschlagen'));
   }
 
@@ -275,6 +295,11 @@ export class Game {
         bursts++;
       }
     }
+  }
+
+  /** Ein Block, den ein fallender Block beim Landen ersetzt, fällt als Item in die Welt (Phase 0, B4). */
+  private dropDisplaced(id: number, x: number, y: number, z: number): void {
+    for (const key of dropKeys(id)) this.drops.spawn(makeStack(key, 1), x + 0.5, y + 0.5, z + 0.5, [0, 1, 0], 0.5);
   }
 
   private onBroken(x: number, y: number, z: number, id: number, drops: ItemStack[]): void {

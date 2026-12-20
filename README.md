@@ -45,6 +45,7 @@ URL-Parameter:
 
 - [Vision und Spielidee](docs/VISION.md) – was das Spiel sein soll und warum
 - [Projektplan](docs/PLAN.md) – MVP-Umfang, Sprints, Risiken, nächste Schritte
+- [Roadmap](docs/ROADMAP.md) – Reihenfolge für Fehlerbehebung und Weiterentwicklung
 - [Umsetzung](docs/IMPLEMENTATION.md) – Architektur und technische Entscheidungen des Prototyps
 - [Entscheidungsvorlage](docs/DECISIONS.md) – offene Entscheidungen vor Sprint 5 (Licht, Item-Modell, Gegner)
 

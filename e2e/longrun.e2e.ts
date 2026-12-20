@@ -35,7 +35,7 @@ test(`Speicherverbrauch bleibt über ${MINUTES} Minuten stabil`, async ({ page }
   page.on('pageerror', (e) => errors.push(e.message));
 
   await page.goto('/?seed=langzeit');
-  await page.waitForFunction(() => (window as any).__game?.ready === true, null, { timeout: 120_000 });
+  await page.waitForFunction(() => (window as any).game?.ready === true, null, { timeout: 120_000 });
 
   const cdp = await page.context().newCDPSession(page);
   const MB = (bytes: number) => Math.round((bytes / 1048576) * 10) / 10;
@@ -48,7 +48,7 @@ test(`Speicherverbrauch bleibt über ${MINUTES} Minuten stabil`, async ({ page }
   };
 
   // Spieler fliegen lassen, damit er nicht an der Physik über ungeladenen Chunks hängen bleibt
-  await page.evaluate(() => { (window as any).__game.player.flying = true; });
+  await page.evaluate(() => { (window as any).game.player.flying = true; });
 
   const samples: Sample[] = [];
   const start = Date.now();
@@ -61,7 +61,7 @@ test(`Speicherverbrauch bleibt über ${MINUTES} Minuten stabil`, async ({ page }
     const x = Math.cos(angle) * RADIUS;
     const z = Math.sin(angle) * RADIUS;
     await page.evaluate(({ x, z }) => {
-      const p = (window as any).__game.player;
+      const p = (window as any).game.player;
       p.pos[0] = x;
       p.pos[1] = 125; // über dem Gelände, Flug statt Fall
       p.pos[2] = z;
@@ -72,7 +72,7 @@ test(`Speicherverbrauch bleibt über ${MINUTES} Minuten stabil`, async ({ page }
     if (elapsed >= nextSample) {
       nextSample += SAMPLE_EVERY_S;
       const s = await page.evaluate(() => {
-        const g = (window as any).__game;
+        const g = (window as any).game;
         return {
           chunks: g.world.chunks.size as number,
           meshed: g.chunks.stats.meshed as number,

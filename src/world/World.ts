@@ -118,6 +118,13 @@ export class World {
     }
   }
 
+  /** Gibt es seit dem letzten Speichern Änderungen? Anders als `collectDirty` verändert das nichts. */
+  hasDirty(): boolean {
+    for (const c of this.chunks.values()) if (c.modified && c.saveDirty && c.blocks && c.state === 'ready') return true;
+    for (const e of this.saved.values()) if (e.dirty) return true;
+    return false;
+  }
+
   get savedCount(): number {
     return this.saved.size;
   }
