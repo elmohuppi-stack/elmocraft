@@ -10,6 +10,8 @@ Das Spiel erinnert erkennbar an Minecraft, soll aber nicht wie Minecraft aussehe
 
 ## Leitentscheidung
 
+**Neue Richtung (20.12.2026):** elmocraft wird eine hierarchisch simulierte, prozedurale Voxel-Welt. Die Browser-Version ist ein Labor für dieses Weltmodell, die Welt ist ein Torus. Details, Plattform und Schritte stehen in [RICHTUNG.md](RICHTUNG.md). Der Rest dieses Dokuments beschreibt die Spielidee des Prototyps.
+
 Wir bauen **keine Minecraft-Kopie mit möglichst vielen Funktionen**. Zuerst entsteht eine technisch solide Voxel-Engine. Darauf wächst ein schönes, abwechslungsreiches Survival- und Exploration-Spiel. Die Engine muss Erweiterungen erlauben, ohne dass die Grundlagen neu geschrieben werden. Dazu gehört: Die Welt wird nur über eine zentrale Command-Schicht verändert. So sind Physik, Wasser und gemeinsames Spielen später ohne Umbau des Kerns möglich.
 
 ## Eckdaten
@@ -21,7 +23,7 @@ Wir bauen **keine Minecraft-Kopie mit möglichst vielen Funktionen**. Zuerst ent
 | Grafik | Stilisiertes Voxel / Low Poly |
 | Technik | TypeScript, Three.js, WebGL 2, Vite |
 | Plattform | Desktop-Browser |
-| Welt | Prozedural, seed-basiert, theoretisch unbegrenzt |
+| Welt | Prozedural, seed-basiert, Torus: wiederholt sich in X und Z nach 2²² Blöcken (1 Block = 1 m, etwa 4 194 km), höchstens ebenso hoch (siehe [RICHTUNG.md](RICHTUNG.md), R2, R6 bis R8) |
 | Modus | Singleplayer zuerst, Koop im Browser als späterer Ausbau (siehe [FEATURE-IDEEN.md](FEATURE-IDEEN.md), F20) |
 | Speicherung | Lokal im Browser (IndexedDB) |
 | Monetarisierung | Keine |
@@ -87,4 +89,4 @@ Am Anfang sollte es einfach etwas Minecraft-ähnliches werden. Beim Nachdenken h
 
 **Spieldesign.** Der Fortschritt soll gut in die Welt eingebunden sein und sich nicht überspringen lassen. Wer ein Werkzeug haben will, muss das Material finden, das es braucht. Bei Updates sollen neue Inhalte mit bestehenden Welten und Bauwerken zusammenpassen, statt sie zu entwerten. Die Inhalte sollen zum Entdecken einladen. Die riesige, prozedural erzeugte Welt bekommt dadurch einen Sinn, weil es auch abseits der Hauptwege etwas zu finden gibt. Ein gutes Onboarding führt Neulinge, ohne sie an die Hand zu nehmen. Das Spiel soll sich mit der Zeit weiterentwickeln, statt eine feste Liste abzuhaken.
 
-**Welt.** Denkbar sind mehrere Schichten schwebender Inseln in großer Höhe. Sie wären keine eigene Dimension, sondern Teil derselben Welt, die man über Türme, Wind oder Erkundung erreicht. Tiefliegende Höhlen könnten eigene Ökosysteme und Erze tragen. Der Nether wäre kein separater Raum, sondern ein Ort in der Welt, etwa eine vulkanische Region unter der Oberfläche oder an den Rändern. Wichtig ist außerdem, dass die Welt topologisch geschlossen bleibt: Was man am einen Ende verändert, hat Folgen am anderen, und es gibt keine künstlichen Grenzen oder Sprünge.
+**Welt.** Denkbar sind mehrere Schichten schwebender Inseln in großer Höhe. Sie wären keine eigene Dimension, sondern Teil derselben Welt, die man über Türme, Wind oder Erkundung erreicht. Tiefliegende Höhlen könnten eigene Ökosysteme und Erze tragen. Der Nether wäre kein separater Raum, sondern ein Ort in der Welt, etwa eine vulkanische Region unter der Oberfläche oder an den Rändern. Wichtig ist außerdem, dass die Welt topologisch geschlossen bleibt (entschieden: Torus, siehe [RICHTUNG.md](RICHTUNG.md)): Was man am einen Ende verändert, hat Folgen am anderen, und es gibt keine künstlichen Grenzen oder Sprünge.

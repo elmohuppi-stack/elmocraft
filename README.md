@@ -47,6 +47,7 @@ URL-Parameter:
 - [Projektplan](docs/PLAN.md) – MVP-Umfang, Sprints, Risiken, nächste Schritte
 - [Roadmap](docs/ROADMAP.md) – Reihenfolge für Fehlerbehebung und Weiterentwicklung
 - [Umsetzung](docs/IMPLEMENTATION.md) – Architektur und technische Entscheidungen des Prototyps
+- [Richtung](docs/RICHTUNG.md) – wohin das Projekt geht: Weltsimulation, Labor, Torus, Plattform
 - [Entscheidungsvorlage](docs/DECISIONS.md) – offene Entscheidungen vor Sprint 5 (Licht, Item-Modell, Gegner)
 
 ## Projektstruktur

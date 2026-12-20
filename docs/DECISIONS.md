@@ -211,3 +211,18 @@ Kosten: Gemessen in Tests mit rund 3000 gebauten Blöcken unter 1,5 s unter Voll
 | Bauen ist schwer zu lesen | Spieler sehen den Wert nicht | Statik-Ansicht wie in Valheim: Blöcke beim Bauen nach Restwert einfärben (grün bis rot). |
 
 Offen für die Bestätigung: die Reichweiten je Material, und ob Gelände (Sand, Kies) später einstürzen soll.
+
+## Richtung: Weltsimulation, Labor, Torus (20.12.2026)
+
+Entscheidung durch den Projektleiter, Begründung und Schritte in [RICHTUNG.md](RICHTUNG.md):
+
+1. **R1:** Die Browser-Version ist ein Labor für das Weltmodell. Neue Spielinhalte ruhen, bis das Weltmodell steht.
+2. **R2:** Die Welt ist ein Torus (X und Z wiederholen sich, Y offen). Ersetzt die Empfehlung „unbegrenzt“ aus D2.
+3. **R3:** Rust-Kern. Weltdaten, Generator, Licht, Meshing und Simulation in Rust, im Browser als WebAssembly. Später Renderer mit wgpu für Browser und Desktop.
+4. **R4:** Alte Welten werden nicht umgewandelt. Neu anfangen, der heutige Stand bleibt als Git-Tag „Prototyp 01“.
+5. **R5:** Chunk-Größe 16³ gegen 32³ wird gemessen, Entscheidung in Schritt 2.
+6. **R6:** Umfang des Torus 2²² = 4 194 304 Blöcke je Richtung.
+7. **R7:** Ein Block ist 1 m.
+8. **R8:** Die Welt ist höchstens so hoch wie breit: 2²² Blöcke, Y von −2²¹ bis 2²¹ − 1.
+
+A2 (Gitter ist die Wahrheit) bleibt gültig.
