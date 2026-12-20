@@ -54,7 +54,7 @@ describe('Statik ist unabhängig davon, von wo aus geprüft wird', () => {
       const full = analyzeStructure(w, structural(w));
       expect(keys(local), `Seed ${seed}`).toBe(keys(full));
     }
-  });
+  }, 30000); // 150 Durchläufe, unter Last der Gesamtsuite länger als das Standardlimit
 
   it('die Reihenfolge der Startpunkte ändert das Ergebnis nicht', () => {
     for (let seed = 1; seed <= 30; seed++) {

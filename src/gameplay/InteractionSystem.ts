@@ -1,7 +1,7 @@
 import { localX, localZ } from '../core/RenderOrigin';
 import { wrap } from '../world/Torus';
 import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Scene } from 'three';
-import { blockKey, DOOR_IDS, doorIdFor, IS_SOLID, IS_TARGETABLE, stairIdFor, toggledDoor } from '../blocks/BlockRegistry';
+import { blockKey, DOOR_IDS, doorId, doorIdFor, doorPartnerDy, doorState, IS_SOLID, IS_TARGETABLE, stairIdFor } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
 import type { InputManager } from '../engine/InputManager';
@@ -141,7 +141,7 @@ export class InteractionSystem {
         this.hooks.onStation(id, t.x, t.y, t.z);
         this.cooldown = 0.3;
       } else if (DOOR_IDS.has(id)) {
-        this.world.applyCommand({ kind: 'setBlock', x: t.x, y: t.y, z: t.z, id: toggledDoor(id) });
+        this.toggleDoor(t.x, t.y, t.z, id);
         playSfx('place');
         this.cooldown = 0.3;
       } else if (id === BlockType.CAMPFIRE && this.tryCook()) {
@@ -210,10 +210,25 @@ export class InteractionSystem {
       tool.durability -= 1;
       if (tool.durability <= 0) this.inv.set(this.selected, null);
     }
+    // Die andere Hälfte einer Tür verschwindet mit; das Item kommt nur einmal
+    const dy = doorPartnerDy(id);
+    if (dy !== 0 && doorPartnerDy(this.world.getBlock(x, y + dy, z)) === -dy) {
+      this.world.applyCommand({ kind: 'setBlock', x, y: y + dy, z, id: BlockType.AIR });
+    }
     this.world.applyCommand({ kind: 'setBlock', x, y, z, id: BlockType.AIR });
     this.hooks.onBroken(x, y, z, id, this.creative ? [] : drops);
     playSfx('break');
     this.resetBreak();
+  }
+
+  /** Schaltet eine Tür um: beide Hälften bekommen dieselbe neue Stellung. */
+  private toggleDoor(x: number, y: number, z: number, id: number): void {
+    const s = doorState(id);
+    if (!s) return;
+    const lowerY = s.top ? y - 1 : y;
+    const open = !s.open;
+    this.world.applyCommand({ kind: 'setBlock', x, y: lowerY, z, id: doorId({ along: s.along, open, top: false }) });
+    this.world.applyCommand({ kind: 'setBlock', x, y: lowerY + 1, z, id: doorId({ along: s.along, open, top: true }) });
   }
 
   private tryPlace(t: RayHit): void {
@@ -225,11 +240,19 @@ export class InteractionSystem {
     const placed = base === BlockType.STAIRS_N ? stairIdFor(this.player.yaw)
       : base === BlockType.DOOR_X ? doorIdFor(this.player.yaw) : base;
     const bx = t.x + t.nx, by = t.y + t.ny, bz = t.z + t.nz;
-    if (by < 0 || by >= CHUNK_HEIGHT) return;
-    const existing = this.world.getBlock(bx, by, bz);
-    if (existing !== BlockType.AIR && existing !== BlockType.WATER) return;
-    if (this.player.intersectsBlock(bx, by, bz) && IS_SOLID[placed]) return;
-    this.world.applyCommand({ kind: 'setBlock', x: bx, y: by, z: bz, id: placed, entity: entityKindFor(placed) });
+    // Eine Tür belegt zwei Blöcke: unten die gewählte Stellung, oben die obere Hälfte
+    const cells: [number, number, number, number][] = base === BlockType.DOOR_X
+      ? [[bx, by, bz, placed], [bx, by + 1, bz, doorId({ ...doorState(placed)!, top: true })]]
+      : [[bx, by, bz, placed]];
+    for (const [cx, cy, cz, id] of cells) {
+      if (cy < 0 || cy >= CHUNK_HEIGHT) return;
+      const existing = this.world.getBlock(cx, cy, cz);
+      if (existing !== BlockType.AIR && existing !== BlockType.WATER) return;
+      if (this.player.intersectsBlock(cx, cy, cz) && IS_SOLID[id]) return;
+    }
+    for (const [cx, cy, cz, id] of cells) {
+      this.world.applyCommand({ kind: 'setBlock', x: cx, y: cy, z: cz, id, entity: entityKindFor(id) });
+    }
     if (!this.creative) this.inv.consume(this.selected, 1);
     playSfx('place');
   }
@@ -257,7 +280,8 @@ export class InteractionSystem {
 
   /** Mittlere Maustaste: Block aus dem Inventar in die gewählte Hotbar-Zelle holen. */
   private pick(id: number): void {
-    const key = blockKey(id);
+    // Beide Türhälften gehören zum Item „Tür“
+    const key = DOOR_IDS.has(id) ? 'voxel:door' : blockKey(id);
     let j = -1;
     for (let i = 0; i < this.inv.size; i++) {
       if (this.inv.get(i)?.key === key) {

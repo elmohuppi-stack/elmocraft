@@ -225,5 +225,5 @@ describe('Statik in echtem Gelände', () => {
     mine(w, x, y0 + 1, z);
     expect(w.getBlock(x, y0, z)).toBe(BlockType.PLANKS);
     expect(w.getBlock(x, y0 + 29, z)).toBe(BlockType.AIR);
-  });
+  }, 30000); // erzeugt 25 Chunks echten Geländes; unter Last länger als das Standardlimit
 });

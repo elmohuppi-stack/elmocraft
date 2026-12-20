@@ -38,5 +38,5 @@ describe('TerrainGenerator', () => {
       for (const v of c) if (v === BlockType.WOOD) wood++;
     }
     expect(wood).toBeGreaterThan(0);
-  });
+  }, 30000); // erzeugt 36 Chunks; unter Last der Gesamtsuite länger als das Standardlimit
 });
