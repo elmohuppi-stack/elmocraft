@@ -57,3 +57,35 @@ describe('Fallende Blöcke', () => {
     expect(w.getBlock(8, 5, 8)).toBe(BlockType.SAND);
   });
 });
+
+describe('Fallende Blöcke: Phase 0, B4', () => {
+  it('geht nicht verloren, solange der Chunk unter ihm noch im Aufbau ist', () => {
+    const w = makeWorld();
+    const f = new FallingBlocks(null, w);
+    // Chunk daneben im Aufbau: blocks = null, state = generating
+    const c2 = new Chunk(1, 0);
+    w.chunks.set(chunkKey(1, 0), c2);
+    f.spawn(BlockType.SAND, 16, 20, 8); // Startpunkt im noch nicht fertigen Chunk
+    run(f, 25 * FALL_STEP);
+    expect(f.count).toBe(1); // wartet, statt zu verschwinden
+    // Chunk fertig: der Block fällt weiter und landet als Block
+    c2.blocks = new Uint16Array(16 * 16 * CHUNK_HEIGHT);
+    c2.state = 'ready';
+    for (let y = 0; y <= 4; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) c2.blocks[(y * 16 + z) * 16 + x] = BlockType.STONE;
+    run(f, 25 * FALL_STEP + 0.5);
+    expect(f.count).toBe(0);
+    expect(w.getBlock(16, 5, 8)).toBe(BlockType.SAND);
+  });
+
+  it('eine Fackel an der Landestelle fällt als Item, statt verschwunden zu sein', () => {
+    const w = makeWorld();
+    const displaced: number[] = [];
+    const f = new FallingBlocks(null, w, undefined, (id) => displaced.push(id));
+    w.setBlock(6, 5, 6, BlockType.TORCH);
+    f.spawn(BlockType.SAND, 6, 9, 6);
+    run(f, 10 * FALL_STEP + 0.5);
+    expect(f.count).toBe(0);
+    expect(w.getBlock(6, 5, 6)).toBe(BlockType.SAND);
+    expect(displaced).toEqual([BlockType.TORCH]);
+  });
+});

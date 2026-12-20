@@ -12,7 +12,7 @@ import { CHUNK_HEIGHT } from '../core/Config';
 import { entityKindFor, stationFor } from '../world/BlockEntities';
 import type { World } from '../world/World';
 import { raycast, type RayHit } from './Raycast';
-import { breakTime, dropsFor } from './Mining';
+import { breakTime, dropsFor, toolHint } from './Mining';
 
 export const REACH = 6;
 /** Die ersten Inventarplätze sind die Hotbar. */
@@ -181,6 +181,11 @@ export class InteractionSystem {
     if (key !== this.breakKey) {
       this.breakKey = key;
       this.progress = 0;
+      // Zu schwaches Werkzeug: sofort sagen, was fehlt, statt stillen Fehlschlags (F17)
+      if (!this.creative) {
+        const hint = toolHint(id, this.toolProps());
+        if (hint) this.hooks.notify(hint);
+      }
     }
     this.need = breakTime(id, this.toolProps());
     if (!Number.isFinite(this.need)) return;

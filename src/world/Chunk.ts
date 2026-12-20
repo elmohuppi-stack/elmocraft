@@ -11,6 +11,10 @@ export class Chunk {
    */
   placed = new Set<number>();
   state: 'generating' | 'ready' = 'generating';
+  /** Fehlgeschlagene Erzeugungsversuche (Worker-Fehler, Phase 0 B6). */
+  genAttempts = 0;
+  /** Fehlgeschlagene Meshing-Versuche. */
+  meshAttempts = 0;
   /** Mesh ist veraltet / fehlt. */
   dirty = true;
   /** Meshing-Job läuft gerade. */

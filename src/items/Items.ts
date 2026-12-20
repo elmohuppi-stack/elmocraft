@@ -70,6 +70,11 @@ const MATERIAL_TIERS = [
 ] as const;
 
 /** Schaden je Schwert-Stufe. Mit bloßer Hand sind es 1 Punkt. */
+/** Name des Werkstoffs zu einer Werkzeugstufe (1 Holz, 2 Stein, 3 Eisen, 4 Kristall). */
+export function materialName(tier: number): string {
+  return MATERIAL_TIERS.find((m) => m.tier === tier)?.name ?? '';
+}
+
 const SWORD_DAMAGE: Record<(typeof MATERIAL_TIERS)[number]['id'], number> = { wood: 4, stone: 5, iron: 7, crystal: 9 };
 
 /** Schutzpunkte je Rüstungsteil (Kopf, Brust, Beine, Füße) aus Eisen und Kristall. */
@@ -130,6 +135,9 @@ export const FUEL_TIME: Record<string, number> = {
   'voxel:coal': 80,
   'voxel:planks': 15,
   'voxel:wood': 15,
+  'voxel:birch_log': 15,
+  'voxel:spruce_log': 15,
+  'voxel:palm_log': 15,
   'voxel:stick': 5,
 };
 

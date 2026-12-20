@@ -70,6 +70,10 @@ const TOOL_MATERIALS = [
 
 export const RECIPES: Recipe[] = [
   shapeless('planks', 'hand', [v('wood')], PLANKS, 4),
+  // Jede Holzart der Stämme ergibt Bretter (Phase 0, B3)
+  shapeless('planks_birch', 'hand', [v('birch_log')], PLANKS, 4),
+  shapeless('planks_spruce', 'hand', [v('spruce_log')], PLANKS, 4),
+  shapeless('planks_palm', 'hand', [v('palm_log')], PLANKS, 4),
   shaped('stick', 'hand', ['P', 'P'], { P: PLANKS }, STICK, 4),
   shaped('workbench', 'hand', ['PP', 'PP'], { P: PLANKS }, v('workbench')),
   shaped('chest', 'workbench', ['PPP', 'P P', 'PPP'], { P: PLANKS }, v('chest')),

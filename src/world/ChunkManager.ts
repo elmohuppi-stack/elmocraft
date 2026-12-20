@@ -6,12 +6,17 @@ import type { ChunkMaterials } from './ChunkMaterials';
 import { Chunk } from './Chunk';
 import { FarTerrain } from './FarTerrain';
 import { computeLight, edgeChanged } from './Lighting';
+import { TerrainGenerator } from './TerrainGenerator';
 import { chunkKey, World } from './World';
 
 const BOUNDS_SPHERE = new Sphere(new Vector3(CHUNK_SIZE / 2, CHUNK_HEIGHT / 2, CHUNK_SIZE / 2), Math.hypot(CHUNK_SIZE / 2, CHUNK_HEIGHT / 2, CHUNK_SIZE / 2) + 1);
 const BOUNDS_BOX = new Box3(new Vector3(0, 0, 0), new Vector3(CHUNK_SIZE, CHUNK_HEIGHT, CHUNK_SIZE));
 /** Wie viele Chunks pro Frame neu beleuchtet werden (Licht läuft auf dem Hauptthread). */
 const LIGHT_PER_FRAME = 3;
+/** Wie oft ein Chunk im Worker neu versucht wird, bevor er im Hauptthread erzeugt wird. */
+const MAX_WORKER_ATTEMPTS = 2;
+/** Wie oft Meshing neu versucht wird, bevor der Chunk ohne Neubau bleibt. */
+const MAX_MESH_ATTEMPTS = 3;
 
 /** Streaming: Chunks um den Spieler generieren (Worker), beleuchten, meshen (Worker), in die Szene hängen, entladen. */
 export class ChunkManager {
@@ -73,12 +78,34 @@ export class ChunkManager {
       this.pool.submit({ type: 'gen', seed: this.seed, cx, cz }, [], (data) => {
         this.stats.generating--;
         if (this.world.chunks.get(key) !== chunk) return; // inzwischen entladen
+        if (data.error) {
+          this.retryGen(chunk);
+          return;
+        }
         chunk.blocks = data.blocks;
         chunk.state = 'ready';
         chunk.dirty = true;
         chunk.lightDirty = true;
       });
     }
+  }
+
+  /**
+   * Fehlgeschlagener Chunk: erneut in die Warteschlange. Nach mehreren Fehlschlägen erzeugt der
+   * Hauptthread ihn selbst, damit das Spiel nicht an einem Chunk hängen bleibt.
+   */
+  private retryGen(c: Chunk) {
+    c.genAttempts++;
+    if (c.genAttempts <= MAX_WORKER_ATTEMPTS) {
+      this.world.chunks.delete(chunkKey(c.cx, c.cz));
+      this.genQueue.push({ cx: c.cx, cz: c.cz });
+      return;
+    }
+    console.error(`Chunk ${c.cx},${c.cz}: Worker-Erzeugung fehlgeschlagen, Erzeugung im Hauptthread`);
+    c.blocks = new TerrainGenerator(this.seed).generateChunk(c.cx, c.cz);
+    c.state = 'ready';
+    c.dirty = true;
+    c.lightDirty = true;
   }
 
   /**
@@ -155,6 +182,14 @@ export class ChunkManager {
         this.stats.meshing--;
         c.busy = false;
         if (this.world.chunks.get(chunkKey(c.cx, c.cz)) !== c) return;
+        if (data.error) {
+          // Nächster Versuch im nächsten Frame; danach bleibt der Chunk ohne Neubau
+          c.meshAttempts++;
+          c.dirty = c.meshAttempts < MAX_MESH_ATTEMPTS;
+          if (!c.dirty) console.error(`Chunk ${c.cx},${c.cz}: Meshing fehlgeschlagen`);
+          return;
+        }
+        c.meshAttempts = 0;
         this.applyMesh(c, data.mesh.opaque, data.mesh.transparent);
       });
     }
