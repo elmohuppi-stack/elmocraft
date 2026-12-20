@@ -29,6 +29,16 @@ export interface WorldMeta {
   gameMode?: GameMode;
 }
 
+/**
+ * Generatorversion eines Chunks, sobald er zum ersten Mal erzeugt wurde (Welt-Index, D4). Er braucht
+ * keine Blöcke: Der Chunk entsteht beim Wiederladen mit genau dieser Version neu.
+ */
+export interface GeneratedEntry {
+  cx: number;
+  cz: number;
+  version: number;
+}
+
 export interface StoredChunk {
   cx: number;
   cz: number;
@@ -48,8 +58,10 @@ export interface WorldSummary {
 export interface SaveStore {
   readMeta(worldId: string): Promise<WorldMeta | null>;
   readChunks(worldId: string): Promise<StoredChunk[]>;
+  /** Welt-Index: Generatorversion je erzeugtem Chunk. */
+  readGenerated(worldId: string): Promise<GeneratedEntry[]>;
   /** Schreibt Metadaten und geänderte Chunks atomar. */
-  write(worldId: string, meta: WorldMeta, chunks: StoredChunk[]): Promise<void>;
+  write(worldId: string, meta: WorldMeta, chunks: StoredChunk[], generated?: GeneratedEntry[]): Promise<void>;
   /** Alle gespeicherten Welten, neueste zuerst. */
   listWorlds(): Promise<WorldSummary[]>;
   /** Entfernt eine Welt mit allen Chunks. */
@@ -70,6 +82,12 @@ export function summarize(id: string, meta: WorldMeta): WorldSummary {
 export class MemorySaveStore implements SaveStore {
   private metas = new Map<string, WorldMeta>();
   private chunks = new Map<string, Map<string, StoredChunk>>();
+  private generated = new Map<string, Map<string, GeneratedEntry>>();
+
+  async readGenerated(worldId: string): Promise<GeneratedEntry[]> {
+    const map = this.generated.get(worldId);
+    return map ? structuredClone([...map.values()]) : [];
+  }
 
   async readMeta(worldId: string): Promise<WorldMeta | null> {
     const m = this.metas.get(worldId);
@@ -81,8 +99,14 @@ export class MemorySaveStore implements SaveStore {
     return map ? structuredClone([...map.values()]) : [];
   }
 
-  async write(worldId: string, meta: WorldMeta, chunks: StoredChunk[]): Promise<void> {
+  async write(worldId: string, meta: WorldMeta, chunks: StoredChunk[], generated: GeneratedEntry[] = []): Promise<void> {
     this.metas.set(worldId, structuredClone(meta));
+    let gmap = this.generated.get(worldId);
+    if (!gmap) {
+      gmap = new Map();
+      this.generated.set(worldId, gmap);
+    }
+    for (const g of structuredClone(generated)) gmap.set(`${g.cx},${g.cz}`, g);
     let map = this.chunks.get(worldId);
     if (!map) {
       map = new Map();
@@ -100,5 +124,6 @@ export class MemorySaveStore implements SaveStore {
   async deleteWorld(worldId: string): Promise<void> {
     this.metas.delete(worldId);
     this.chunks.delete(worldId);
+    this.generated.delete(worldId);
   }
 }

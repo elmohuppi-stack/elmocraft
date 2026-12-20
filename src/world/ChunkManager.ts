@@ -7,6 +7,7 @@ import { Chunk } from './Chunk';
 import { FarTerrain } from './FarTerrain';
 import { computeLight, edgeChanged } from './Lighting';
 import { TerrainGenerator } from './TerrainGenerator';
+import { GENERATOR_VERSION } from '../core/Config';
 import { chunkKey, World } from './World';
 
 const BOUNDS_SPHERE = new Sphere(new Vector3(CHUNK_SIZE / 2, CHUNK_HEIGHT / 2, CHUNK_SIZE / 2), Math.hypot(CHUNK_SIZE / 2, CHUNK_HEIGHT / 2, CHUNK_SIZE / 2) + 1);
@@ -74,8 +75,11 @@ export class ChunkManager {
       const chunk = new Chunk(cx, cz);
       this.world.chunks.set(key, chunk);
       if (this.world.takeSavedInto(chunk)) continue; // früher veränderter Chunk: nicht neu generieren, Licht wird neu berechnet
+      // Ein bekannter Chunk bleibt bei der Version, mit der er entstanden ist; neue bekommen die aktuelle (D4)
+      const version = this.world.generatedVersion(cx, cz) ?? GENERATOR_VERSION;
+      chunk.genVersion = version;
       this.stats.generating++;
-      this.pool.submit({ type: 'gen', seed: this.seed, cx, cz }, [], (data) => {
+      this.pool.submit({ type: 'gen', seed: this.seed, cx, cz, version }, [], (data) => {
         this.stats.generating--;
         if (this.world.chunks.get(key) !== chunk) return; // inzwischen entladen
         if (data.error) {
@@ -86,6 +90,7 @@ export class ChunkManager {
         chunk.state = 'ready';
         chunk.dirty = true;
         chunk.lightDirty = true;
+        this.world.markGenerated(cx, cz, version);
       });
     }
   }
@@ -102,7 +107,8 @@ export class ChunkManager {
       return;
     }
     console.error(`Chunk ${c.cx},${c.cz}: Worker-Erzeugung fehlgeschlagen, Erzeugung im Hauptthread`);
-    c.blocks = new TerrainGenerator(this.seed).generateChunk(c.cx, c.cz);
+    c.blocks = new TerrainGenerator(this.seed, c.genVersion).generateChunk(c.cx, c.cz);
+    this.world.markGenerated(c.cx, c.cz, c.genVersion);
     c.state = 'ready';
     c.dirty = true;
     c.lightDirty = true;
