@@ -56,48 +56,53 @@
     .sv .lbl { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font: bold 12px system-ui; color: #111; border: 2px solid rgba(0,0,0,.35); box-sizing: border-box; }
     #held { position: fixed; left: 0; top: 0; width: 44px; height: 44px; pointer-events: none; z-index: 10; display: none; }
     #held .sv { background: rgba(139,139,139,.85); }
-    #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(10,16,30,.72); color: #fff; cursor: pointer; text-align: center; }
-    #overlay h1 { font-size: 44px; margin: 0 0 6px; letter-spacing: 2px; }
-    #overlay p { margin: 4px; opacity: .85; }
+    #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 35%, rgba(255,236,190,.45), rgba(40,90,110,.35) 45%, rgba(25,60,50,.6)); color: #fff; cursor: pointer; text-align: center; padding: 12px 0; box-sizing: border-box; }
+    #overlay h1 { font: 800 48px/1.1 system-ui, sans-serif; margin: 0 0 6px; letter-spacing: 2px; background: linear-gradient(90deg, #9be15d, #ffd166); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 rgba(40,30,20,.35)); }
+    #overlay p { margin: 4px; color: #fff; font-weight: 500; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
     #overlay .keys { margin-top: 18px; font: 13px/1.7 ui-monospace, Menlo, monospace; opacity: .8; }
-    #loading { margin-top: 14px; font: 13px ui-monospace, monospace; color: #9fd; }
-    #legal { position: fixed; right: 8px; bottom: 6px; z-index: 20; font: 11px system-ui; text-shadow: 0 1px 2px #000; }
-    #legal a { color: #cfe; }
-    #overlay { padding: 12px 0; box-sizing: border-box; }
+    #loading { margin-top: 14px; font: 600 13px system-ui; color: #fff8ec; text-shadow: 0 1px 3px #000; }
     #hud.off { display: none; }
-    #menu { background: rgba(12,18,32,.92); border: 1px solid rgba(255,255,255,.2); border-radius: 8px; padding: 18px 20px; width: min(500px, 92vw); height: min(400px, 78vh); overflow: hidden; text-align: left; cursor: default; font: 13px system-ui; box-sizing: border-box; display: flex; flex-direction: column; }
+    #menu { background: #fff8ec; color: #2a2118; border: 3px solid #2a2118; border-radius: 18px; box-shadow: 0 6px 0 #2a2118, 0 14px 30px rgba(0,0,0,.35); padding: 18px 20px; width: min(500px, 92vw); height: min(480px, 82vh); overflow: hidden; text-align: left; cursor: default; font: 14px system-ui, sans-serif; box-sizing: border-box; display: flex; flex-direction: column; margin-top: 16px; }
     #menu .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
     #menu .view.on { display: flex; }
     #menu .vhead { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-shrink: 0; }
-    #menu .vhead h3 { margin: 0; font: bold 15px system-ui; }
-    #menu .vbody { flex: 1; min-height: 0; overflow-y: auto; }
-    #menu h3.sub { margin: 14px 0 6px; font: bold 11px system-ui; letter-spacing: 1px; text-transform: uppercase; opacity: .7; }
-    #menu .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.1); }
+    #menu .vhead h3 { margin: 0; font: 800 17px system-ui, sans-serif; }
+    #menu .vbody { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
+    #menu h3.sub { margin: 14px 0 6px; font: 700 11px system-ui; letter-spacing: 1px; text-transform: uppercase; color: #8a6d3b; }
+    #menu .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(42,33,24,.12); }
     #menu form.row { border-bottom: 0; }
-    #menu .row input[type=text] { flex: 1; padding: 6px 8px; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font: 13px system-ui; min-width: 0; }
-    #menu .meta { opacity: .65; font-size: 12px; }
+    #menu .row input[type=text] { flex: 1; padding: 7px 10px; background: #fff; color: #2a2118; border: 2px solid #2a2118; border-radius: 10px; font: 14px system-ui; min-width: 0; }
+    #menu .meta { color: #6b5638; font-size: 12px; }
     #menu .actions { display: flex; gap: 6px; flex-shrink: 0; }
-    #menu .btn { padding: 5px 10px; background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font: 13px system-ui; cursor: pointer; }
-    #menu .btn:hover { background: rgba(255,255,255,.22); }
-    #menu .btn.big { padding: 14px 18px; font-size: 18px; background: rgba(255,255,255,.2); width: 100%; text-align: left; display: flex; flex-direction: column; gap: 3px; }
-    #menu .btn.big .meta { font-size: 12px; font-weight: normal; }
-    #menu .btn.back { padding: 3px 9px; }
-    #menu .btn.quiet { opacity: .7; padding: 3px 8px; font-size: 12px; }
-    #menu .btn.danger:hover { background: rgba(200,60,60,.55); opacity: 1; }
-    #menu .btn:disabled { opacity: .35; cursor: default; background: rgba(255,255,255,.12); }
-    #menu .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-    #menu .tiles .btn { padding: 14px 12px; font-size: 14px; text-align: left; }
-    #menu .tiles .btn.wide { grid-column: span 2; }
-    #menu .set { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; gap: 12px; }
-    #menu .set input[type=range] { width: 180px; vertical-align: middle; }
+    #menu .btn { padding: 8px 14px; background: #fffdf6; color: #2a2118; border: 2px solid #2a2118; border-radius: 12px; box-shadow: 0 3px 0 #2a2118; font: 600 14px system-ui, sans-serif; cursor: pointer; transition: transform .08s, box-shadow .08s, background .15s; }
+    #menu .btn:hover { background: #fff; transform: translateY(-1px); box-shadow: 0 4px 0 #2a2118; }
+    #menu .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #2a2118; }
+    #menu .btn.big { padding: 14px 18px; font: 800 18px system-ui, sans-serif; background: #7ed957; width: 100%; text-align: left; display: flex; flex-direction: column; gap: 3px; }
+    #menu .btn.big:hover { background: #8fe36a; }
+    #menu .btn.big .meta { font: 600 13px system-ui, sans-serif; color: #2a4a1a; }
+    #menu .btn.back { padding: 4px 10px; box-shadow: 0 2px 0 #2a2118; }
+    #menu .btn.back:hover { transform: none; box-shadow: 0 2px 0 #2a2118; }
+    #menu .btn.quiet { padding: 3px 8px; font-size: 12px; }
+    #menu .btn.danger:hover { background: #ffd6cf; }
+    #menu .btn:disabled { opacity: .4; cursor: default; transform: none; box-shadow: none; }
+    #menu .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    #menu .tiles .btn { padding: 14px 12px; font-size: 15px; text-align: left; }
+    #menu .tiles .btn.wide { grid-column: span 2; text-align: center; }
+    #menu .tiles .btn.home { background: #ffe9a8; text-decoration: none; color: #2a2118; display: block; }
+    #menu .tiles .btn.home:hover { background: #ffdf82; }
+    #menu .legal { margin-top: auto; padding-top: 12px; text-align: center; font-size: 12px; color: #6b5638; }
+    #menu .legal a { color: #2a6b1f; font-weight: 600; }
+    #menu .set { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; gap: 12px; }
+    #menu .set input[type=range] { width: 180px; vertical-align: middle; accent-color: #5fb83a; }
+    #menu .set input[type=checkbox] { width: 18px; height: 18px; accent-color: #5fb83a; }
     #menu .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    #menu .chips button { padding: 4px 10px; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.3); border-radius: 12px; font: 12px system-ui; cursor: pointer; }
-    #menu .chips button:hover { background: rgba(255,255,255,.22); }
-    #menu .chips button.cur { background: rgba(255,255,255,.3); border-color: #fff; }
+    #menu .chips button { padding: 5px 12px; background: #fffdf6; color: #2a2118; border: 2px solid #2a2118; border-radius: 999px; font: 600 12px system-ui, sans-serif; cursor: pointer; }
+    #menu .chips button:hover { background: #fff; }
+    #menu .chips button.cur { background: #7ed957; }
     #menu table.keys { border-collapse: collapse; width: 100%; }
-    #menu table.keys td { padding: 3px 0; vertical-align: top; }
-    #menu table.keys td:first-child { white-space: nowrap; padding-right: 14px; font: 12px ui-monospace, Menlo, monospace; color: #9fd; }
-    #menu pre.dbg { margin: 0; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; opacity: .85; }
+    #menu table.keys td { padding: 4px 0; vertical-align: top; }
+    #menu table.keys td:first-child { white-space: nowrap; padding-right: 14px; font: 600 12px ui-monospace, Menlo, monospace; color: #2a6b1f; }
+    #menu pre.dbg { margin: 0; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; color: #2a2118; }
   </style>
 </head>
 <body>
@@ -129,7 +134,9 @@
           <button class="btn" type="button" data-go="options">Optionen</button>
           <button class="btn" type="button" data-go="help">Hilfe</button>
           <button class="btn wide" type="button" data-go="debug">Debug</button>
+          <a class="btn wide home" href="../../">Zur Spieleübersicht ↗</a>
         </div>
+        <div class="legal"><a href="https://elmarhepp.de/impressum">Impressum</a> · <a href="https://elmarhepp.de/datenschutz">Datenschutz</a></div>
       </div>
       <div class="view" data-view="worlds">
         <div class="vhead"><button class="btn back" type="button" data-go="main">‹ Zurück</button><h3>Gespeicherte Welten</h3></div>
@@ -193,7 +200,6 @@
       </div>
     </div>
   </div>
-  <footer id="legal"><a href="../../">← Alle Spiele</a> · <a href="https://elmarhepp.de/impressum">Impressum</a> · <a href="https://elmarhepp.de/datenschutz">Datenschutz</a></footer>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
