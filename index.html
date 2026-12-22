@@ -69,6 +69,9 @@
     #menu h3.sub { margin: 14px 0 6px; font: 700 11px system-ui; letter-spacing: 1px; text-transform: uppercase; color: #8a6d3b; }
     #menu .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(42,33,24,.12); }
     #menu form.row { border-bottom: 0; }
+    #menu form.row { flex-wrap: wrap; }
+    #menu form.row label { font: 14px system-ui; width: 100%; }
+    #menu form.row input#seedinput { min-width: 180px; }
     #menu .row input[type=text] { flex: 1; padding: 7px 10px; background: #fff; color: #2a2118; border: 2px solid #2a2118; border-radius: 10px; font: 14px system-ui; min-width: 0; }
     #menu .meta { color: #6b5638; font-size: 12px; }
     #menu .actions { display: flex; gap: 6px; flex-shrink: 0; }
@@ -144,10 +147,12 @@
         <div class="vhead"><button class="btn back" type="button" data-go="main">‹ Zurück</button><h3>Neue Welt</h3></div>
         <div class="vbody">
           <form id="newworld" class="row">
-            <input id="seedinput" type="text" maxlength="32" placeholder="Seed (leer = zufällig)" autocomplete="off" />
+            <label for="seedinput">Name der Welt</label>
+            <input id="seedinput" type="text" maxlength="32" placeholder="z. B. Meine Welt (leer = zufällig)" autocomplete="off" />
             <button id="randseed" class="btn" type="button">Zufall</button>
             <button class="btn" type="submit">Erstellen</button>
           </form>
+          <p class="meta">Der Name wählt die Welt. Dieselbe Welt öffnet sich wieder, wenn du denselben Namen eingibst.</p>
           <label class="set">Größe <select id="newsize"></select></label>
           <label class="set">Kreativmodus (unendliche Ressourcen) <input id="newcreative" type="checkbox" /></label>
           <h3 class="sub">Vorschläge</h3>
