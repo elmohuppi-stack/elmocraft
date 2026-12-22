@@ -224,7 +224,65 @@ for (const d of DEFINITIONS) {
 }
 
 /** Item-Schlüssel eines Blocks, z. B. `voxel:iron_ore`. */
-export const blockKey = (id: number): string => `voxel:${BlockType[id].toLowerCase()}`;
+/**
+ * Feste Schlüssel je Block (Palette im Spielstand, Items). Nicht aus dem Enum-Namen ableiten: eine
+ * Umbenennung im Code darf keine Spielstände ungültig machen. Neue Blöcke bekommen hier einen Eintrag.
+ */
+export const BLOCK_KEYS: Record<number, string> = {
+  [BlockType.AIR]: 'voxel:air',
+  [BlockType.GRASS]: 'voxel:grass',
+  [BlockType.DIRT]: 'voxel:dirt',
+  [BlockType.STONE]: 'voxel:stone',
+  [BlockType.SAND]: 'voxel:sand',
+  [BlockType.WATER]: 'voxel:water',
+  [BlockType.WOOD]: 'voxel:wood',
+  [BlockType.LEAVES]: 'voxel:leaves',
+  [BlockType.COAL_ORE]: 'voxel:coal_ore',
+  [BlockType.IRON_ORE]: 'voxel:iron_ore',
+  [BlockType.SNOW]: 'voxel:snow',
+  [BlockType.CACTUS]: 'voxel:cactus',
+  [BlockType.PLANKS]: 'voxel:planks',
+  [BlockType.GLASS]: 'voxel:glass',
+  [BlockType.BEDROCK]: 'voxel:bedrock',
+  [BlockType.GRAVEL]: 'voxel:gravel',
+  [BlockType.WORKBENCH]: 'voxel:workbench',
+  [BlockType.FURNACE]: 'voxel:furnace',
+  [BlockType.CHEST]: 'voxel:chest',
+  [BlockType.TORCH]: 'voxel:torch',
+  [BlockType.BED]: 'voxel:bed',
+  [BlockType.GOLD_ORE]: 'voxel:gold_ore',
+  [BlockType.CRYSTAL_ORE]: 'voxel:crystal_ore',
+  [BlockType.BIRCH_LOG]: 'voxel:birch_log',
+  [BlockType.BIRCH_LEAVES]: 'voxel:birch_leaves',
+  [BlockType.SPRUCE_LOG]: 'voxel:spruce_log',
+  [BlockType.SPRUCE_LEAVES]: 'voxel:spruce_leaves',
+  [BlockType.PALM_LOG]: 'voxel:palm_log',
+  [BlockType.PALM_LEAVES]: 'voxel:palm_leaves',
+  [BlockType.WILLOW_LEAVES]: 'voxel:willow_leaves',
+  [BlockType.MUSHROOM_STEM]: 'voxel:mushroom_stem',
+  [BlockType.MUSHROOM_CAP]: 'voxel:mushroom_cap',
+  [BlockType.PLANK_SLAB]: 'voxel:plank_slab',
+  [BlockType.STAIRS_N]: 'voxel:stairs_n',
+  [BlockType.STAIRS_E]: 'voxel:stairs_e',
+  [BlockType.STAIRS_S]: 'voxel:stairs_s',
+  [BlockType.STAIRS_W]: 'voxel:stairs_w',
+  [BlockType.CAMPFIRE]: 'voxel:campfire',
+  [BlockType.DOOR_X]: 'voxel:door_x',
+  [BlockType.DOOR_X_OPEN]: 'voxel:door_x_open',
+  [BlockType.DOOR_Z]: 'voxel:door_z',
+  [BlockType.DOOR_Z_OPEN]: 'voxel:door_z_open',
+  [BlockType.DOOR_X_TOP]: 'voxel:door_x_top',
+  [BlockType.DOOR_X_TOP_OPEN]: 'voxel:door_x_top_open',
+  [BlockType.DOOR_Z_TOP]: 'voxel:door_z_top',
+  [BlockType.DOOR_Z_TOP_OPEN]: 'voxel:door_z_top_open',
+};
+
+/** Schlüssel eines Blocks; fest hinterlegt, unabhängig vom Namen im Code. */
+export const blockKey = (id: number): string => {
+  const key = BLOCK_KEYS[id];
+  if (key === undefined) throw new Error(`Kein Schlüssel für Block ${id}`);
+  return key;
+};
 
 /** Blöcke, die man aus dem Inventar platzieren kann (Luft, Wasser und Grundgestein nicht). */
 export const isPlaceable = (id: number): boolean =>
