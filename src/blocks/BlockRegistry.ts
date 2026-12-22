@@ -204,6 +204,14 @@ export const CROSS_LAYER = new Float32Array(BLOCK_COUNT);
 /** Teilboxen statt Würfel (Stufe, Treppe). */
 export const IS_BOXED = new Uint8Array(BLOCK_COUNT);
 export const BOXES: (Box[] | undefined)[] = new Array(BLOCK_COUNT);
+
+/**
+ * Teilboxen eines Blocks im Zustand `state` (D5). Noch hängt die Form nur an der Block-ID, der Zustand
+ * ist für Türen und Treppen in Stufe B und C vorgesehen.
+ */
+export function boxesFor(id: number, _state = 0): Box[] | undefined {
+  return BOXES[id];
+}
 /** Blocklicht-Quelle je Block-ID (0 = keine). */
 export const LIGHT_EMIT = new Uint8Array(BLOCK_COUNT);
 /** Index: id*3 + (0=top, 1=bottom, 2=side) */

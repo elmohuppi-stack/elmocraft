@@ -1,5 +1,5 @@
 import { BlockType } from '../blocks/BlockTypes';
-import { BOXES, CROSS_LAYER, FACE_LAYER, IS_BOXED, IS_CROSS, IS_OPAQUE, type Box } from '../blocks/BlockRegistry';
+import { boxesFor, CROSS_LAYER, FACE_LAYER, IS_BOXED, IS_CROSS, IS_OPAQUE, type Box } from '../blocks/BlockRegistry';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import { SKY_OPEN } from '../world/Lighting';
 
@@ -59,7 +59,7 @@ function faceVisible(self: number, other: number): boolean {
  */
 const keyOf = (id: number, light: number): number => ((id << 8) | light) + 1;
 
-function greedyPass(p: Uint16Array, pl: Uint8Array, transparentPass: boolean): MeshArrays | null {
+function greedyPass(p: Uint16Array, pl: Uint8Array, transparentPass: boolean, ps: Uint8Array): MeshArrays | null {
   const b = new Builder();
   const mask = new Int32Array(CHUNK_HEIGHT * CHUNK_SIZE);
   const c = [0, 0, 0];
@@ -146,7 +146,7 @@ function greedyPass(p: Uint16Array, pl: Uint8Array, transparentPass: boolean): M
     }
   }
   if (transparentPass) addCrossBlocks(b, p, pl);
-  else addBoxBlocks(b, p, pl);
+  else addBoxBlocks(b, p, pl, ps);
   return b.finish();
 }
 
@@ -154,7 +154,7 @@ function greedyPass(p: Uint16Array, pl: Uint8Array, transparentPass: boolean): M
  * Blöcke mit Teilboxen (Stufe, Treppe): jede Box wird als sechs Flächen erzeugt, ohne Verdeckungsprüfung.
  * Die Flächen zeigen nach außen, egal wie die Eckenreihenfolge gewählt ist.
  */
-function addBoxBlocks(b: Builder, p: Uint16Array, pl: Uint8Array): void {
+function addBoxBlocks(b: Builder, p: Uint16Array, pl: Uint8Array, ps: Uint8Array): void {
   for (let y = 0; y < CHUNK_HEIGHT; y++) {
     for (let z = 0; z < CHUNK_SIZE; z++) {
       for (let x = 0; x < CHUNK_SIZE; x++) {
@@ -163,7 +163,7 @@ function addBoxBlocks(b: Builder, p: Uint16Array, pl: Uint8Array): void {
         if (IS_BOXED[id] === 0) continue;
         const layer = [FACE_LAYER[id * 3], FACE_LAYER[id * 3 + 1], FACE_LAYER[id * 3 + 2]];
         const light = pl[pi];
-        for (const box of BOXES[id] ?? []) addBox(b, x, y, z, box, layer, light);
+        for (const box of boxesFor(id, ps[pi]) ?? []) addBox(b, x, y, z, box, layer, light);
       }
     }
   }
@@ -246,10 +246,14 @@ function addCrossBlocks(b: Builder, p: Uint16Array, pl: Uint8Array): void {
  * Meshing eines Chunks. `paddedLight` hat dieselbe Polsterung wie `padded`.
  * Ohne Licht gilt voller Himmel (Tests, Vergleichsfälle).
  */
-export function meshChunk(padded: Uint16Array, paddedLight: Uint8Array = new Uint8Array(PADDED_SIZE).fill(SKY_OPEN)): ChunkMeshData {
+export function meshChunk(
+  padded: Uint16Array,
+  paddedLight: Uint8Array = new Uint8Array(PADDED_SIZE).fill(SKY_OPEN),
+  paddedStates: Uint8Array = new Uint8Array(PADDED_SIZE),
+): ChunkMeshData {
   return {
-    opaque: greedyPass(padded, paddedLight, false),
-    transparent: greedyPass(padded, paddedLight, true),
+    opaque: greedyPass(padded, paddedLight, false, paddedStates),
+    transparent: greedyPass(padded, paddedLight, true, paddedStates),
   };
 }
 

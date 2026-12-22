@@ -183,12 +183,12 @@ export class ChunkManager {
     cand.sort((a, b) => a.score - b.score);
     for (const { c } of cand) {
       if (this.pool.freeSlots() <= 0) break;
-      const { blocks, light } = this.buildPadded(c);
+      const { blocks, light, states } = this.buildPadded(c);
       c.dirty = false;
       c.urgent = false;
       c.busy = true;
       this.stats.meshing++;
-      this.pool.submit({ type: 'mesh', padded: blocks, light }, [blocks.buffer, light.buffer], (data) => {
+      this.pool.submit({ type: 'mesh', padded: blocks, light, states }, [blocks.buffer, light.buffer, states.buffer], (data) => {
         this.stats.meshing--;
         c.busy = false;
         if (this.world.chunks.get(chunkKey(c.cx, c.cz)) !== c) return;
@@ -206,9 +206,10 @@ export class ChunkManager {
   }
 
   /** Gepolsterte Block- und Lichtdaten: der Rand kommt aus den Nachbar-Chunks. */
-  private buildPadded(c: Chunk): { blocks: Uint16Array; light: Uint8Array } {
+  private buildPadded(c: Chunk): { blocks: Uint16Array; light: Uint8Array; states: Uint8Array } {
     const out = new Uint16Array(PADDED_SIZE);
     const lo = new Uint8Array(PADDED_SIZE);
+    const st = new Uint8Array(PADDED_SIZE);
     const w = this.world;
     const S = CHUNK_SIZE;
     const own = c.blocks!, ownL = c.light!;
@@ -216,25 +217,32 @@ export class ChunkManager {
     const north = w.getChunk(c.cx, c.cz - 1)!, south = w.getChunk(c.cx, c.cz + 1)!;
     const nW = west.blocks!, nE = east.blocks!, nN = north.blocks!, nS = south.blocks!;
     const lW = west.light!, lE = east.light!, lN = north.light!, lS = south.light!;
+    // Zustandsbytes: fehlen sie (null), gilt überall 0
+    const ownS = c.cellStates, sW = west.cellStates, sE = east.cellStates, sN = north.cellStates, sS = south.cellStates;
     for (let y = 0; y < CHUNK_HEIGHT; y++) {
       for (let z = 0; z < S; z++) {
         const row = (y * S + z) * S;
         const o = paddedIndex(0, y, z);
         out.set(own.subarray(row, row + S), o);
         lo.set(ownL.subarray(row, row + S), o);
+        if (ownS) st.set(ownS.subarray(row, row + S), o);
         out[o - 1] = nW[row + S - 1];
         lo[o - 1] = lW[row + S - 1];
+        if (sW) st[o - 1] = sW[row + S - 1];
         out[o + S] = nE[row];
         lo[o + S] = lE[row];
+        if (sE) st[o + S] = sE[row];
       }
       for (let x = 0; x < S; x++) {
         out[paddedIndex(x, y, -1)] = nN[(y * S + S - 1) * S + x];
         lo[paddedIndex(x, y, -1)] = lN[(y * S + S - 1) * S + x];
+        if (sN) st[paddedIndex(x, y, -1)] = sN[(y * S + S - 1) * S + x];
         out[paddedIndex(x, y, S)] = nS[(y * S) * S + x];
         lo[paddedIndex(x, y, S)] = lS[(y * S) * S + x];
+        if (sS) st[paddedIndex(x, y, S)] = sS[(y * S) * S + x];
       }
     }
-    return { blocks: out, light: lo };
+    return { blocks: out, light: lo, states: st };
   }
 
   private makeMesh(c: Chunk, a: MeshArrays, transparent: boolean): Mesh {
