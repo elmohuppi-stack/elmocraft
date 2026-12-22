@@ -161,10 +161,15 @@ export class Game {
     this.setGameMode(meta ? parseGameMode(meta.gameMode) : requested);
     if (meta) this.applyMeta(meta);
     setInterval(() => this.autosaveTick(), AUTOSAVE_SECONDS * 1000);
+    const leave = () => {
+      // Synchron sichern, bevor die Seite verschwindet; IndexedDB-Schreibvorgänge brechen dabei ab
+      if (this.persistence && this.spawned) this.persistence.backupSync();
+      void this.save();
+    };
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) void this.save();
+      if (document.hidden) leave();
     });
-    window.addEventListener('pagehide', () => void this.save());
+    window.addEventListener('pagehide', leave);
     return meta;
   }
 

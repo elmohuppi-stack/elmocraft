@@ -46,7 +46,7 @@ Ziel: Nichts Neues, nur Korrektheit. B1 und B2 ändern die erzeugte Welt und bra
 | B7 | **Debug-Zugriff im Produktiv-Build.** `window.__game` wird immer gesetzt, laut Kommentar nur im Dev-Server. | Nur bei `import.meta.env.DEV` setzen (die Browsertests laufen gegen den Dev-Server). | 0,1 Tage |
 | B8 | **Zu schwaches Werkzeug ohne Rückmeldung** (Abnahme von F17). | Meldung beim Abbau ohne Drop, die das nötige Werkzeug nennt. | 0,5 Tage |
 
-Abnahme Phase 0: Math-Verbot gilt für alle Generator-Dateien (B2, offen), Persistenz-Browsertest ohne `test.fail` (B5, mit geringerem Fenster, siehe unten), alle Holzarten nutzbar (B3, erledigt).
+Abnahme Phase 0: Math-Verbot gilt für alle Generator-Dateien (B2, offen), Persistenz-Browsertest ohne `test.fail` (B5, erledigt, siehe unten), alle Holzarten nutzbar (B3, erledigt).
 
 **Umsetzungsstand im Einzelnen:**
 
@@ -55,7 +55,7 @@ Abnahme Phase 0: Math-Verbot gilt für alle Generator-Dateien (B2, offen), Persi
 - **B3 erledigt:** Rezepte für Birke, Fichte und Palme, Brennzeit im Ofen. Tests in `tests/crafting/wood-types.test.ts`.
 - **B4 erledigt:** Ein Chunk im Aufbau zählt nicht mehr als geladen; eine verdrängte Fackel fällt als Item heraus. Tests in `tests/entities/falling-blocks.test.ts`.
 - **B1 und B2 erledigt (feat/generator-index):** Gipfel streuen über `hash2`; Potenzen und Wurzel ohne `Math.pow`/`Math.hypot`. Die alte Fassung bleibt als eingefrorene Version 5 (`src/world/legacy/ReliefV5.ts`).
-- **B5 teilweise:** Der Autosave prüft jetzt alle 2 s und speichert nur bei Änderungen (Welt oder Spielerstand). Ein Schließen der Seite verliert damit höchstens die letzten 2 s. Vollständig lässt sich das nicht lösen, weil IndexedDB-Schreibvorgänge beim Entladen nicht zuverlässig beendet werden. Der Browsertest „Verlassen der Seite“ bleibt als `test.fail`, weil er 1,5 s wartet und damit weiter rot ist.
+- **B5 erledigt (fix/persistenz-verlassen):** Beim Verlassen der Seite (pagehide, visibilitychange) werden die veränderten Chunks synchron in `localStorage` gesichert (`src/persistence/PendingStore.ts`). Beim Laden sind sie neuer als die Datenbank und werden eingespielt, nach dem nächsten erfolgreichen Speichern wird der Zwischenspeicher gelöscht. Der Autosave bleibt bei 2 s. **Offen:** Der Spielerstand (Position, Inventar) wird beim Verlassen nicht synchron gesichert, dort gilt weiter der Autosave mit höchstens 2 s Verlust. Der Browsertest „Verlassen der Seite“ ist ohne `test.fail` grün. Tests: `tests/persistence/pending-store.test.ts`.
 - **B6 erledigt:** Der Worker-Pool meldet Fehler an alle offenen Aufträge. Chunks werden zweimal neu eingereiht, danach im Hauptthread erzeugt. Meshing hat drei Versuche. Tests in `tests/meshing/worker-pool.test.ts`.
 - **B7 erledigt:** `window.game` nur im Dev-Server; die Browsertests nutzen jetzt `window.game`.
 - **B8 erledigt:** Beim Anfang eines Abbaus mit zu schwachem Werkzeug steht die benötigte Stufe im Hinweis, z. B. „Eisenerz braucht eine Stein-Spitzhacke“. Tests in `tests/gameplay/tool-hint.test.ts`.

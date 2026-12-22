@@ -1,0 +1,105 @@
+import type { SaveRecord } from '../world/World';
+import { decodeChunk, encodeChunk, type SavedChunk } from './chunkCodec';
+
+/**
+ * Notfall-Zwischenspeicher für veränderte Chunks beim Verlassen der Seite (Phase 0, B5).
+ *
+ * IndexedDB-Schreibvorgänge werden beim Entladen der Seite abgebrochen. `localStorage` dagegen
+ * lässt sich synchron schreiben. Deshalb legen wir die veränderten Chunks dort ab, solange der
+ * Speicher noch nicht bestätigt ist. Beim nächsten Laden werden sie als neuer Stand eingespielt
+ * und danach über den normalen Speicherweg gesichert.
+ */
+
+const PREFIX = 'elmo.pending.';
+
+interface PendingChunk {
+  cx: number;
+  cz: number;
+  format: number;
+  palette: string[];
+  cells: string; // Base64 der Uint16-Zellen (little endian)
+  entities: SavedChunk['entities'];
+  placed: number[];
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+}
+
+function fromBase64(b64: string): Uint8Array {
+  const s = atob(b64);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Schreibt die Chunks synchron in den Zwischenspeicher. Gibt false zurück, wenn der Speicher voll
+ * ist oder nicht zur Verfügung steht. Dann bleibt nur der normale Speicherweg.
+ */
+export function writePending(worldId: string, records: SaveRecord[]): boolean {
+  const ls = storage();
+  if (!ls) return false;
+  const key = PREFIX + worldId;
+  if (records.length === 0) {
+    ls.removeItem(key);
+    return true;
+  }
+  const chunks: PendingChunk[] = records.map((r) => {
+    const enc = encodeChunk(r.blocks, r.entities, r.placed);
+    return {
+      cx: r.cx,
+      cz: r.cz,
+      format: enc.format,
+      palette: enc.palette,
+      cells: toBase64(new Uint8Array(enc.cells.buffer, enc.cells.byteOffset, enc.cells.byteLength)),
+      entities: enc.entities,
+      placed: enc.placed ?? [],
+    };
+  });
+  try {
+    ls.setItem(key, JSON.stringify(chunks));
+    return true;
+  } catch (e) {
+    console.warn('Zwischenspeicher voll oder nicht schreibbar', e);
+    return false;
+  }
+}
+
+/** Liest die Chunks aus dem Zwischenspeicher. Ungültige Einträge werden übersprungen. */
+export function readPending(worldId: string): { cx: number; cz: number; blocks: Uint16Array; entities: SaveRecord['entities']; placed: Set<number> }[] {
+  const ls = storage();
+  const raw = ls?.getItem(PREFIX + worldId);
+  if (!raw) return [];
+  let list: PendingChunk[];
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  const out: ReturnType<typeof readPending> = [];
+  for (const p of list) {
+    const bytes = fromBase64(p.cells);
+    const cells = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2).slice();
+    const d = decodeChunk({ format: p.format, palette: p.palette, cells, entities: p.entities, placed: p.placed });
+    if (d) out.push({ cx: p.cx, cz: p.cz, blocks: d.blocks, entities: d.entities, placed: d.placed });
+  }
+  return out;
+}
+
+/** Entfernt den Zwischenspeicher, sobald der Speicherweg den Stand bestätigt hat. */
+export function clearPending(worldId: string): void {
+  storage()?.removeItem(PREFIX + worldId);
+}
