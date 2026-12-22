@@ -23,10 +23,17 @@ const EPS = 1e-4;
 const SPAWN_CLEARANCE = 2;
 
 /** Spieler: Eingabe, Schwerkraft und Wasser; Kollision kommt von `VoxelBody`. */
+/** Fluggeschwindigkeit nach einem Mausrad-Schritt: jeder Schritt ×1,25 oder ÷1,25, begrenzt auf 0,1 … 16. */
+export function adjustFlySpeed(current: number, wheel: number): number {
+  return Math.min(16, Math.max(0.1, current * 1.25 ** wheel));
+}
+
 export class Player extends VoxelBody {
   yaw = 0;
   pitch = 0;
   flying = false;
+  /** Zusätzlicher Faktor für die Fluggeschwindigkeit, verstellbar mit dem Mausrad im Flugmodus. */
+  flySpeed = 1;
   inWater = false;
   sneaking = false;
 
@@ -49,7 +56,7 @@ export class Player extends VoxelBody {
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     let speed = this.sneaking ? 1.8 : input.sprint && input.forward > 0 ? 7.2 : 4.4;
     if (this.inWater) speed *= 0.6;
-    if (this.flying) speed *= 3;
+    if (this.flying) speed *= 3 * this.flySpeed;
     const len = Math.hypot(input.forward, input.strafe) || 1;
     const wx = (-sin * input.forward + cos * input.strafe) / len;
     const wz = (-cos * input.forward - sin * input.strafe) / len;

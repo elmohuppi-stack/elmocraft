@@ -37,6 +37,13 @@ export class InputManager {
   down(code: string) { return this.keys.has(code); }
   wasPressed(code: string) { return this.pressed.has(code); }
 
+  /** Liest das Mausrad für diesen Frame und verbraucht es, damit andere Systeme es nicht auch nutzen. */
+  takeWheel(): number {
+    const w = this.wheel;
+    this.wheel = 0;
+    return w;
+  }
+
   endFrame() {
     this.mouseDX = 0;
     this.mouseDY = 0;

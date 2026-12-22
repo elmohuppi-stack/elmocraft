@@ -21,7 +21,7 @@ import { tileAverageColor } from '../blocks/TextureAtlas';
 import { WorldPersistence } from '../persistence/WorldPersistence';
 import type { PlayerSave, SaveStore, WorldMeta } from '../persistence/SaveStore';
 import { WorkerPool } from '../meshing/WorkerPool';
-import { Player } from '../player/Player';
+import { adjustFlySpeed, Player } from '../player/Player';
 import { HUD } from '../ui/HUD';
 import { ScreenController, type Pos } from '../ui/ScreenController';
 import { ChunkManager } from '../world/ChunkManager';
@@ -491,6 +491,11 @@ export class Game {
         p.yaw -= inp.mouseDX * sens;
         p.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p.pitch - inp.mouseDY * sens));
         if (inp.wasPressed('KeyG')) p.flying = !p.flying;
+        // Im Flugmodus steuert das Mausrad die Geschwindigkeit, nicht die Hotbar
+        if (p.flying) {
+          const w = inp.takeWheel();
+          if (w) p.flySpeed = adjustFlySpeed(p.flySpeed, w);
+        }
         if (inp.wasPressed('KeyQ')) this.dropHeld();
         p.update(dt, {
           forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
@@ -539,7 +544,7 @@ export class Game {
       const s = this.chunks.stats, i = this.renderer.info;
       const mem = (performance as any).memory?.usedJSHeapSize;
       return [
-        `XYZ ${p.pos.map((v) => v.toFixed(1)).join(' / ')}${p.flying ? '  [FLUG]' : ''}`,
+        `XYZ ${p.pos.map((v) => v.toFixed(1)).join(' / ')}${p.flying ? `  [FLUG × ${p.flySpeed.toFixed(2)}]` : ''}`,
         `Chunks geladen ${this.world.chunks.size} · Meshes ${s.meshed} · gen ${s.generating} · mesh ${s.meshing} · Warteschl. ${s.queued}`,
         `Draw Calls ${i.render.calls} · Dreiecke ${i.render.triangles} · Geometrien ${i.memory.geometries}`,
         mem ? `JS-Heap ${(mem / 1048576).toFixed(0)} MB` : '',

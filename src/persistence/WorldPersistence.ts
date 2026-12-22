@@ -29,7 +29,8 @@ export class WorldPersistence {
     const [meta, chunks, generated] = await Promise.all([
       this.store.readMeta(this.worldId), this.store.readChunks(this.worldId), this.store.readGenerated(this.worldId),
     ]);
-    configureWorld(meta?.topology ? new Torus(meta.topology.sizeX, meta.topology.sizeZ) : new Torus(WORLD_BLOCKS, WORLD_BLOCKS));
+    // Gespeicherte Welt: ihr Umfang. Neue Welt: die Größe, die beim Start gewählt wurde (Standard: 2²²)
+    if (meta) configureWorld(meta.topology ? new Torus(meta.topology.sizeX, meta.topology.sizeZ) : new Torus(WORLD_BLOCKS, WORLD_BLOCKS));
     this.world.loadGenerated(generated);
     for (const { cx, cz, data } of chunks) {
       const d = decodeChunk(data);
