@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { localX, localZ, setRenderOrigin } from '../../src/core/RenderOrigin';
-import { WORLD_BLOCKS, nearTo } from '../../src/world/Torus';
+import { WORLD_BLOCKS, nearX } from '../../src/world/Torus';
 
 describe('Bezugspunkt für die Darstellung', () => {
   it('liegt die Welt nahe am Spieler, ist die Lage klein', () => {
@@ -16,7 +16,7 @@ describe('Bezugspunkt für die Darstellung', () => {
   });
 
   it('nearTo bringt einen Punkt in die Nähe des Bezugs', () => {
-    expect(nearTo(WORLD_BLOCKS - 1, 1)).toBe(WORLD_BLOCKS + 1);
-    expect(nearTo(5, 10)).toBe(10);
+    expect(nearX(WORLD_BLOCKS - 1, 1)).toBe(WORLD_BLOCKS + 1);
+    expect(nearX(5, 10)).toBe(10);
   });
 });

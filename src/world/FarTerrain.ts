@@ -4,7 +4,7 @@ import {
   FAR_BLOCK_CHUNKS, FAR_CHUNKS, FAR_STEP, SEA_LEVEL,
 } from '../core/Config';
 import { Biome, SNOW_LINE, TerrainGenerator } from './TerrainGenerator';
-import { chunksPerSide, wrap } from './Torus';
+import { wrapIn, wrapX, wrapZ, world } from './Torus';
 import { localX, localZ } from '../core/RenderOrigin';
 
 /**
@@ -91,8 +91,8 @@ class FarLayer {
 
   /** Schlüssel eines Stücks, verpackt auf dem Torus: Stücke, die um eine Welt-Länge verschoben sind, sind dasselbe. */
   private keyFor(bx: number, bz: number): string {
-    const nb = chunksPerSide() / this.blockChunks;
-    return `${wrap(bx, nb)},${wrap(bz, nb)}`;
+    const nbX = world().chunksX / this.blockChunks, nbZ = world().chunksZ / this.blockChunks;
+    return `${wrapIn(bx, nbX)},${wrapIn(bz, nbZ)}`;
   }
 
   /** Stellt alle Stücke relativ zum Bezugspunkt auf (siehe RenderOrigin). */
@@ -171,7 +171,7 @@ class FarLayer {
     for (let j = 0; j < v; j++) {
       for (let i = 0; i < v; i++) {
         // Der Generator rechnet mit Koordinaten auf dem Torus; die Eckpunkte selbst liegen lokal zum Stück
-        const { y, color } = farColumn(this.gen.columnInfo(wrap(ox + i * step), wrap(oz + j * step)));
+        const { y, color } = farColumn(this.gen.columnInfo(wrapX(ox + i * step), wrapZ(oz + j * step)));
         const p = (j * v + i) * 3;
         pos[p] = i * step; pos[p + 1] = this.sink ? y : y + FAR_SINK; pos[p + 2] = j * step;
         col[p] = color[0]; col[p + 1] = color[1]; col[p + 2] = color[2];

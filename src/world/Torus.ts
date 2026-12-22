@@ -1,55 +1,91 @@
 import { CHUNK_SIZE } from '../core/Config';
 
 /**
- * Torus-Geometrie der Welt (siehe docs/RICHTUNG.md, R2, R6, R7). X und Z wiederholen sich nach
- * `WORLD_BLOCKS` Blöcken. Die Funktionen nehmen die Größe als Parameter, damit Tests kleine Welten
- * nutzen können. Alles hier ist reine Rechnung, ohne Zustand.
+ * Topologieschicht der Welt (siehe docs/RICHTUNG.md, „Form der Welt“). Alle Abfragen, die am
+ * Weltrand umbrechen, laufen über diese Klasse: Umbruch, kürzester Weg, Chunk-Schlüssel.
+ *
+ * Form: heute nur der Torus. X und Z wiederholen sich, jede Richtung mit eigenem Umfang (R6).
+ * Ein Block ist 1 m (R7). Die Transformation für Kleinsche Flasche und projektive Ebene (Schritt 8)
+ * kommt später dazu; die Aufrufer rechnen bis dahin nie selbst mit dem Weltrand.
  */
+export class Torus {
+  readonly kind = 'torus' as const;
+  readonly chunksX: number;
+  readonly chunksZ: number;
 
-/** Umfang der Welt in Blöcken je Richtung: 2²², bei 1 m je Block etwa 4 194 km (R6, R7). */
-export const WORLD_BLOCKS = 2 ** 22;
+  /** `sizeX` und `sizeZ` in Blöcken. Beide müssen sich in ganze Chunks teilen lassen. */
+  constructor(readonly sizeX: number, readonly sizeZ: number) {
+    if (!(sizeX > 0) || !(sizeZ > 0)) throw new Error(`Weltumfang muss positiv sein: ${sizeX} × ${sizeZ}`);
+    if (sizeX % CHUNK_SIZE !== 0 || sizeZ % CHUNK_SIZE !== 0) {
+      throw new Error(`Weltumfang ${sizeX} × ${sizeZ} teilt sich nicht in Chunks der Größe ${CHUNK_SIZE}`);
+    }
+    this.chunksX = sizeX / CHUNK_SIZE;
+    this.chunksZ = sizeZ / CHUNK_SIZE;
+  }
 
-/** Ergebnis in [0, size): Umbruch am Rand der Welt, auch für negative Werte. */
-export function wrap(v: number, size: number = WORLD_BLOCKS): number {
+  wrapX(v: number): number { return wrapIn(v, this.sizeX); }
+  wrapZ(v: number): number { return wrapIn(v, this.sizeZ); }
+
+  /** Kürzester Weg auf X mit Vorzeichen, Ergebnis in (−size/2, size/2]. */
+  deltaX(from: number, to: number): number { return shortestTo(from, to, this.sizeX); }
+  deltaZ(from: number, to: number): number { return shortestTo(from, to, this.sizeZ); }
+
+  /** Dasselbe in der Nähe von `ref`: `x` so verschoben, dass man direkt damit rechnen kann. */
+  nearX(ref: number, x: number): number { return ref + this.deltaX(ref, x); }
+  nearZ(ref: number, z: number): number { return ref + this.deltaZ(ref, z); }
+
+  wrapChunkX(cx: number): number { return wrapIn(cx, this.chunksX); }
+  wrapChunkZ(cz: number): number { return wrapIn(cz, this.chunksZ); }
+
+  /** Kürzester Weg zwischen zwei Chunk-Koordinaten. */
+  chunkDeltaX(from: number, to: number): number { return shortestTo(from, to, this.chunksX); }
+  chunkDeltaZ(from: number, to: number): number { return shortestTo(from, to, this.chunksZ); }
+
+  /**
+   * Eindeutiger Schlüssel eines Chunks: Chunks, die um eine Welt-Länge verschoben sind, bekommen
+   * denselben Schlüssel. Bei 2²² Blöcken je Richtung bleibt der Schlüssel unter 2³⁶.
+   */
+  chunkKey(cx: number, cz: number): number {
+    return this.wrapChunkX(cx) * this.chunksZ + this.wrapChunkZ(cz);
+  }
+}
+
+export function wrapIn(v: number, size: number): number {
   const r = v % size;
   return r < 0 ? r + size : r;
 }
 
-/**
- * Kürzester Weg von `from` nach `to` auf dem Torus, mit Vorzeichen. Ergebnis in (−size/2, size/2].
- * Für Abstände, Blickrichtung und die Lage von Objekten, die über den Rand reichen.
- */
-export function shortestDelta(from: number, to: number, size: number = WORLD_BLOCKS): number {
-  let d = wrap(to - from, size);
+function shortestTo(from: number, to: number, size: number): number {
+  let d = wrapIn(to - from, size);
   if (d > size / 2) d -= size;
   return d;
 }
 
-/** Anzahl der Chunks je Richtung. Die Welt muss sich in ganze Chunks teilen lassen. */
-export function chunksPerSide(size: number = WORLD_BLOCKS): number {
-  if (size % CHUNK_SIZE !== 0) throw new Error(`Weltumfang ${size} teilt sich nicht in Chunks der Größe ${CHUNK_SIZE}`);
-  return size / CHUNK_SIZE;
-}
-
-/** Chunk-Koordinate auf dem Torus, in [0, chunksPerSide). */
-export function wrapChunk(cx: number, size: number = WORLD_BLOCKS): number {
-  return wrap(cx, chunksPerSide(size));
-}
+/** Umfang der Standardwelt in Blöcken je Richtung: 2²² (R6). */
+export const WORLD_BLOCKS = 2 ** 22;
 
 /**
- * Eindeutiger Schlüssel eines Chunks. Chunks, die sich um eine Welt-Länge unterscheiden, bekommen
- * denselben Schlüssel, denn sie sind dieselbe Stelle. Bei 2²² Blöcken ergibt das Schlüssel bis 2³⁶,
- * also sicher innerhalb einer ganzen Zahl in JavaScript.
+ * Die Welt, die gerade gespielt wird. Eine Seite lädt genau eine Welt, deshalb genügt eine
+ * aktive Topologie. Sie wird vor dem Erzeugen der Welt gesetzt (`configureWorld`).
  */
-export function torusChunkKey(cx: number, cz: number, size: number = WORLD_BLOCKS): number {
-  const n = chunksPerSide(size);
-  return wrap(cx, n) * n + wrap(cz, n);
+let active = new Torus(WORLD_BLOCKS, WORLD_BLOCKS);
+
+export function configureWorld(t: Torus): void {
+  active = t;
 }
 
-/**
- * `x` so verschoben, dass es direkt mit `ref` gerechnet werden kann, ohne den Umbruch zu beachten.
- * Derselbe Punkt auf dem Torus, aber in der Nähe von `ref` (kann außerhalb von [0, size) liegen).
- */
-export function nearTo(ref: number, x: number, size: number = WORLD_BLOCKS): number {
-  return ref + shortestDelta(ref, x, size);
+export function world(): Torus {
+  return active;
 }
+
+export const wrapX = (v: number) => active.wrapX(v);
+export const wrapZ = (v: number) => active.wrapZ(v);
+export const deltaX = (from: number, to: number) => active.deltaX(from, to);
+export const deltaZ = (from: number, to: number) => active.deltaZ(from, to);
+export const nearX = (ref: number, x: number) => active.nearX(ref, x);
+export const nearZ = (ref: number, z: number) => active.nearZ(ref, z);
+export const wrapChunkX = (cx: number) => active.wrapChunkX(cx);
+export const wrapChunkZ = (cz: number) => active.wrapChunkZ(cz);
+export const chunkDeltaX = (a: number, b: number) => active.chunkDeltaX(a, b);
+export const chunkDeltaZ = (a: number, b: number) => active.chunkDeltaZ(a, b);
+export const chunkKey = (cx: number, cz: number) => active.chunkKey(cx, cz);

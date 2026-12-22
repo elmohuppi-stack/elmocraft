@@ -1,4 +1,4 @@
-import { shortestDelta, WORLD_BLOCKS } from '../world/Torus';
+import { deltaX, deltaZ } from '../world/Torus';
 
 /**
  * Bezugspunkt für die Darstellung („floating origin“). Die Welt-Koordinaten gehen bis 2²², die
@@ -16,10 +16,10 @@ export function setRenderOrigin(x: number, z: number): void {
 
 /** Welt-X in Darstellungs-X. Der kürzeste Weg vom Bezugspunkt aus, auch über den Rand des Torus. */
 export function localX(wx: number): number {
-  return shortestDelta(origin.x, wx, WORLD_BLOCKS);
+  return deltaX(origin.x, wx);
 }
 
 /** Welt-Z in Darstellungs-Z, siehe `localX`. */
 export function localZ(wz: number): number {
-  return shortestDelta(origin.z, wz, WORLD_BLOCKS);
+  return deltaZ(origin.z, wz);
 }

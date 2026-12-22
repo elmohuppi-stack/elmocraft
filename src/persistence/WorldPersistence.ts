@@ -1,3 +1,4 @@
+import { configureWorld, Torus, WORLD_BLOCKS, world } from '../world/Torus';
 import type { GameMode } from '../core/GameMode';
 import type { World } from '../world/World';
 import { decodeChunk, encodeChunk } from './chunkCodec';
@@ -19,11 +20,15 @@ export class WorldPersistence {
     private readonly generatorVersion: number,
   ) {}
 
-  /** Lädt Metadaten und veränderte Chunks. null, wenn die Welt noch nicht gespeichert wurde. */
+  /**
+   * Lädt Metadaten und veränderte Chunks. null, wenn die Welt noch nicht gespeichert wurde.
+   * Der Weltumfang wird vor den Chunks gesetzt, weil die Schlüssel der Chunks davon abhängen.
+   */
   async load(): Promise<WorldMeta | null> {
     const [meta, chunks, generated] = await Promise.all([
       this.store.readMeta(this.worldId), this.store.readChunks(this.worldId), this.store.readGenerated(this.worldId),
     ]);
+    configureWorld(meta?.topology ? new Torus(meta.topology.sizeX, meta.topology.sizeZ) : new Torus(WORLD_BLOCKS, WORLD_BLOCKS));
     this.world.loadGenerated(generated);
     for (const { cx, cz, data } of chunks) {
       const d = decodeChunk(data);
@@ -50,6 +55,7 @@ export class WorldPersistence {
       dayTime,
       player,
       gameMode,
+      topology: { sizeX: world().sizeX, sizeZ: world().sizeZ },
     };
     try {
       await this.store.write(this.worldId, meta, chunks, generated);

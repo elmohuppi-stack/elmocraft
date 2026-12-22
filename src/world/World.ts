@@ -3,11 +3,10 @@ import { BlockType } from '../blocks/BlockTypes';
 import { createEntity, type BlockEntity, type EntityKind } from './BlockEntities';
 import type { CommandListener, WorldCommand } from './Commands';
 import { Chunk } from './Chunk';
-import { torusChunkKey, wrap } from './Torus';
-import type { GeneratedEntry } from '../persistence/SaveStore';
+import { chunkKey, wrapX, wrapZ } from './Torus';
 
-/** Schlüssel eines Chunks auf dem Torus: Chunks, die um eine Welt-Länge verschoben sind, sind dieselben. */
-export const chunkKey = (cx: number, cz: number) => torusChunkKey(cx, cz);
+export { chunkKey };
+import type { GeneratedEntry } from '../persistence/SaveStore';
 
 /** Veränderter Chunk, der nicht geladen ist. `dirty`: noch nicht im Speicher abgelegt. */
 interface SavedEntry {
@@ -178,7 +177,7 @@ export class World {
 
   getBlock(x: number, y: number, z: number): number {
     if (y < 0 || y >= CHUNK_HEIGHT) return BlockType.AIR;
-    x = wrap(x); z = wrap(z);
+    x = wrapX(x); z = wrapZ(z);
     const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
     const c = this.chunks.get(chunkKey(cx, cz));
     if (!c || !c.blocks) return BlockType.AIR;
@@ -280,7 +279,7 @@ export class World {
   /** Chunk, lokale Zellennummer und Koordinaten; null bei fehlendem oder nicht bereitem Chunk. */
   private locate(x: number, y: number, z: number) {
     if (y < 0 || y >= CHUNK_HEIGHT) return null;
-    x = wrap(x); z = wrap(z);
+    x = wrapX(x); z = wrapZ(z);
     const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
     const c = this.getChunk(cx, cz);
     if (!c || !c.blocks) return null;
