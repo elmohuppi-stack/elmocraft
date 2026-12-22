@@ -20,6 +20,10 @@ export interface PlayerSave {
 
 /** Metadaten einer Welt. Sie stehen zusammen mit den Chunks in einer Transaktion. */
 export interface WorldMeta {
+  /** Seed der Welt. Fehlt in älteren Spielständen: dann ist die Welt-ID der Seed (gleiches Gelände wie früher). */
+  seed?: string;
+  /** Anzeigename. Fehlt: dann gilt die Welt-ID. */
+  name?: string;
   /** Version des Generators, mit der die Welt angelegt wurde (siehe GENERATOR_VERSION). */
   generatorVersion: number;
   savedAt: number;
@@ -53,6 +57,10 @@ export interface StoredChunk {
 /** Kurzinfo über eine gespeicherte Welt, für die Weltliste im Menü. */
 export interface WorldSummary {
   id: string;
+  /** Seed: die Eingabe, aus der das Gelände entsteht. */
+  seed: string;
+  /** Anzeigename. */
+  name: string;
   savedAt: number;
   dayTime: number;
   generatorVersion: number;
@@ -76,6 +84,8 @@ export interface SaveStore {
 export function summarize(id: string, meta: WorldMeta): WorldSummary {
   return {
     id,
+    seed: meta.seed ?? id,
+    name: meta.name ?? id,
     savedAt: meta.savedAt,
     dayTime: meta.dayTime,
     generatorVersion: meta.generatorVersion,

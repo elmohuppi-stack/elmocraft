@@ -9,9 +9,13 @@ import { createSaveStore } from './persistence/IndexedDbStore';
 import type { SaveStore, WorldSummary } from './persistence/SaveStore';
 import { configureWorld, Torus, WORLD_BLOCKS } from './world/Torus';
 import { parseWorldSize, WORLD_SIZE_PRESETS } from './world/WorldSize';
+import { makeWorldId } from './persistence/WorldIdentity';
 
 const params = new URLSearchParams(location.search);
-const seed = params.get('seed') ?? 'voxel';
+// Welt-ID und Seed sind getrennt (D7). Ältere Links mit ?seed=… meinen Welt-ID und Seed zugleich.
+const worldId = params.get('world') ?? params.get('seed') ?? 'voxel';
+const seed = params.get('seed') ?? worldId;
+const worldName = params.get('name') ?? worldId;
 /** Modus für eine neue Welt (?mode=creative); eine gespeicherte Welt behält ihren Modus. */
 const requestedMode = parseGameMode(params.get('mode'));
 const urlRd = Number(params.get('rd')) || 0;
@@ -27,7 +31,7 @@ const menu = $('menu');
 // Größe einer neuen Welt aus der URL; eine gespeicherte Welt behält ihren Umfang
 const newSize = parseWorldSize(params.get('size'));
 if (newSize) configureWorld(new Torus(newSize.sizeX, newSize.sizeZ));
-const game = new Game(canvas, seed, rd);
+const game = new Game(canvas, worldId, seed, rd);
 // Nur im Entwicklungsserver: Zugriff aus der Browser-Konsole zum Testen
 if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
 
@@ -49,7 +53,7 @@ game.input.onLockChange = syncOverlay;
 game.onUiChange = syncOverlay;
 $('play').addEventListener('click', play);
 const MODE_LABEL: Record<GameMode, string> = { survival: 'Überleben', creative: 'Kreativ' };
-const showWorldLabel = () => { $('curworld').textContent = `„${seed}“ · ${MODE_LABEL[game.gameMode]}`; };
+const showWorldLabel = () => { $('curworld').textContent = `„${worldName}“ · ${MODE_LABEL[game.gameMode]}`; };
 showWorldLabel();
 
 // Hintergrundmusik: M schaltet, der Schalter im Menü ebenso
@@ -88,10 +92,18 @@ function isTyping(e: KeyboardEvent): boolean {
 }
 
 /** Lädt die Seite mit einem anderen Seed; die Sichtweite aus der URL bleibt erhalten. */
-function openWorld(name: string, mode: GameMode = 'survival', size?: string): void {
-  if (name === seed) return play();
+interface WorldTarget {
+  id: string;
+  seed: string;
+  name: string;
+}
+
+function openWorld(target: WorldTarget, mode: GameMode = 'survival', size?: string): void {
+  if (target.id === worldId) return play();
   const u = new URL(location.href);
-  u.searchParams.set('seed', name);
+  u.searchParams.set('world', target.id);
+  u.searchParams.set('seed', target.seed);
+  u.searchParams.set('name', target.name);
   if (mode === 'creative') u.searchParams.set('mode', 'creative');
   else u.searchParams.delete('mode');
   if (size) u.searchParams.set('size', size);
@@ -102,11 +114,12 @@ function openWorld(name: string, mode: GameMode = 'survival', size?: string): vo
 // Presets: feste Vorschläge für Welten
 document.querySelectorAll<HTMLButtonElement>('#seeds button').forEach((b) => {
   const s = b.dataset.seed!;
-  b.classList.toggle('cur', s === seed);
-  b.addEventListener('click', () => openWorld(s));
+  b.classList.toggle('cur', s === worldId);
+  b.addEventListener('click', () => openWorld({ id: s, seed: s, name: s }));
 });
 
-// Neue Welt: Seed eingeben oder einen zufälligen wählen
+// Neue Welt: Name (Anzeige) und Seed (Gelände) getrennt; leer = Zufall
+const nameInput = $<HTMLInputElement>('nameinput');
 const seedInput = $<HTMLInputElement>('seedinput');
 const randomSeed = () => `welt-${Math.random().toString(36).slice(2, 8)}`;
 const creativeInput = $<HTMLInputElement>('newcreative');
@@ -118,8 +131,9 @@ sizeSelect.value = parseWorldSize(params.get('size'))
 $('randseed').addEventListener('click', () => { seedInput.value = randomSeed(); });
 $('newworld').addEventListener('submit', (e) => {
   e.preventDefault();
-  const name = seedInput.value.trim().slice(0, 32) || randomSeed();
-  openWorld(name, creativeInput.checked ? 'creative' : 'survival', sizeSelect.value);
+  const seedValue = seedInput.value.trim().slice(0, 32) || randomSeed();
+  const name = nameInput.value.trim().slice(0, 32) || seedValue;
+  openWorld({ id: makeWorldId(name), seed: seedValue, name }, creativeInput.checked ? 'creative' : 'survival', sizeSelect.value);
 });
 
 // Einstellungen: Sichtweite und Maus wirken sofort, Ton und Musik ebenso
@@ -192,8 +206,8 @@ async function renderWorlds(store: SaveStore): Promise<void> {
     row.className = 'row';
     const info = document.createElement('div');
     const name = document.createElement('div');
-    name.textContent = w.id + (w.id === seed ? '  (aktiv)' : '');
-    name.style.fontWeight = w.id === seed ? 'bold' : 'normal';
+    name.textContent = w.name + (w.id === worldId ? '  (aktiv)' : '');
+    name.style.fontWeight = w.id === worldId ? 'bold' : 'normal';
     const when = document.createElement('div');
     when.className = 'meta';
     when.textContent = `gespeichert ${new Date(w.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} · ${MODE_LABEL[w.gameMode]}`;
@@ -204,13 +218,13 @@ async function renderWorlds(store: SaveStore): Promise<void> {
     open.type = 'button';
     open.className = 'btn';
     open.textContent = 'Spielen';
-    open.addEventListener('click', () => openWorld(w.id));
+    open.addEventListener('click', () => openWorld({ id: w.id, seed: w.seed, name: w.name }));
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'btn danger quiet';
     del.textContent = 'Löschen';
-    del.disabled = w.id === seed;
-    del.title = w.id === seed ? 'Die aktive Welt kann nicht gelöscht werden' : '';
+    del.disabled = w.id === worldId;
+    del.title = w.id === worldId ? 'Die aktive Welt kann nicht gelöscht werden' : '';
     del.addEventListener('click', async () => {
       if (!confirm(`Welt "${w.id}" wirklich löschen? Das lässt sich nicht rückgängig machen.`)) return;
       try {
@@ -231,7 +245,7 @@ async function renderWorlds(store: SaveStore): Promise<void> {
 // Speicherstand laden, bevor die Schleife startet: sonst entstehen Chunks ohne gespeicherte Änderungen
 const { store, persistent } = await createSaveStore();
 try {
-  const meta = await game.enablePersistence(store, requestedMode);
+  const meta = await game.enablePersistence(store, requestedMode, worldName);
   game.hud.notify(meta ? 'Spielstand geladen' : 'Neue Welt');
 } catch (e) {
   console.error('Spielstand konnte nicht geladen werden', e);

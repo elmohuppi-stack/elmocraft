@@ -19,6 +19,7 @@ export class WorldPersistence {
     private readonly store: SaveStore,
     readonly worldId: string,
     private readonly generatorVersion: number,
+    private readonly identity: { seed: string; name: string } = { seed: worldId, name: worldId },
   ) {}
 
   /**
@@ -70,6 +71,8 @@ export class WorldPersistence {
     // Kodieren, bevor der nächste Frame die Arrays ändern kann
     const chunks: StoredChunk[] = records.map((r) => ({ cx: r.cx, cz: r.cz, data: encodeChunk(r.blocks, r.entities, r.placed) }));
     const meta: WorldMeta = {
+      seed: this.identity.seed,
+      name: this.identity.name,
       generatorVersion: this.generatorVersion,
       savedAt: Date.now(),
       dayTime,

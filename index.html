@@ -147,12 +147,14 @@
         <div class="vhead"><button class="btn back" type="button" data-go="main">‹ Zurück</button><h3>Neue Welt</h3></div>
         <div class="vbody">
           <form id="newworld" class="row">
-            <label for="seedinput">Name der Welt</label>
-            <input id="seedinput" type="text" maxlength="32" placeholder="z. B. Meine Welt (leer = zufällig)" autocomplete="off" />
+            <label for="nameinput">Name</label>
+            <input id="nameinput" type="text" maxlength="32" placeholder="z. B. Meine Welt (leer = Seed)" autocomplete="off" />
+            <label for="seedinput">Seed</label>
+            <input id="seedinput" type="text" maxlength="32" placeholder="leer = zufällig" autocomplete="off" />
             <button id="randseed" class="btn" type="button">Zufall</button>
             <button class="btn" type="submit">Erstellen</button>
           </form>
-          <p class="meta">Der Name wählt die Welt. Dieselbe Welt öffnet sich wieder, wenn du denselben Namen eingibst.</p>
+          <p class="meta">Der Name ist nur eine Bezeichnung, jede Welt bekommt eine eigene ID. Der Seed bestimmt das Gelände: gleicher Seed, gleiches Gelände.</p>
           <label class="set">Größe <select id="newsize"></select></label>
           <label class="set">Kreativmodus (unendliche Ressourcen) <input id="newcreative" type="checkbox" /></label>
           <h3 class="sub">Vorschläge</h3>
