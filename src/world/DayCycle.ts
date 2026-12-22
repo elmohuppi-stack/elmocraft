@@ -1,5 +1,8 @@
-/** Länge eines Tages in Sekunden (echte Zeit). */
-export const DAY_LENGTH_S = 600;
+/**
+ * Länge eines Tages in Sekunden (echte Zeit). 20 Minuten nach Vision (D3). Gespeichert wird nur der
+ * Bruchteil des Tages, nicht die Sekunden. Eine Änderung hier verschiebt daher alte Welten, bricht sie aber nicht.
+ */
+export const DAY_LENGTH_S = 1200;
 /** Startzeit: Morgen. */
 export const START_TIME = 0.3;
 
