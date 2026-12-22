@@ -12,7 +12,26 @@ on:
         required: false
 concurrency: deploy
 jobs:
+  # Phase 2 (ROADMAP): Tests laufen vor dem Deploy. Schlägt einer fehl, wird nicht ausgeliefert.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Unit-Tests
+        run: npm test
+      - name: Browsertests (Persistenz)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
   deploy:
+    needs: test
     uses: elmohuppi-stack/deploy-workflow/.github/workflows/deploy.yml@de10a7db3f9b88f113dbde39874b5fa6c1e0a618
     with:
       sha: ${{ inputs.sha || github.sha }}
