@@ -14,14 +14,23 @@ function git(args: string): string {
 }
 
 /**
- * Build-Angaben für die Versionsanzeige (src/core/Version.ts). Die Deploy-Pipeline kann GIT_SHA und
- * BUILD_NUMBER mitgeben; sonst kommen sie aus Git, falls vorhanden. Der Zeitpunkt gibt es immer,
- * so ändert sich die Anzeige mit jedem Update.
+ * Zeitstempel als Zahl, z. B. 2212221856 für 22.12. 18:56 (UTC). Ändert sich mit jedem Build, auch ohne Git.
+ * Die Pipeline kann stattdessen BUILD_NUMBER setzen, z. B. die Laufnummer von GitHub.
  */
+function buildStamp(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getUTCFullYear() % 100)}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
+}
+
+const builtAt = process.env.BUILD_TIME || new Date().toISOString();
+const build = process.env.BUILD_NUMBER || buildStamp(new Date(builtAt));
+// Die Versionsnummer wechselt mit jedem Build: 0.1.<Build>. Major und Minor kommen aus package.json.
+const [major, minor] = pkg.version.split('.');
+
 const buildInfo = {
-  version: pkg.version,
-  build: process.env.BUILD_NUMBER || git('rev-list --count HEAD'),
-  builtAt: process.env.BUILD_TIME || new Date().toISOString(),
+  version: `${major}.${minor}.${build}`,
+  build,
+  builtAt,
   sha: process.env.GIT_SHA?.slice(0, 7) || git('rev-parse --short HEAD'),
 };
 

@@ -15,11 +15,11 @@ export interface BuildInfo {
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**
- * Anzeige wie „v0.1.0 (Build 61) · 20.12. 14:03 · a1b2c3d“. Der Zeitstempel ändert sich mit jedem
- * Build, also mit jedem Update; er steht in der Ortszeit des Spielers. Fehlende Teile entfallen.
+ * Anzeige wie „v0.1.2612221856 · 22.12. 19:56 · a1b2c3d“. Die Versionsnummer enthält den Build und
+ * wechselt damit mit jedem Update. Zeitpunkt in der Ortszeit des Spielers. Fehlende Teile entfallen.
  */
 export function versionLabel(info: BuildInfo): string {
-  const parts = [info.build ? `v${info.version} (Build ${info.build})` : `v${info.version}`];
+  const parts = [`v${info.version}`];
   if (info.dev) {
     parts.push('dev');
   } else {
