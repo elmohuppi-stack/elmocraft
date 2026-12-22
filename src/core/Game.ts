@@ -94,7 +94,11 @@ export class Game {
   /** Spielerstand, wie er beim letzten Speichern gesichert wurde (für den Autosave). */
   private savedSignature = '';
 
-  constructor(canvas: HTMLCanvasElement, readonly seed: string, viewDistance = DEFAULT_VIEW_DISTANCE) {
+  /**
+   * `worldId` bezeichnet die gespeicherte Welt, `seed` bestimmt das Gelände (siehe D7).
+   * Ältere Welten nutzen die Welt-ID als Seed.
+   */
+  constructor(canvas: HTMLCanvasElement, readonly worldId: string, readonly seed: string, viewDistance = DEFAULT_VIEW_DISTANCE) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.background = this.skyColor;
@@ -156,8 +160,8 @@ export class Game {
    * danach speichert das Spiel automatisch. Muss vor `start()` aufgerufen werden.
    * `requested` ist der Modus für eine neue Welt; eine gespeicherte Welt behält ihren Modus.
    */
-  async enablePersistence(store: SaveStore, requested: GameMode = 'survival'): Promise<WorldMeta | null> {
-    const p = new WorldPersistence(this.world, store, this.seed, GENERATOR_VERSION);
+  async enablePersistence(store: SaveStore, requested: GameMode = 'survival', name = this.worldId): Promise<WorldMeta | null> {
+    const p = new WorldPersistence(this.world, store, this.worldId, GENERATOR_VERSION, { seed: this.seed, name });
     this.persistence = p;
     const meta = await p.load();
     this.setGameMode(meta ? parseGameMode(meta.gameMode) : requested);
