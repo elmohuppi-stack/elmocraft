@@ -46,6 +46,9 @@ const DOOR_Z_BOXES: Box[] = [[0.4375, 0, 0, 0.5625, 1, 1]];
 const DOOR_Z_OPEN_BOXES: Box[] = [[0, 0, 0, 1, 1, 0.125]];
 /** Form der Tür nach den Bits entlang z (1) und offen (2): Index = Bits & 3. */
 const DOOR_SHAPES: Box[][] = [DOOR_X_BOXES, DOOR_Z_BOXES, DOOR_X_OPEN_BOXES, DOOR_Z_OPEN_BOXES];
+/** Treppe (D5): eine Block-ID; die Richtung steht im Zustandsbyte (0 Norden, 1 Osten, 2 Süden, 3 Westen). */
+export const STAIR_BLOCK = BlockType.STAIRS_N;
+const STAIR_SHAPES: Box[][] = [STAIRS_BOXES_N, STAIRS_BOXES_E, STAIRS_BOXES_S, STAIRS_BOXES_W];
 /** Zwei gekreuzte Scheite, niedrig. */
 const CAMPFIRE_BOXES: Box[] = [[0.05, 0, 0.4, 0.95, 0.3, 0.6], [0.4, 0, 0.05, 0.6, 0.3, 0.95]];
 
@@ -177,13 +180,26 @@ export const STAIR_IDS = [BlockType.STAIRS_N, BlockType.STAIRS_E, BlockType.STAI
 export const STAIRS_ITEM_KEY = STAIRS_ITEM;
 
 /**
- * Treppenvariante für die Blickrichtung: Die hohe Seite zeigt vom Spieler weg, also in die Richtung,
+ * Zustand der Treppe für die Blickrichtung: Die hohe Seite zeigt vom Spieler weg, also in die Richtung,
  * in die er schaut. Yaw wie im Spieler: Vorwärts ist (-sin yaw, -cos yaw).
  */
-export function stairIdFor(yaw: number): BlockType {
+export function stairStateFor(yaw: number): number {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-  if (Math.abs(fx) > Math.abs(fz)) return fx < 0 ? BlockType.STAIRS_W : BlockType.STAIRS_E;
-  return fz < 0 ? BlockType.STAIRS_N : BlockType.STAIRS_S;
+  if (Math.abs(fx) > Math.abs(fz)) return fx < 0 ? 3 : 1;
+  return fz < 0 ? 0 : 2;
+}
+
+/**
+ * Altbestand (vor D5): Türen und Treppen hatten je Stellung bzw. Richtung eine eigene Block-ID.
+ * Liefert Block-ID und Zustandsbyte dafür, null für alle anderen Blöcke.
+ */
+export function legacyStateOf(id: number): { id: number; state: number } | null {
+  const bits = legacyDoorBits(id);
+  if (bits !== null) return { id: DOOR_BLOCK, state: bits };
+  if (id === BlockType.STAIRS_E) return { id: STAIR_BLOCK, state: 1 };
+  if (id === BlockType.STAIRS_S) return { id: STAIR_BLOCK, state: 2 };
+  if (id === BlockType.STAIRS_W) return { id: STAIR_BLOCK, state: 3 };
+  return null;
 }
 
 /** Laubblöcke: beim Abbau fällt nur (in Eichenlaub) ein Apfel, sonst nichts. */
@@ -213,6 +229,7 @@ export const BOXES: (Box[] | undefined)[] = new Array(BLOCK_COUNT);
 /** Teilboxen eines Blocks im Zustand `state`. Türen hängen am Zustandsbyte, alle anderen Blöcke an der ID. */
 export function boxesFor(id: number, state = 0): Box[] | undefined {
   if (id === DOOR_BLOCK) return DOOR_SHAPES[state & 3];
+  if (id === STAIR_BLOCK) return STAIR_SHAPES[state & 3];
   return BOXES[id];
 }
 /** Blocklicht-Quelle je Block-ID (0 = keine). */

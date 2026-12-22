@@ -1,7 +1,7 @@
 import { localX, localZ } from '../core/RenderOrigin';
 import { wrapX, wrapZ } from '../world/Torus';
 import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Scene } from 'three';
-import { blockKey, DOOR_BIT_TOP, DOOR_BLOCK, DOOR_IDS, doorBitsForYaw, doorPartnerDy, doorState, IS_SOLID, IS_TARGETABLE, stairIdFor, toggledDoorBits } from '../blocks/BlockRegistry';
+import { blockKey, DOOR_BIT_TOP, DOOR_BLOCK, DOOR_IDS, doorBitsForYaw, doorPartnerDy, doorState, IS_SOLID, IS_TARGETABLE, STAIR_BLOCK, stairStateFor, toggledDoorBits } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
 import type { InputManager } from '../engine/InputManager';
@@ -237,13 +237,12 @@ export class InteractionSystem {
     const base = item(s.key).placesBlock;
     if (base === undefined) return;
     // Treppen richten sich nach der Blickrichtung
-    const placed = base === BlockType.STAIRS_N ? stairIdFor(this.player.yaw) : base;
     const bx = t.x + t.nx, by = t.y + t.ny, bz = t.z + t.nz;
     // Eine Tür belegt zwei Blöcke: unten die Ausrichtung, oben dieselbe mit obere Hälfte
     const doorBits = doorBitsForYaw(this.player.yaw);
     const cells: [number, number, number, number, number][] = base === DOOR_BLOCK
       ? [[bx, by, bz, DOOR_BLOCK, doorBits], [bx, by + 1, bz, DOOR_BLOCK, doorBits | DOOR_BIT_TOP]]
-      : [[bx, by, bz, placed, 0]];
+      : [[bx, by, bz, base, base === STAIR_BLOCK ? stairStateFor(this.player.yaw) : 0]];
     for (const [cx, cy, cz, id] of cells) {
       if (cy < 0 || cy >= CHUNK_HEIGHT) return;
       const existing = this.world.getBlock(cx, cy, cz);

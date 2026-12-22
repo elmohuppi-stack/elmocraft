@@ -1,7 +1,7 @@
 import { CHUNK_HEIGHT } from '../../src/core/Config';
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
-import { stairIdFor, BOXES, IS_BOXED } from '../../src/blocks/BlockRegistry';
+import { stairStateFor, BOXES, IS_BOXED } from '../../src/blocks/BlockRegistry';
 import { meshChunk, paddedIndex, PADDED_SIZE } from '../../src/meshing/GreedyMesher';
 import { VoxelBody } from '../../src/engine/VoxelBody';
 import { Chunk } from '../../src/world/Chunk';
@@ -30,10 +30,10 @@ describe('Teilformen: Stufe und Treppe', () => {
   });
 
   it('die Treppe richtet sich nach der Blickrichtung des Spielers', () => {
-    expect(stairIdFor(0)).toBe(BlockType.STAIRS_N); // schaut nach -z
-    expect(stairIdFor(Math.PI)).toBe(BlockType.STAIRS_S);
-    expect(stairIdFor(-Math.PI / 2)).toBe(BlockType.STAIRS_E); // schaut nach +x
-    expect(stairIdFor(Math.PI / 2)).toBe(BlockType.STAIRS_W);
+    expect(stairStateFor(0)).toBe(0); // schaut nach -z: Norden
+    expect(stairStateFor(Math.PI)).toBe(2); // Süden
+    expect(stairStateFor(-Math.PI / 2)).toBe(1); // schaut nach +x: Osten
+    expect(stairStateFor(Math.PI / 2)).toBe(3); // Westen
   });
 
   it('eine Stufe erzeugt sechs Flächen, ein Würfel wäre ebenso sechs', () => {
