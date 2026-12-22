@@ -15,6 +15,7 @@ interface SavedEntry {
   blocks: Uint16Array;
   entities: Map<number, BlockEntity>;
   placed: Set<number>;
+  states: Uint8Array | null;
   dirty: boolean;
 }
 
@@ -25,6 +26,7 @@ export interface SaveRecord {
   blocks: Uint16Array;
   entities: Map<number, BlockEntity>;
   placed: Set<number>;
+  states: Uint8Array | null;
 }
 
 /** Reine Blockdaten-Sicht auf die geladenen Chunks. */
@@ -71,9 +73,9 @@ export class World {
   /** Legt die Daten eines Chunks aus dem Speicher ab, ohne ihn zu laden. */
   putSaved(
     cx: number, cz: number, blocks: Uint16Array, entities: Map<number, BlockEntity>, dirty = false,
-    placed: Set<number> = new Set(),
+    placed: Set<number> = new Set(), states: Uint8Array | null = null,
   ): void {
-    this.saved.set(chunkKey(cx, cz), { cx, cz, blocks, entities, placed, dirty });
+    this.saved.set(chunkKey(cx, cz), { cx, cz, blocks, entities, placed, states, dirty });
   }
 
   /**
@@ -88,6 +90,7 @@ export class World {
     c.blocks = e.blocks;
     c.entities = e.entities;
     c.placed = e.placed;
+    c.cellStates = e.states;
     c.state = 'ready';
     c.modified = true; // setzt auch saveDirty ...
     c.saveDirty = e.dirty; // ... was hier auf den gemerkten Stand gebracht wird
@@ -116,7 +119,7 @@ export class World {
   removeChunk(c: Chunk): void {
     const key = chunkKey(c.cx, c.cz);
     if (c.modified && c.blocks) {
-      this.saved.set(key, { cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, placed: c.placed, dirty: c.saveDirty });
+      this.saved.set(key, { cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, placed: c.placed, states: c.cellStates, dirty: c.saveDirty });
     }
     if (this.chunks.get(key) === c) this.chunks.delete(key);
   }
@@ -129,12 +132,12 @@ export class World {
     const out: SaveRecord[] = [];
     for (const c of this.chunks.values()) {
       if (!c.modified || !c.saveDirty || !c.blocks || c.state !== 'ready') continue;
-      out.push({ cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, placed: c.placed });
+      out.push({ cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, placed: c.placed, states: c.cellStates });
       c.saveDirty = false;
     }
     for (const e of this.saved.values()) {
       if (!e.dirty) continue;
-      out.push({ cx: e.cx, cz: e.cz, blocks: e.blocks, entities: e.entities, placed: e.placed });
+      out.push({ cx: e.cx, cz: e.cz, blocks: e.blocks, entities: e.entities, placed: e.placed, states: e.states });
       e.dirty = false;
     }
     return out;
@@ -259,12 +262,38 @@ export class World {
    * Setzt einen Block direkt und markiert betroffene Chunks (inkl. Nachbarn an der Grenze) zum Neu-Meshen.
    * Gameplay nutzt applyCommand. Diese Methode ist für Weltgenerierung und Persistenz gedacht.
    */
+  /** Zustandsbyte einer Zelle (D5). 0 für Zellen ohne Zustand und für nicht geladene Stellen. */
+  getCellState(x: number, y: number, z: number): number {
+    const loc = this.locate(x, y, z);
+    return loc?.chunk.cellStates?.[loc.index] ?? 0;
+  }
+
+  /** Setzt das Zustandsbyte einer Zelle. false, wenn die Stelle nicht geladen ist. */
+  setCellState(x: number, y: number, z: number, value: number): boolean {
+    const loc = this.locate(x, y, z);
+    if (!loc) return false;
+    const c = loc.chunk;
+    const v = value & 0xff;
+    if (!c.cellStates) {
+      if (v === 0) return true;
+      c.cellStates = new Uint8Array(c.blocks!.length);
+    }
+    if (c.cellStates[loc.index] === v) return true;
+    c.cellStates[loc.index] = v;
+    c.modified = true;
+    this.markDirty(c);
+    return true;
+  }
+
   setBlock(x: number, y: number, z: number, id: number): boolean {
     const loc = this.locate(x, y, z);
     if (!loc) return false;
     const { chunk: c, index: i, lx, lz, cx, cz } = loc;
     // Ändert sich der Block, verschwindet eine Block-Entity an dieser Stelle
-    if (c.blocks![i] !== id) c.entities.delete(i);
+    if (c.blocks![i] !== id) {
+      c.entities.delete(i);
+      if (c.cellStates) c.cellStates[i] = 0; // ein neuer Block hat keinen alten Zustand
+    }
     if (id === BlockType.AIR) c.placed.delete(i);
     c.blocks![i] = id;
     c.modified = true;
