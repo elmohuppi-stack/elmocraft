@@ -57,6 +57,8 @@ export class Game {
   readonly day = new DayCycle();
   readonly animals: Animals;
   readonly hostiles: Hostiles;
+  /** Friedlich: keine Gegner spawnen, auch im Überlebensmodus (Einstellung). */
+  peaceful = false;
   /** Gegenstände in der Welt (abgebaute Blöcke, fallen gelassene Items). */
   readonly drops: ItemDrops;
   /** Eingestürzte Blöcke, die gerade fallen. */
@@ -525,7 +527,7 @@ export class Game {
       this.drops.update(dt, p.pos[0], p.pos[1], p.pos[2], this.inventory);
       this.falling.update(dt);
       this.fx.update(dt);
-      this.hostiles.update(dt, p.pos[0], p.pos[1], p.pos[2], this.chunks.viewDistance, this.day.daylight, this.gameMode === 'survival');
+      this.hostiles.update(dt, p.pos[0], p.pos[1], p.pos[2], this.chunks.viewDistance, this.day.daylight, this.gameMode === 'survival' && !this.peaceful);
       if (this.survival.dead) this.respawn();
     }
     this.applyAtmosphere();

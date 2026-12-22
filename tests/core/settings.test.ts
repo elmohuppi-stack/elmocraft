@@ -13,7 +13,7 @@ describe('Einstellungen lesen', () => {
 
   it('gültige Werte bleiben erhalten', () => {
     const s = parseSettings(JSON.stringify({ viewDistance: 9, mouseSensitivity: 1.7, sound: false }));
-    expect(s).toEqual({ viewDistance: 9, mouseSensitivity: 1.7, sound: false, debug: false });
+    expect(s).toEqual({ viewDistance: 9, mouseSensitivity: 1.7, sound: false, debug: false, peaceful: false });
   });
 
   it('Werte außerhalb der Grenzen werden begrenzt', () => {
@@ -31,5 +31,13 @@ describe('Einstellungen lesen', () => {
 
   it('die Sichtweite wird auf ganze Chunks gerundet', () => {
     expect(parseSettings(JSON.stringify({ viewDistance: 7.6 })).viewDistance).toBe(8);
+  });
+});
+
+describe('Friedlich-Schalter', () => {
+  it('ist standardmäßig aus und bleibt gespeichert', () => {
+    expect(parseSettings(null).peaceful).toBe(false);
+    expect(parseSettings(JSON.stringify({ peaceful: true })).peaceful).toBe(true);
+    expect(parseSettings(JSON.stringify({ peaceful: 'ja' })).peaceful).toBe(false);
   });
 });

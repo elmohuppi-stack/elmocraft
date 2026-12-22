@@ -127,12 +127,14 @@ const viewInput = $<HTMLInputElement>('set-view');
 const sensInput = $<HTMLInputElement>('set-sens');
 const soundInput = $<HTMLInputElement>('set-sound');
 const debugInput = $<HTMLInputElement>('set-debug');
+const peacefulInput = $<HTMLInputElement>('set-peaceful');
 const hasUrlRd = urlRd > 0;
 const apply = () => {
   saveSettings(settings);
   game.mouseSensitivity = settings.mouseSensitivity;
   setSfxEnabled(settings.sound);
   game.hud.setDebugVisible(settings.debug);
+  game.peaceful = settings.peaceful;
   $('set-view-v').textContent = hasUrlRd ? `${rd} (URL)` : `${settings.viewDistance} Chunks`;
   $('set-sens-v').textContent = settings.mouseSensitivity.toFixed(1);
 };
@@ -144,6 +146,7 @@ sensInput.max = String(SETTINGS_LIMITS.mouseSensitivity.max);
 sensInput.value = String(settings.mouseSensitivity);
 soundInput.checked = settings.sound;
 debugInput.checked = settings.debug;
+peacefulInput.checked = settings.peaceful;
 viewInput.addEventListener('input', () => {
   settings.viewDistance = Number(viewInput.value);
   if (!hasUrlRd) game.setViewDistance(settings.viewDistance);
@@ -159,6 +162,10 @@ soundInput.addEventListener('change', () => {
 });
 debugInput.addEventListener('change', () => {
   settings.debug = debugInput.checked;
+  apply();
+});
+peacefulInput.addEventListener('change', () => {
+  settings.peaceful = peacefulInput.checked;
   apply();
 });
 apply();

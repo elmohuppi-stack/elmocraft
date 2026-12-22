@@ -10,6 +10,8 @@ export interface Settings {
   sound: boolean;
   /** Debug-Anzeige (FPS, Chunks, …) im Spiel; F3 schaltet sie um. */
   debug: boolean;
+  /** Friedlich: keine Gegner, auch im Überlebensmodus (F1). */
+  peaceful: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -17,6 +19,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mouseSensitivity: 1,
   sound: true,
   debug: false,
+  peaceful: false,
 };
 
 /** Erlaubte Bereiche; Werte außerhalb werden begrenzt. */
@@ -56,6 +59,7 @@ export function parseSettings(raw: string | null): Settings {
   }
   if (typeof d.sound === 'boolean') out.sound = d.sound;
   if (typeof d.debug === 'boolean') out.debug = d.debug;
+  if (typeof d.peaceful === 'boolean') out.peaceful = d.peaceful;
   return out;
 }
 
