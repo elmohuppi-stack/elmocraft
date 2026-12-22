@@ -7,6 +7,8 @@ import { resumeAudio } from './audio/audioContext';
 import { setSfxEnabled } from './audio/SoundFx';
 import { createSaveStore } from './persistence/IndexedDbStore';
 import type { SaveStore, WorldSummary } from './persistence/SaveStore';
+import { configureWorld, Torus, WORLD_BLOCKS } from './world/Torus';
+import { parseWorldSize, WORLD_SIZE_PRESETS } from './world/WorldSize';
 
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') ?? 'voxel';
@@ -22,6 +24,9 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const canvas = $<HTMLCanvasElement>('game');
 const overlay = $('overlay');
 const menu = $('menu');
+// Größe einer neuen Welt aus der URL; eine gespeicherte Welt behält ihren Umfang
+const newSize = parseWorldSize(params.get('size'));
+if (newSize) configureWorld(new Torus(newSize.sizeX, newSize.sizeZ));
 const game = new Game(canvas, seed, rd);
 // Nur im Entwicklungsserver: Zugriff aus der Browser-Konsole zum Testen
 if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
@@ -83,12 +88,14 @@ function isTyping(e: KeyboardEvent): boolean {
 }
 
 /** Lädt die Seite mit einem anderen Seed; die Sichtweite aus der URL bleibt erhalten. */
-function openWorld(name: string, mode: GameMode = 'survival'): void {
+function openWorld(name: string, mode: GameMode = 'survival', size?: string): void {
   if (name === seed) return play();
   const u = new URL(location.href);
   u.searchParams.set('seed', name);
   if (mode === 'creative') u.searchParams.set('mode', 'creative');
   else u.searchParams.delete('mode');
+  if (size) u.searchParams.set('size', size);
+  else u.searchParams.delete('size');
   location.href = u.toString();
 }
 
@@ -104,11 +111,15 @@ const seedInput = $<HTMLInputElement>('seedinput');
 const randomSeed = () => `welt-${Math.random().toString(36).slice(2, 8)}`;
 const creativeInput = $<HTMLInputElement>('newcreative');
 creativeInput.checked = requestedMode === 'creative';
+const sizeSelect = $<HTMLSelectElement>('newsize');
+sizeSelect.innerHTML = WORLD_SIZE_PRESETS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('');
+sizeSelect.value = parseWorldSize(params.get('size'))
+  ? `${newSize!.sizeX}x${newSize!.sizeZ}` : `${WORLD_BLOCKS}x${WORLD_BLOCKS}`;
 $('randseed').addEventListener('click', () => { seedInput.value = randomSeed(); });
 $('newworld').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = seedInput.value.trim().slice(0, 32) || randomSeed();
-  openWorld(name, creativeInput.checked ? 'creative' : 'survival');
+  openWorld(name, creativeInput.checked ? 'creative' : 'survival', sizeSelect.value);
 });
 
 // Einstellungen: Sichtweite und Maus wirken sofort, Ton und Musik ebenso
