@@ -121,7 +121,7 @@ Diese Phase bringt keine sichtbaren Inhalte, ist aber Voraussetzung für Wasser 
 - **Chunk-Format 2:** Palette wie bisher, dazu Zustand und Lauflängen-Kompression. Ein veränderter Chunk braucht heute 128 KB; der Großteil ist Luft oder Stein.
 - **Speicher begrenzen:** `World.saved` hält heute alle veränderten Chunks im Arbeitsspeicher, beim Start wird alles geladen. Stattdessen nur die Liste der Chunks laden und die Daten beim Betreten aus IndexedDB holen; entladene Chunks nach dem Speichern verwerfen.
 - **Welt-ID getrennt vom Seed** (D7), mit Migration der Weltliste.
-- Palette-Schlüssel nicht mehr aus den Enum-Namen ableiten, sondern fest in der Definition hinterlegen. Sonst macht eine Umbenennung im Code Spielstände ungültig.
+- Palette-Schlüssel nicht mehr aus den Enum-Namen ableiten, sondern fest in der Definition hinterlegen. Sonst macht eine Umbenennung im Code Spielstände ungültig. **Erledigt:** `BLOCK_KEYS` in `src/blocks/BlockRegistry.ts`, Werte unverändert (`voxel:<name>`), Test in `tests/blocks/block-keys.test.ts`.
 
 ### 3.3 Performance
 
