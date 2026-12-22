@@ -1,5 +1,5 @@
 import { localX, localZ } from '../core/RenderOrigin';
-import { wrap } from '../world/Torus';
+import { wrapX, wrapZ } from '../world/Torus';
 import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Scene } from 'three';
 import { blockKey, DOOR_IDS, doorId, doorIdFor, doorPartnerDy, doorState, IS_SOLID, IS_TARGETABLE, stairIdFor } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
@@ -92,8 +92,8 @@ export class InteractionSystem {
     );
     if (this.target) {
       // Der Strahl kann über den Rand des Torus laufen: den Zielblock wieder in den Umfang bringen
-      this.target.x = wrap(this.target.x);
-      this.target.z = wrap(this.target.z);
+      this.target.x = wrapX(this.target.x);
+      this.target.z = wrapZ(this.target.z);
       this.highlight.visible = true;
       this.highlight.position.set(localX(this.target.x + 0.5), this.target.y + 0.5, localZ(this.target.z + 0.5));
     } else this.highlight.visible = false;

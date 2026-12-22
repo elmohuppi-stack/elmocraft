@@ -27,6 +27,11 @@ export interface WorldMeta {
   player: PlayerSave | null;
   /** Spielmodus der Welt; fehlt bei älteren Speicherständen (dann Überleben). */
   gameMode?: GameMode;
+  /**
+   * Umfang der Welt in Blöcken je Richtung (R6). Fehlt bei Welten vor Schritt 1b: dann gilt die
+   * Standardwelt 2²², die damals die einzige war.
+   */
+  topology?: { sizeX: number; sizeZ: number };
 }
 
 /**
