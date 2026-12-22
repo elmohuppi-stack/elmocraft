@@ -32,6 +32,11 @@ export interface SavedChunk {
    * natürlich und damit verankert.
    */
   placed?: number[];
+  /**
+   * Zustandsbyte je Zelle (D5), nur für Zellen ungleich 0 als Paare [Zellenindex, Wert, ...]. Fehlt in älteren
+   * Spielständen; dann ist jede Zelle 0.
+   */
+  stateCells?: number[];
 }
 
 export const CHUNK_CELLS = CHUNK_SIZE * CHUNK_SIZE * CHUNK_HEIGHT;
@@ -52,7 +57,7 @@ export function blockIdForKey(key: string): number | undefined {
 
 /** Wandelt Blockdaten und Block-Entities in das Speicherformat um. Das Ergebnis hängt nicht mehr an den Eingabe-Arrays. */
 export function encodeChunk(
-  blocks: Uint16Array, entities: Map<number, BlockEntity>, placed: Set<number> = new Set(),
+  blocks: Uint16Array, entities: Map<number, BlockEntity>, placed: Set<number> = new Set(), states: Uint8Array | null = null,
 ): SavedChunk {
   const palette: string[] = [];
   const paletteIndex = new Map<number, number>();
@@ -79,13 +84,19 @@ export function encodeChunk(
     });
   }
   const placedCells = [...placed].filter((i) => blocks[i] !== BlockType.AIR).sort((a, b) => a - b);
-  return { format: CHUNK_FORMAT, palette, cells, entities: saved, placed: placedCells };
+  const stateCells: number[] = [];
+  if (states) {
+    for (let i = 0; i < states.length; i++) if (states[i] !== 0) stateCells.push(i, states[i]);
+  }
+  return { format: CHUNK_FORMAT, palette, cells, entities: saved, placed: placedCells, stateCells };
 }
 
 export interface DecodedChunk {
   blocks: Uint16Array;
   entities: Map<number, BlockEntity>;
   placed: Set<number>;
+  /** Zustandsbyte je Zelle; null, wenn alle Zellen 0 sind. */
+  states: Uint8Array | null;
   /** Anzahl der Blöcke oder Items, die es in dieser Version nicht mehr gibt (werden zu Luft bzw. entfallen). */
   dropped: number;
 }
@@ -135,5 +146,13 @@ export function decodeChunk(saved: SavedChunk): DecodedChunk | null {
   }
   const placed = new Set<number>();
   for (const i of saved.placed ?? []) if (i >= 0 && i < CHUNK_CELLS && blocks[i] !== BlockType.AIR) placed.add(i);
-  return { blocks, entities, placed, dropped };
+  let states: Uint8Array | null = null;
+  if (saved.stateCells && saved.stateCells.length > 0) {
+    states = new Uint8Array(CHUNK_CELLS);
+    for (let k = 0; k + 1 < saved.stateCells.length; k += 2) {
+      const i = saved.stateCells[k];
+      if (i >= 0 && i < CHUNK_CELLS) states[i] = saved.stateCells[k + 1] & 0xff;
+    }
+  }
+  return { blocks, entities, placed, states, dropped };
 }

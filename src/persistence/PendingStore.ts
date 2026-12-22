@@ -22,6 +22,7 @@ interface PendingChunk {
   cells: string; // Base64 der Uint16-Zellen (little endian)
   entities: SavedChunk['entities'];
   placed: number[];
+  stateCells: number[];
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -60,7 +61,7 @@ export function writePending(worldId: string, records: SaveRecord[]): boolean {
     return true;
   }
   const chunks: PendingChunk[] = records.map((r) => {
-    const enc = encodeChunk(r.blocks, r.entities, r.placed);
+    const enc = encodeChunk(r.blocks, r.entities, r.placed, r.states);
     return {
       cx: r.cx,
       cz: r.cz,
@@ -69,6 +70,7 @@ export function writePending(worldId: string, records: SaveRecord[]): boolean {
       cells: toBase64(new Uint8Array(enc.cells.buffer, enc.cells.byteOffset, enc.cells.byteLength)),
       entities: enc.entities,
       placed: enc.placed ?? [],
+      stateCells: enc.stateCells ?? [],
     };
   });
   try {
@@ -81,7 +83,7 @@ export function writePending(worldId: string, records: SaveRecord[]): boolean {
 }
 
 /** Liest die Chunks aus dem Zwischenspeicher. Ungültige Einträge werden übersprungen. */
-export function readPending(worldId: string): { cx: number; cz: number; blocks: Uint16Array; entities: SaveRecord['entities']; placed: Set<number> }[] {
+export function readPending(worldId: string): { cx: number; cz: number; blocks: Uint16Array; entities: SaveRecord['entities']; placed: Set<number>; states: Uint8Array | null }[] {
   const ls = storage();
   const raw = ls?.getItem(PREFIX + worldId);
   if (!raw) return [];
@@ -95,8 +97,8 @@ export function readPending(worldId: string): { cx: number; cz: number; blocks: 
   for (const p of list) {
     const bytes = fromBase64(p.cells);
     const cells = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2).slice();
-    const d = decodeChunk({ format: p.format, palette: p.palette, cells, entities: p.entities, placed: p.placed });
-    if (d) out.push({ cx: p.cx, cz: p.cz, blocks: d.blocks, entities: d.entities, placed: d.placed });
+    const d = decodeChunk({ format: p.format, palette: p.palette, cells, entities: p.entities, placed: p.placed, stateCells: p.stateCells });
+    if (d) out.push({ cx: p.cx, cz: p.cz, blocks: d.blocks, entities: d.entities, placed: d.placed, states: d.states });
   }
   return out;
 }

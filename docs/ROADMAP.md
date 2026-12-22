@@ -117,7 +117,7 @@ Diese Phase bringt keine sichtbaren Inhalte, ist aber Voraussetzung für Wasser 
 
 ### 3.2 Daten und Speicher (D5, D7)
 
-- **Zustandsbyte je Zelle** (D5), im Mesher, in der Kollision, in der Auswahl und in der Statik berücksichtigt. Treppen und Türen werden zu je einer ID plus Zustand, alte IDs werden beim Laden umgesetzt.
+- **Zustandsbyte je Zelle** (D5), im Mesher, in der Kollision, in der Auswahl und in der Statik berücksichtigt. Treppen und Türen werden zu je einer ID plus Zustand, alte IDs werden beim Laden umgesetzt. **Stand:** Grundlage umgesetzt: ein Feld `cellStates` je Chunk mit `getCellState`/`setCellState` in `World`, gespeichert als dünne Liste `stateCells` (nur Zellen ungleich 0; alte Spielstände ohne Feld gelten als 0). Ein neuer Block an der Stelle löscht den Zustand. Noch offen: Mesher, Kollision, Auswahl und Statik lesen den Zustand noch nicht, Türen und Treppen nutzen weiter eigene IDs, und das Chunk-Format 2 steht aus.
 - **Chunk-Format 2:** Palette wie bisher, dazu Zustand und Lauflängen-Kompression. Ein veränderter Chunk braucht heute 128 KB; der Großteil ist Luft oder Stein.
 - **Speicher begrenzen:** `World.saved` hält heute alle veränderten Chunks im Arbeitsspeicher, beim Start wird alles geladen. Stattdessen nur die Liste der Chunks laden und die Daten beim Betreten aus IndexedDB holen; entladene Chunks nach dem Speichern verwerfen.
 - **Welt-ID getrennt vom Seed** (D7), mit Migration der Weltliste.

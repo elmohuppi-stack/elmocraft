@@ -33,7 +33,7 @@ describe('Zwischenspeicher beim Verlassen der Seite (B5)', () => {
     const blocks = new Uint16Array(cellsPerChunk);
     blocks[5] = BlockType.STONE;
     blocks[cellsPerChunk - 1] = BlockType.STONE;
-    const ok = writePending('welt', [{ cx: 2, cz: -3, blocks, entities: new Map(), placed: new Set([5]) }]);
+    const ok = writePending('welt', [{ cx: 2, cz: -3, blocks, entities: new Map(), placed: new Set([5]), states: null }]);
     expect(ok).toBe(true);
 
     const [p] = readPending('welt');
@@ -46,7 +46,7 @@ describe('Zwischenspeicher beim Verlassen der Seite (B5)', () => {
   });
 
   it('leert sich nach dem Speichern', () => {
-    writePending('welt', [{ cx: 0, cz: 0, blocks: new Uint16Array(cellsPerChunk), entities: new Map(), placed: new Set() }]);
+    writePending('welt', [{ cx: 0, cz: 0, blocks: new Uint16Array(cellsPerChunk), entities: new Map(), placed: new Set(), states: null }]);
     clearPending('welt');
     expect(readPending('welt')).toEqual([]);
   });
@@ -55,7 +55,7 @@ describe('Zwischenspeicher beim Verlassen der Seite (B5)', () => {
     const store = new MemorySaveStore();
     const w1 = new World();
     // Chunk anlegen und eine Änderung machen, dann die Seite „verlassen“ (nur Zwischenspeicher)
-    w1.putSaved(0, 0, new Uint16Array(cellsPerChunk), new Map(), true, new Set());
+    w1.putSaved(0, 0, new Uint16Array(cellsPerChunk), new Map(), true, new Set(), null);
     const p1 = new WorldPersistence(w1, store, 'welt', 6);
     p1.backupSync(null);
     expect(readPending('welt').length).toBe(1);

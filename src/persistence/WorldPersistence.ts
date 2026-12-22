@@ -35,10 +35,10 @@ export class WorldPersistence {
     this.world.loadGenerated(generated);
     for (const { cx, cz, data } of chunks) {
       const d = decodeChunk(data);
-      if (d) this.world.putSaved(cx, cz, d.blocks, d.entities, false, d.placed);
+      if (d) this.world.putSaved(cx, cz, d.blocks, d.entities, false, d.placed, d.states);
     }
     // Zwischenspeicher vom Verlassen der Seite ist neuer als die Datenbank: einspielen und erneut sichern
-    for (const p of readPending(this.worldId)) this.world.putSaved(p.cx, p.cz, p.blocks, p.entities, true, p.placed);
+    for (const p of readPending(this.worldId)) this.world.putSaved(p.cx, p.cz, p.blocks, p.entities, true, p.placed, p.states);
     // Spielerstand vom Verlassen der Seite ist neuer als der gespeicherte
     const pendingPlayer = readPendingPlayer(this.worldId);
     // Ohne gespeicherte Metadaten bleibt die Welt neu, damit der gewählte Modus gilt.
@@ -69,7 +69,7 @@ export class WorldPersistence {
     const records = this.world.collectDirty();
     const generated = this.world.collectGenerated();
     // Kodieren, bevor der nächste Frame die Arrays ändern kann
-    const chunks: StoredChunk[] = records.map((r) => ({ cx: r.cx, cz: r.cz, data: encodeChunk(r.blocks, r.entities, r.placed) }));
+    const chunks: StoredChunk[] = records.map((r) => ({ cx: r.cx, cz: r.cz, data: encodeChunk(r.blocks, r.entities, r.placed, r.states) }));
     const meta: WorldMeta = {
       seed: this.identity.seed,
       name: this.identity.name,

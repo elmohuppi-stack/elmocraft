@@ -3,6 +3,8 @@ import type { BlockEntity } from './BlockEntities';
 
 export class Chunk {
   blocks: Uint16Array | null = null;
+  /** Zustandsbyte je Zelle (D5), gleiche Indizierung wie `blocks`. null = alle Zellen 0. */
+  cellStates: Uint8Array | null = null;
   /** Block-Entities (Truhe, Ofen) je Zellenindex, gleiche Indizierung wie `blocks`. */
   entities = new Map<number, BlockEntity>();
   /**
