@@ -1,4 +1,4 @@
-import { BOXES, IS_SOLID, type Box } from '../blocks/BlockRegistry';
+import { boxesFor, IS_SOLID, type Box } from '../blocks/BlockRegistry';
 import type { World } from '../world/World';
 import { wrapX, wrapZ } from '../world/Torus';
 
@@ -6,7 +6,7 @@ const EPS = 1e-4;
 
 const FULL: Box = [0, 0, 0, 1, 1, 1];
 /** Teilboxen eines Blocks; ein Würfel, wenn keine angegeben sind. */
-const boxesOf = (id: number): Box[] => BOXES[id] ?? [FULL];
+const boxesOf = (id: number, state = 0): Box[] => boxesFor(id, state) ?? [FULL];
 
 /**
  * Aufrechte AABB mit Position am Fußpunkt (Mitte unten), Bewegung achsenweise gegen die Voxel-Daten.
@@ -48,16 +48,16 @@ export class VoxelBody {
         for (let z = Math.floor(pz - h); z <= Math.floor(pz + h - 1e-6); z++) {
           const id = world.getBlock(x, y, z);
           if (!IS_SOLID[id]) continue;
-          if (this.overlapsCell(x, y, z, id, px, py, pz)) return true;
+          if (this.overlapsCell(x, y, z, id, world.getCellState(x, y, z), px, py, pz)) return true;
         }
     return false;
   }
 
   /** Überlappt der Körper an dieser Position den Block (Teilboxen werden einzeln geprüft)? */
-  private overlapsCell(x: number, y: number, z: number, id: number, px: number, py: number, pz: number): boolean {
+  private overlapsCell(x: number, y: number, z: number, id: number, state: number, px: number, py: number, pz: number): boolean {
     const h = this.half;
     const eps = 1e-6;
-    for (const b of boxesOf(id)) {
+    for (const b of boxesOf(id, state)) {
       if (px + h <= x + b[0] + eps || px - h >= x + b[3] - eps) continue;
       if (py + this.height <= y + b[1] + eps || py >= y + b[4] - eps) continue;
       if (pz + h <= z + b[2] + eps || pz - h >= z + b[5] - eps) continue;
@@ -90,7 +90,7 @@ export class VoxelBody {
           const id = world.getBlock(x, y, z);
           if (!IS_SOLID[id]) continue;
           // Nur die Teilboxen zählen, die der Körper an dieser Position tatsächlich berührt
-          for (const bx of boxesOf(id)) {
+          for (const bx of boxesOf(id, world.getCellState(x, y, z))) {
             if (px + h <= x + bx[0] + 1e-6 || px - h >= x + bx[3] - 1e-6) continue;
             if (py + this.height <= y + bx[1] + 1e-6 || py >= y + bx[4] - 1e-6) continue;
             if (pz + h <= z + bx[2] + 1e-6 || pz - h >= z + bx[5] - 1e-6) continue;
