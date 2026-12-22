@@ -57,11 +57,24 @@ describe('Zwischenspeicher beim Verlassen der Seite (B5)', () => {
     // Chunk anlegen und eine Änderung machen, dann die Seite „verlassen“ (nur Zwischenspeicher)
     w1.putSaved(0, 0, new Uint16Array(cellsPerChunk), new Map(), true, new Set());
     const p1 = new WorldPersistence(w1, store, 'welt', 6);
-    p1.backupSync();
+    p1.backupSync(null);
     expect(readPending('welt').length).toBe(1);
 
     const w2 = new World();
     await new WorldPersistence(w2, store, 'welt', 6).load();
     expect(w2.hasDirty()).toBe(true);
+  });
+
+  it('stellt den Spielerstand vom Verlassen der Seite wieder her, wenn Metadaten vorliegen', async () => {
+    const store = new MemorySaveStore();
+    await new WorldPersistence(new World(), store, 'welt', 6).save(
+      { x: 1, z: 1, yaw: 0, pitch: 0, health: 20, hunger: 20, inventory: [], bed: null, armor: [] }, 0,
+    );
+    const leaving = { x: 77, z: -12, yaw: 1, pitch: 0, health: 15, hunger: 9, inventory: [], bed: null, armor: [] };
+    new WorldPersistence(new World(), store, 'welt', 6).backupSync(leaving);
+
+    const meta = await new WorldPersistence(new World(), store, 'welt', 6).load();
+    expect(meta?.player?.x).toBe(77);
+    expect(meta?.player?.z).toBe(-12);
   });
 });

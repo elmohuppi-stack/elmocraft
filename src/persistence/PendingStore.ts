@@ -1,4 +1,5 @@
 import type { SaveRecord } from '../world/World';
+import type { PlayerSave } from './SaveStore';
 import { decodeChunk, encodeChunk, type SavedChunk } from './chunkCodec';
 
 /**
@@ -11,6 +12,7 @@ import { decodeChunk, encodeChunk, type SavedChunk } from './chunkCodec';
  */
 
 const PREFIX = 'elmo.pending.';
+const PLAYER_PREFIX = 'elmo.pendingPlayer.';
 
 interface PendingChunk {
   cx: number;
@@ -99,7 +101,32 @@ export function readPending(worldId: string): { cx: number; cz: number; blocks: 
   return out;
 }
 
+/** Spielerstand synchron sichern (Position, Leben, Inventar). */
+export function writePendingPlayer(worldId: string, player: PlayerSave): boolean {
+  const ls = storage();
+  if (!ls) return false;
+  try {
+    ls.setItem(PLAYER_PREFIX + worldId, JSON.stringify(player));
+    return true;
+  } catch (e) {
+    console.warn('Spielerstand konnte nicht zwischengespeichert werden', e);
+    return false;
+  }
+}
+
+/** Zwischengespeicherter Spielerstand; null, wenn keiner vorliegt oder er unlesbar ist. */
+export function readPendingPlayer(worldId: string): PlayerSave | null {
+  const raw = storage()?.getItem(PLAYER_PREFIX + worldId);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as PlayerSave;
+  } catch {
+    return null;
+  }
+}
+
 /** Entfernt den Zwischenspeicher, sobald der Speicherweg den Stand bestätigt hat. */
 export function clearPending(worldId: string): void {
   storage()?.removeItem(PREFIX + worldId);
+  storage()?.removeItem(PLAYER_PREFIX + worldId);
 }

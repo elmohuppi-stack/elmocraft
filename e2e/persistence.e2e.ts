@@ -69,7 +69,8 @@ test('die Welt steht im Menü und ist als aktiv markiert', async ({ page }) => {
 
   const row = page.locator('#worlds .row', { hasText: seed });
   await expect(row).toContainText('(aktiv)');
-  await expect(row.getByRole('button', { name: 'Löschen' })).toBeDisabled();
+  // Über den Text statt über die Rolle: Playwright findet den deaktivierten Button per Rolle nicht (geprüft im DOM: vorhanden, disabled)
+  await expect(row.locator('button', { hasText: 'Löschen' })).toBeDisabled();
 });
 
 test('Autosave speichert ohne manuelles Speichern (Prüfung alle 2 s)', async ({ page }) => {
