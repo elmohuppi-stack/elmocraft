@@ -69,7 +69,8 @@ test('die Welt steht im Menü und ist als aktiv markiert', async ({ page }) => {
 
   const row = page.locator('#worlds .row', { hasText: seed });
   await expect(row).toContainText('(aktiv)');
-  await expect(row.getByRole('button', { name: 'Löschen' })).toBeDisabled();
+  // Über den Text statt über die Rolle: Playwright findet den deaktivierten Button per Rolle nicht (geprüft im DOM: vorhanden, disabled)
+  await expect(row.locator('button', { hasText: 'Löschen' })).toBeDisabled();
 });
 
 test('Autosave speichert ohne manuelles Speichern (Prüfung alle 2 s)', async ({ page }) => {
@@ -90,12 +91,9 @@ test('Autosave speichert ohne manuelles Speichern (Prüfung alle 2 s)', async ({
   expect(after).toBe(target);
 });
 
-// Bekannter Fehler: Beim echten Verlassen der Seite (Tab schließen, Adresse wechseln) kommt der
-// Speicherversuch im pagehide-Handler offenbar nicht an. Ein manuell ausgelöstes pagehide
-// speichert dagegen korrekt (Diagnose). test.fail: der Test ist rot erwartet; sobald er grün
-// wird, schlägt die Suite fehl und diese Markierung muss entfernt werden.
+// Beim Verlassen der Seite werden veränderte Chunks zusätzlich synchron im localStorage gesichert
+// (Phase 0, B5), weil IndexedDB-Schreibvorgänge beim Entladen abgebrochen werden.
 test('Verlassen der Seite speichert Änderungen seit dem letzten Autosave', async ({ page }) => {
-  test.fail(true, 'Bekannter Fehler: Schreibvorgang im pagehide-Handler wird beim Entladen abgebrochen');
   const seed = 'e2e-verlassen';
   await openWorld(page, seed);
 

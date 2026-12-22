@@ -2,6 +2,7 @@ import { configureWorld, Torus, WORLD_BLOCKS, world } from '../world/Torus';
 import type { GameMode } from '../core/GameMode';
 import type { World } from '../world/World';
 import { decodeChunk, encodeChunk } from './chunkCodec';
+import { clearPending, readPending, readPendingPlayer, writePending, writePendingPlayer } from './PendingStore';
 import type { PlayerSave, SaveStore, StoredChunk, WorldMeta } from './SaveStore';
 
 /**
@@ -34,7 +35,25 @@ export class WorldPersistence {
       const d = decodeChunk(data);
       if (d) this.world.putSaved(cx, cz, d.blocks, d.entities, false, d.placed);
     }
+    // Zwischenspeicher vom Verlassen der Seite ist neuer als die Datenbank: einspielen und erneut sichern
+    for (const p of readPending(this.worldId)) this.world.putSaved(p.cx, p.cz, p.blocks, p.entities, true, p.placed);
+    // Spielerstand vom Verlassen der Seite ist neuer als der gespeicherte
+    const pendingPlayer = readPendingPlayer(this.worldId);
+    // Ohne gespeicherte Metadaten bleibt die Welt neu, damit der gewählte Modus gilt.
+    if (pendingPlayer && meta) return { ...meta, player: pendingPlayer };
     return meta;
+  }
+
+  /**
+   * Sichert die veränderten Chunks synchron im Zwischenspeicher, bevor die Seite verschwindet.
+   * Die Chunks bleiben als ungespeichert markiert, damit der normale Speicherweg sie ebenfalls schreibt.
+   */
+  backupSync(player: PlayerSave | null): void {
+    if (player) writePendingPlayer(this.worldId, player);
+    const records = this.world.collectDirty();
+    if (records.length === 0) return;
+    writePending(this.worldId, records);
+    this.world.markUnsaved(records);
   }
 
   /** Speichert alle seit dem letzten Mal veränderten Chunks und den Spielerstand. */
@@ -59,6 +78,7 @@ export class WorldPersistence {
     };
     try {
       await this.store.write(this.worldId, meta, chunks, generated);
+      clearPending(this.worldId);
     } catch (e) {
       this.world.markUnsaved(records);
       this.world.markGeneratedUnsaved(generated);
