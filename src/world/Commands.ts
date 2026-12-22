@@ -10,6 +10,8 @@ export type WorldCommand = {
   y: number;
   z: number;
   id: number;
+  /** Zustandsbyte der Zelle (D5); fehlt es, gilt 0. */
+  state?: number;
   /** Block-Entity, die nach dem Setzen angelegt wird (z. B. Ofen oder Truhe). */
   entity?: EntityKind | null;
 };

@@ -244,7 +244,7 @@ export class World {
     let ok: boolean;
     switch (cmd.kind) {
       case 'setBlock':
-        ok = this.setBlock(cmd.x, cmd.y, cmd.z, cmd.id);
+        ok = this.setBlock(cmd.x, cmd.y, cmd.z, cmd.id, cmd.state ?? 0);
         // Was über Commands entsteht, ist gebaut (Spieler, Einsturz) und unterliegt der Statik
         if (ok) this.markPlaced(cmd.x, cmd.y, cmd.z, cmd.id !== BlockType.AIR);
         if (ok && cmd.entity) this.ensureEntity(cmd.x, cmd.y, cmd.z, cmd.entity);
@@ -285,7 +285,7 @@ export class World {
     return true;
   }
 
-  setBlock(x: number, y: number, z: number, id: number): boolean {
+  setBlock(x: number, y: number, z: number, id: number, state = 0): boolean {
     const loc = this.locate(x, y, z);
     if (!loc) return false;
     const { chunk: c, index: i, lx, lz, cx, cz } = loc;
@@ -296,6 +296,12 @@ export class World {
     }
     if (id === BlockType.AIR) c.placed.delete(i);
     c.blocks![i] = id;
+    // Das Zustandsbyte gehört zur Zelle, auch wenn die ID gleich bleibt (z. B. Tür öffnen)
+    const v = state & 0xff;
+    if (v !== 0 || c.cellStates) {
+      if (!c.cellStates) c.cellStates = new Uint8Array(c.blocks!.length);
+      c.cellStates[i] = v;
+    }
     c.modified = true;
     this.markDirty(c);
     if (lx === 0) this.markNeighbor(cx - 1, cz);

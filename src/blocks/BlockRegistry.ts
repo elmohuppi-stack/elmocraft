@@ -44,6 +44,8 @@ const DOOR_X_BOXES: Box[] = [[0, 0, 0.4375, 1, 1, 0.5625]];
 const DOOR_X_OPEN_BOXES: Box[] = [[0, 0, 0, 0.125, 1, 1]];
 const DOOR_Z_BOXES: Box[] = [[0.4375, 0, 0, 0.5625, 1, 1]];
 const DOOR_Z_OPEN_BOXES: Box[] = [[0, 0, 0, 1, 1, 0.125]];
+/** Form der Tür nach den Bits entlang z (1) und offen (2): Index = Bits & 3. */
+const DOOR_SHAPES: Box[][] = [DOOR_X_BOXES, DOOR_Z_BOXES, DOOR_X_OPEN_BOXES, DOOR_Z_OPEN_BOXES];
 /** Zwei gekreuzte Scheite, niedrig. */
 const CAMPFIRE_BOXES: Box[] = [[0.05, 0, 0.4, 0.95, 0.3, 0.6], [0.4, 0, 0.05, 0.6, 0.3, 0.95]];
 
@@ -103,11 +105,14 @@ const DEFINITIONS: BlockDefinition[] = [
   def(BlockType.DOOR_Z_TOP_OPEN, 'Tür', all('planks'), { opaque: false, hardness: 1, tool: 'axe', boxes: DOOR_Z_OPEN_BOXES, drops: [DOOR_ITEM] }),
 ];
 
-/** Alle Hälften einer Tür (unten und oben, offen und geschlossen). */
-export const DOOR_IDS = new Set<number>([
-  BlockType.DOOR_X, BlockType.DOOR_X_OPEN, BlockType.DOOR_Z, BlockType.DOOR_Z_OPEN,
-  BlockType.DOOR_X_TOP, BlockType.DOOR_X_TOP_OPEN, BlockType.DOOR_Z_TOP, BlockType.DOOR_Z_TOP_OPEN,
-]);
+/** Tür-Block (D5): alle Türen sind diese eine Block-ID. Ausrichtung und Stellung stehen im Zustandsbyte. */
+export const DOOR_BLOCK = BlockType.DOOR_X;
+export const DOOR_IDS = new Set<number>([DOOR_BLOCK]);
+
+/** Bits im Zustandsbyte einer Tür: entlang z (sonst entlang x), offen, obere Hälfte. */
+export const DOOR_BIT_ALONG_Z = 1;
+export const DOOR_BIT_OPEN = 2;
+export const DOOR_BIT_TOP = 4;
 
 export interface DoorState {
   /** Die Tür ist dünn in z (Wand entlang x) oder dünn in x. */
@@ -117,54 +122,54 @@ export interface DoorState {
   top: boolean;
 }
 
-/** Stellung einer Tür-Hälfte; null, wenn der Block keine Tür ist. */
-export function doorState(id: number): DoorState | null {
-  switch (id) {
-    case BlockType.DOOR_X: return { along: 'x', open: false, top: false };
-    case BlockType.DOOR_X_OPEN: return { along: 'x', open: true, top: false };
-    case BlockType.DOOR_Z: return { along: 'z', open: false, top: false };
-    case BlockType.DOOR_Z_OPEN: return { along: 'z', open: true, top: false };
-    case BlockType.DOOR_X_TOP: return { along: 'x', open: false, top: true };
-    case BlockType.DOOR_X_TOP_OPEN: return { along: 'x', open: true, top: true };
-    case BlockType.DOOR_Z_TOP: return { along: 'z', open: false, top: true };
-    case BlockType.DOOR_Z_TOP_OPEN: return { along: 'z', open: true, top: true };
-    default: return null;
-  }
+/** Stellung einer Tür-Hälfte aus ihrem Zustandsbyte. */
+export function doorState(bits: number): DoorState {
+  return { along: bits & DOOR_BIT_ALONG_Z ? 'z' : 'x', open: (bits & DOOR_BIT_OPEN) !== 0, top: (bits & DOOR_BIT_TOP) !== 0 };
 }
 
-/** Block-ID für eine Stellung. */
-export function doorId(s: DoorState): BlockType {
-  if (s.along === 'x') {
-    if (s.top) return s.open ? BlockType.DOOR_X_TOP_OPEN : BlockType.DOOR_X_TOP;
-    return s.open ? BlockType.DOOR_X_OPEN : BlockType.DOOR_X;
-  }
-  if (s.top) return s.open ? BlockType.DOOR_Z_TOP_OPEN : BlockType.DOOR_Z_TOP;
-  return s.open ? BlockType.DOOR_Z_OPEN : BlockType.DOOR_Z;
+/** Zustandsbyte für eine Stellung. */
+export function doorBits(s: DoorState): number {
+  return (s.along === 'z' ? DOOR_BIT_ALONG_Z : 0) | (s.open ? DOOR_BIT_OPEN : 0) | (s.top ? DOOR_BIT_TOP : 0);
 }
 
-/** Die andere Stellung derselben Hälfte (offen ↔ geschlossen). */
-export function toggledDoor(id: number): BlockType {
-  const s = doorState(id);
-  return s ? doorId({ ...s, open: !s.open }) : (id as BlockType);
+/** Zustandsbyte mit der anderen Offen-Stellung (offen ↔ geschlossen); Ausrichtung und Hälfte bleiben. */
+export function toggledDoorBits(bits: number): number {
+  return bits ^ DOOR_BIT_OPEN;
 }
 
 /**
  * Wo die andere Hälfte liegt: +1 für die untere Hälfte (die obere steht darüber), −1 für die obere,
  * 0 für Blöcke, die keine Tür sind.
  */
-export function doorPartnerDy(id: number): number {
-  const s = doorState(id);
-  if (!s) return 0;
-  return s.top ? -1 : 1;
+export function doorPartnerDy(id: number, bits = 0): number {
+  if (!DOOR_IDS.has(id)) return 0;
+  return bits & DOOR_BIT_TOP ? -1 : 1;
 }
 
 /**
- * Tür-Variante für die Blickrichtung: Die Tür steht senkrecht zur Blickrichtung, also in einer
+ * Zustandsbyte für die Blickrichtung: Die Tür steht quer zur Blickrichtung, also in einer
  * Wand, die man vor sich sieht. Blickt man nach Osten oder Westen, ist sie dünn in x.
  */
-export function doorIdFor(yaw: number): BlockType {
+export function doorBitsForYaw(yaw: number): number {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-  return Math.abs(fx) > Math.abs(fz) ? BlockType.DOOR_Z : BlockType.DOOR_X;
+  return Math.abs(fx) > Math.abs(fz) ? DOOR_BIT_ALONG_Z : 0;
+}
+
+/**
+ * Altbestand (vor D5): Türen hatten je Stellung eine eigene Block-ID. Liefert das Zustandsbyte dafür,
+ * null für alle anderen Blöcke. Die geschlossene Tür entlang x hat dieselbe ID wie heute, Zustand 0.
+ */
+export function legacyDoorBits(id: number): number | null {
+  switch (id) {
+    case BlockType.DOOR_X_OPEN: return DOOR_BIT_OPEN;
+    case BlockType.DOOR_Z: return DOOR_BIT_ALONG_Z;
+    case BlockType.DOOR_Z_OPEN: return DOOR_BIT_ALONG_Z | DOOR_BIT_OPEN;
+    case BlockType.DOOR_X_TOP: return DOOR_BIT_TOP;
+    case BlockType.DOOR_X_TOP_OPEN: return DOOR_BIT_TOP | DOOR_BIT_OPEN;
+    case BlockType.DOOR_Z_TOP: return DOOR_BIT_TOP | DOOR_BIT_ALONG_Z;
+    case BlockType.DOOR_Z_TOP_OPEN: return DOOR_BIT_TOP | DOOR_BIT_ALONG_Z | DOOR_BIT_OPEN;
+    default: return null;
+  }
 }
 
 /** Treppen-Varianten nach Richtung, in die sie ansteigen (Item: `voxel:stairs`). */
@@ -205,11 +210,9 @@ export const CROSS_LAYER = new Float32Array(BLOCK_COUNT);
 export const IS_BOXED = new Uint8Array(BLOCK_COUNT);
 export const BOXES: (Box[] | undefined)[] = new Array(BLOCK_COUNT);
 
-/**
- * Teilboxen eines Blocks im Zustand `state` (D5). Noch hängt die Form nur an der Block-ID, der Zustand
- * ist für Türen und Treppen in Stufe B und C vorgesehen.
- */
-export function boxesFor(id: number, _state = 0): Box[] | undefined {
+/** Teilboxen eines Blocks im Zustand `state`. Türen hängen am Zustandsbyte, alle anderen Blöcke an der ID. */
+export function boxesFor(id: number, state = 0): Box[] | undefined {
+  if (id === DOOR_BLOCK) return DOOR_SHAPES[state & 3];
   return BOXES[id];
 }
 /** Blocklicht-Quelle je Block-ID (0 = keine). */
@@ -294,7 +297,9 @@ export const blockKey = (id: number): string => {
 
 /** Blöcke, die man aus dem Inventar platzieren kann (Luft, Wasser und Grundgestein nicht). */
 export const isPlaceable = (id: number): boolean =>
-  id !== BlockType.AIR && id !== BlockType.WATER && id !== BlockType.BEDROCK && !STAIR_IDS.includes(id) && !DOOR_IDS.has(id);
+  id !== BlockType.AIR && id !== BlockType.WATER && id !== BlockType.BEDROCK && !STAIR_IDS.includes(id) && !DOOR_IDS.has(id)
+  // Alte Tür-Stellungen (Altbestand) sind keine Items mehr: das Item „Tür“ deckt alle ab
+  && legacyDoorBits(id) === null;
 
 /** Item-Schlüssel, die ein Block beim Abbau liefert. */
 export function dropKeys(id: number): string[] {
