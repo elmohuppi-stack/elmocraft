@@ -1,4 +1,4 @@
-import { BlockRegistry, blockKey, DOOR_BLOCK, legacyDoorBits } from '../blocks/BlockRegistry';
+import { BlockRegistry, blockKey, legacyStateOf } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { CHUNK_HEIGHT, CHUNK_SIZE, LEGACY_CHUNK_HEIGHT } from '../core/Config';
 import { hasItem, type ItemStack } from '../items/Items';
@@ -154,13 +154,13 @@ export function decodeChunk(saved: SavedChunk): DecodedChunk | null {
       if (i >= 0 && i < CHUNK_CELLS) states[i] = saved.stateCells[k + 1] & 0xff;
     }
   }
-  // Altbestand: Türen hatten je Stellung eine eigene ID. Jetzt ist es eine Tür mit Zustandsbyte.
+  // Altbestand: Türen und Treppen hatten je Stellung eine eigene ID. Jetzt sind es ID plus Zustandsbyte.
   for (let i = 0; i < CHUNK_CELLS; i++) {
-    const bits = legacyDoorBits(blocks[i]);
-    if (bits === null) continue;
-    blocks[i] = DOOR_BLOCK;
+    const legacy = legacyStateOf(blocks[i]);
+    if (legacy === null) continue;
+    blocks[i] = legacy.id;
     if (!states) states = new Uint8Array(CHUNK_CELLS);
-    states[i] = bits;
+    states[i] = legacy.state;
   }
   return { blocks, entities, placed, states, dropped };
 }

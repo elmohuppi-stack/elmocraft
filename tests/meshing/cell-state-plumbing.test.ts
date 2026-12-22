@@ -5,12 +5,13 @@ import { meshChunk, PADDED_SIZE, paddedIndex } from '../../src/meshing/GreedyMes
 
 /** Stufe A (Zustandsbyte durchreichen): der Zustand wird bis zum Mesher übergeben, die Form ändert sich noch nicht. */
 describe('Zustandsbyte bis zum Mesher (Stufe A)', () => {
-  it('boxesFor liefert die Formen des Blocks, unabhängig vom Zustand', () => {
+  it('boxesFor wählt die Treppenform nach Richtung, Blöcke ohne Zustand bleiben bei ihrer Form', () => {
     expect(boxesFor(BlockType.STAIRS_N, 0)).toBe(BOXES[BlockType.STAIRS_N]);
-    expect(boxesFor(BlockType.STAIRS_N, 7)).toBe(BOXES[BlockType.STAIRS_N]);
+    expect(boxesFor(BlockType.STAIRS_N, 1)).toBe(BOXES[BlockType.STAIRS_E]);
+    expect(boxesFor(BlockType.STONE, 3)).toBe(BOXES[BlockType.STONE]);
   });
 
-  it('ein Zustand ungleich 0 ändert das Mesh noch nicht', () => {
+  it('die Richtung einer Treppe ändert die Stückzahl der Flächen nicht', () => {
     const blocks = new Uint16Array(PADDED_SIZE);
     blocks[paddedIndex(4, 10, 4)] = BlockType.STAIRS_N;
     const zero = meshChunk(blocks, undefined, new Uint8Array(PADDED_SIZE));
