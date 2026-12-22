@@ -1,7 +1,7 @@
 import { localX, localZ } from '../core/RenderOrigin';
 import { wrapX, wrapZ } from '../world/Torus';
 import { BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Scene } from 'three';
-import { blockKey, DOOR_IDS, doorId, doorIdFor, doorPartnerDy, doorState, IS_SOLID, IS_TARGETABLE, stairIdFor } from '../blocks/BlockRegistry';
+import { blockKey, DOOR_BIT_TOP, DOOR_BLOCK, DOOR_IDS, doorBitsForYaw, doorPartnerDy, doorState, IS_SOLID, IS_TARGETABLE, stairIdFor, toggledDoorBits } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
 import type { InputManager } from '../engine/InputManager';
@@ -211,8 +211,8 @@ export class InteractionSystem {
       if (tool.durability <= 0) this.inv.set(this.selected, null);
     }
     // Die andere Hälfte einer Tür verschwindet mit; das Item kommt nur einmal
-    const dy = doorPartnerDy(id);
-    if (dy !== 0 && doorPartnerDy(this.world.getBlock(x, y + dy, z)) === -dy) {
+    const dy = doorPartnerDy(id, this.world.getCellState(x, y, z));
+    if (dy !== 0 && doorPartnerDy(this.world.getBlock(x, y + dy, z), this.world.getCellState(x, y + dy, z)) === -dy) {
       this.world.applyCommand({ kind: 'setBlock', x, y: y + dy, z, id: BlockType.AIR });
     }
     this.world.applyCommand({ kind: 'setBlock', x, y, z, id: BlockType.AIR });
@@ -223,12 +223,12 @@ export class InteractionSystem {
 
   /** Schaltet eine Tür um: beide Hälften bekommen dieselbe neue Stellung. */
   private toggleDoor(x: number, y: number, z: number, id: number): void {
-    const s = doorState(id);
-    if (!s) return;
-    const lowerY = s.top ? y - 1 : y;
-    const open = !s.open;
-    this.world.applyCommand({ kind: 'setBlock', x, y: lowerY, z, id: doorId({ along: s.along, open, top: false }) });
-    this.world.applyCommand({ kind: 'setBlock', x, y: lowerY + 1, z, id: doorId({ along: s.along, open, top: true }) });
+    if (!DOOR_IDS.has(id)) return;
+    const bits = this.world.getCellState(x, y, z);
+    const lowerY = doorState(bits).top ? y - 1 : y;
+    const open = toggledDoorBits(bits) & ~DOOR_BIT_TOP;
+    this.world.applyCommand({ kind: 'setBlock', x, y: lowerY, z, id: DOOR_BLOCK, state: open });
+    this.world.applyCommand({ kind: 'setBlock', x, y: lowerY + 1, z, id: DOOR_BLOCK, state: open | DOOR_BIT_TOP });
   }
 
   private tryPlace(t: RayHit): void {
@@ -237,21 +237,21 @@ export class InteractionSystem {
     const base = item(s.key).placesBlock;
     if (base === undefined) return;
     // Treppen richten sich nach der Blickrichtung
-    const placed = base === BlockType.STAIRS_N ? stairIdFor(this.player.yaw)
-      : base === BlockType.DOOR_X ? doorIdFor(this.player.yaw) : base;
+    const placed = base === BlockType.STAIRS_N ? stairIdFor(this.player.yaw) : base;
     const bx = t.x + t.nx, by = t.y + t.ny, bz = t.z + t.nz;
-    // Eine Tür belegt zwei Blöcke: unten die gewählte Stellung, oben die obere Hälfte
-    const cells: [number, number, number, number][] = base === BlockType.DOOR_X
-      ? [[bx, by, bz, placed], [bx, by + 1, bz, doorId({ ...doorState(placed)!, top: true })]]
-      : [[bx, by, bz, placed]];
+    // Eine Tür belegt zwei Blöcke: unten die Ausrichtung, oben dieselbe mit obere Hälfte
+    const doorBits = doorBitsForYaw(this.player.yaw);
+    const cells: [number, number, number, number, number][] = base === DOOR_BLOCK
+      ? [[bx, by, bz, DOOR_BLOCK, doorBits], [bx, by + 1, bz, DOOR_BLOCK, doorBits | DOOR_BIT_TOP]]
+      : [[bx, by, bz, placed, 0]];
     for (const [cx, cy, cz, id] of cells) {
       if (cy < 0 || cy >= CHUNK_HEIGHT) return;
       const existing = this.world.getBlock(cx, cy, cz);
       if (existing !== BlockType.AIR && existing !== BlockType.WATER) return;
       if (this.player.intersectsBlock(cx, cy, cz) && IS_SOLID[id]) return;
     }
-    for (const [cx, cy, cz, id] of cells) {
-      this.world.applyCommand({ kind: 'setBlock', x: cx, y: cy, z: cz, id, entity: entityKindFor(id) });
+    for (const [cx, cy, cz, id, st] of cells) {
+      this.world.applyCommand({ kind: 'setBlock', x: cx, y: cy, z: cz, id, state: st, entity: entityKindFor(id) });
     }
     if (!this.creative) this.inv.consume(this.selected, 1);
     playSfx('place');
