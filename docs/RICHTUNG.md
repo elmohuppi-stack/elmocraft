@@ -102,6 +102,8 @@ Die folgenden Punkte beschreiben den Torus. Für die anderen Formen kommt die Tr
 
 **Entschieden (20.12.2026):** In Schritt 1 wird das Gelände noch nicht periodisch. Die Naht des Torus zeigt sich deshalb an der Stelle, an der der Generator auf die Welt-Grenze trifft. Den Naht-Test (Spieler läuft ohne Sprung um eine Test-Welt) verschieben wir auf Schritt 3, wo der Generator v7 ohnehin periodisch wird. So ändern sich Generatorversion und Format nur einmal pro Schritt (Regel 2 der ROADMAP).
 
+**Nachtrag (23.12.2026):** Die Naht lag bei x=0 und z=0, also direkt am Start, mit Kanten von über 100 Blöcken. Der Generator rechnet jetzt um den Ursprung (−Umfang/2 bis +Umfang/2), die Naht liegt damit gegenüber. Sie verschwindet erst mit dem periodischen Rauschen in Schritt 3.
+
 ## Schritte im Labor
 
 Reihenfolge nach dem Grundsatz: Was später teuer zu ändern ist, kommt zuerst.

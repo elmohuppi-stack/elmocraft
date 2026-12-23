@@ -18,7 +18,7 @@ function makePool(size = 1) {
   return { pool, workers };
 }
 
-const gen = (cx: number) => ({ type: 'gen' as const, seed: 's', cx, cz: 0, version: 5 });
+const gen = (cx: number) => ({ type: 'gen' as const, seed: 's', cx, cz: 0, version: 5, sizeX: 2048, sizeZ: 2048 });
 
 describe('WorkerPool', () => {
   it('liefert Antworten an den richtigen Auftrag', () => {

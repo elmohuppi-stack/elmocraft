@@ -4,6 +4,7 @@ import { Noise } from './Noise';
 import type { ReliefKind } from './Relief';
 import { reliefFor, type ReliefFn } from './GeneratorVersions';
 import { hash2, seedToNumber } from './WorldSeed';
+import { world, type Torus } from './Torus';
 
 export enum Biome {
   GRASSLAND,
@@ -41,14 +42,25 @@ export class TerrainGenerator {
   private seedNum: number;
   private relief: ReliefFn;
 
-  /** `version`: Generatorversion, mit der das Gelände entsteht (Standard: die aktuelle). */
-  constructor(seed: string, version: number = GENERATOR_VERSION) {
+  /**
+   * `version`: Generatorversion, mit der das Gelände entsteht (Standard: die aktuelle).
+   * `topology`: Weltgröße. Ohne Angabe gilt die beim Aufruf aktive Welt; der Worker muss sie angeben.
+   */
+  constructor(seed: string, version: number = GENERATOR_VERSION, private topology?: Torus) {
     this.seedNum = seedToNumber(seed);
     this.n = new Noise(this.seedNum);
     this.relief = reliefFor(version);
   }
 
-  columnInfo(wx: number, wz: number): ColumnInfo {
+  /**
+   * Koordinaten, mit denen Rauschen und Hash rechnen: von −Umfang/2 bis +Umfang/2 um den Ursprung.
+   * Das Rauschen ist noch nicht periodisch, die Naht liegt so gegenüber dem Start statt bei x=0 und z=0.
+   */
+  private genX(wx: number): number { return (this.topology ?? world()).deltaX(0, wx); }
+  private genZ(wz: number): number { return (this.topology ?? world()).deltaZ(0, wz); }
+
+  columnInfo(x: number, z: number): ColumnInfo {
+    const wx = this.genX(x), wz = this.genZ(z);
     const n = this.n;
     const cont = n.fbm2(wx * 0.0025, wz * 0.0025, 3);
     const temp = Math.max(-1, Math.min(1, n.fbm2(wx * 0.0018 + 1000, wz * 0.0018 + 1000, 2) * 1.8));
@@ -95,7 +107,7 @@ export class TerrainGenerator {
 
     for (let lz = 0; lz < SX; lz++) {
       for (let lx = 0; lx < SX; lx++) {
-        const wx = x0 + lx, wz = z0 + lz;
+        const wx = this.genX(x0 + lx), wz = this.genZ(z0 + lz);
         const { height: h, biome } = infos[(lz + M) * W + lx + M];
         const beach = biome !== Biome.MOUNTAINS && (biome === Biome.SWAMP ? false : h <= SEA_LEVEL + 1);
         let top: BlockType, under: BlockType;
@@ -147,12 +159,13 @@ export class TerrainGenerator {
         const { height: h, biome } = infos[z * W + x];
         const wx = x0 + x - M, wz = z0 + z - M;
         if (h <= SEA_LEVEL) continue;
-        const r = hash2(this.seedNum, wx, wz);
+        const hx = this.genX(wx), hz = this.genZ(wz);
+        const r = hash2(this.seedNum, hx, hz);
         const inside = x >= M && x < M + SX && z >= M && z < M + SX;
-        const r2 = hash2(this.seedNum + 3, wx, wz);
+        const r2 = hash2(this.seedNum + 3, hx, hz);
         if (biome === Biome.DESERT) {
           if (inside && r < 0.006 && h > SEA_LEVEL + 1) {
-            const ch = 1 + Math.floor(hash2(this.seedNum + 1, wx, wz) * 3);
+            const ch = 1 + Math.floor(hash2(this.seedNum + 1, hx, hz) * 3);
             for (let i = 1; i <= ch; i++) set(wx, h + i, wz, BlockType.CACTUS, false);
           } else if (r >= 0.006 && r < 0.0095 && h > SEA_LEVEL + 1) {
             trees.push(makeTree('palm', wx, wz, h, 5 + Math.floor(r2 * 3)));
@@ -203,7 +216,7 @@ export class TerrainGenerator {
         for (let dy = -4; dy <= -3; dy++) {
           for (let d = -2; d <= 2; d++) {
             for (const [dx, dz] of [[-2, d], [2, d], [d, -2], [d, 2]] as const) {
-              if (hash2(this.seedNum + 5, t.wx + dx, t.wz + dz + dy * 7) < 0.55) set(t.wx + dx, top + dy, t.wz + dz, leaf, true);
+              if (hash2(this.seedNum + 5, this.genX(t.wx + dx), this.genZ(t.wz + dz) + dy * 7) < 0.55) set(t.wx + dx, top + dy, t.wz + dz, leaf, true);
             }
           }
         }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { WORLD_BLOCKS } from '../src/world/Torus';
 
 // Ein Browserkontext je Test: IndexedDB und localStorage sind dort frisch.
 
@@ -56,8 +57,13 @@ test('veränderte Blöcke und der Spielerstand überleben einen Neustart', async
   const after = await page.evaluate(({ x, y, z }) => (window as any).game.world.getBlock(x, y, z), { x, y, z });
   expect(after).toBe(target);
 
+  // Die Position liegt auf dem Torus (modulo Weltumfang). Beim Laden wird der Spieler auf die
+  // Blockmitte gesetzt und, falls die Zelle nicht frei ist, auf eine Nachbarzelle (findSpawnSpot).
+  // Deshalb genügt eine Abweichung von höchstens einem Block.
   const restoredX = await page.evaluate(() => (window as any).game.player.pos[0] as number);
-  expect(restoredX).toBeCloseTo(movedX, 1);
+  const S = WORLD_BLOCKS;
+  const delta = ((restoredX - movedX) % S + S + S / 2) % S - S / 2;
+  expect(Math.abs(delta)).toBeLessThanOrEqual(1);
 });
 
 test('die Welt steht im Menü und ist als aktiv markiert', async ({ page }) => {
