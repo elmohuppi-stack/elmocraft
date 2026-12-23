@@ -9,7 +9,7 @@ import { computeLight, edgeChanged } from './Lighting';
 import { TerrainGenerator } from './TerrainGenerator';
 import { GENERATOR_VERSION } from '../core/Config';
 import { World } from './World';
-import { chunkDeltaX, chunkDeltaZ, chunkKey, wrapChunkX, wrapChunkZ, wrapX, wrapZ } from './Torus';
+import { chunkDeltaX, chunkDeltaZ, chunkKey, wrapChunkX, wrapChunkZ, wrapX, wrapZ, world as topology } from './Torus';
 import { localX, localZ } from '../core/RenderOrigin';
 
 const BOUNDS_SPHERE = new Sphere(new Vector3(CHUNK_SIZE / 2, CHUNK_HEIGHT / 2, CHUNK_SIZE / 2), Math.hypot(CHUNK_SIZE / 2, CHUNK_HEIGHT / 2, CHUNK_SIZE / 2) + 1);
@@ -83,7 +83,8 @@ export class ChunkManager {
       const version = this.world.generatedVersion(cx, cz) ?? GENERATOR_VERSION;
       chunk.genVersion = version;
       this.stats.generating++;
-      this.pool.submit({ type: 'gen', seed: this.seed, cx, cz, version }, [], (data) => {
+      const { sizeX, sizeZ } = topology();
+      this.pool.submit({ type: 'gen', seed: this.seed, cx, cz, version, sizeX, sizeZ }, [], (data) => {
         this.stats.generating--;
         if (this.world.chunks.get(key) !== chunk) return; // inzwischen entladen
         if (data.error) {
