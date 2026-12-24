@@ -22,6 +22,11 @@ export class TickClock {
     return n;
   }
 
+  /** Fortschritt zum nächsten Tick, 0 bis 1 (für die Darstellung zwischen den Ticks). */
+  get alpha(): number {
+    return Math.min(1, this.acc / TICK_S);
+  }
+
   /** Beim Pausieren verwerfen, damit nach dem Weiterspielen kein Stoß kommt. */
   reset(): void {
     this.acc = 0;

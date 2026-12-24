@@ -1,6 +1,6 @@
 import { boxesFor, IS_SOLID, type Box } from '../blocks/BlockRegistry';
 import type { World } from '../world/World';
-import { wrapX, wrapZ } from '../world/Torus';
+import { deltaX, deltaZ, wrapX, wrapZ } from '../world/Torus';
 
 const EPS = 1e-4;
 
@@ -17,8 +17,31 @@ export class VoxelBody {
   pos: [number, number, number] = [0, 80, 0];
   vel: [number, number, number] = [0, 0, 0];
   onGround = false;
+  /** Position am Anfang des letzten Ticks, für die Darstellung zwischen den Ticks. */
+  private prev: [number, number, number] = [0, 80, 0];
 
   constructor(readonly width: number, readonly height: number) {}
+
+  /** Merkt die Position vor dem Tick (Aufrufer: am Anfang jedes Ticks). */
+  beginTick(): void {
+    this.prev = [this.pos[0], this.pos[1], this.pos[2]];
+  }
+
+  /** Setzt die Darstellung ohne Zwischenschritt auf die aktuelle Position (nach Erzeugen oder Teleport). */
+  snap(): void {
+    this.beginTick();
+  }
+
+  /**
+   * Position zwischen zwei Ticks: `alpha` 0 ist der letzte Tick, 1 der aktuelle. Auf dem Torus geht der
+   * Weg über den kürzeren Umbruch, damit ein Körper an der Naht nicht quer durch die Welt gleitet.
+   */
+  renderPos(alpha: number): [number, number, number] {
+    const [px, py, pz] = this.prev;
+    const dx = deltaX(px, this.pos[0]);
+    const dz = deltaZ(pz, this.pos[2]);
+    return [px + dx * alpha, py + (this.pos[1] - py) * alpha, pz + dz * alpha];
+  }
 
   protected get half(): number {
     return this.width / 2;

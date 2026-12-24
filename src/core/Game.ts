@@ -479,6 +479,9 @@ export class Game {
       if (this.survival.hunger < 8) this.hints.show('hunger');
       this.trackFall();
       this.falling.update(TICK_S);
+      this.animals.update(TICK_S, this.player.pos[0], this.player.pos[2], this.chunks.viewDistance);
+      this.drops.update(TICK_S, this.player.pos[0], this.player.pos[1], this.player.pos[2], this.inventory);
+      this.hostiles.update(TICK_S, this.player.pos[0], this.player.pos[1], this.player.pos[2], this.chunks.viewDistance, this.day.daylight, this.gameMode === 'survival' && !this.peaceful);
       if (this.survival.dead) this.respawn();
     }
     tickBlockEntities(this.world, TICK_S);
@@ -546,10 +549,13 @@ export class Game {
     const sprinting = p.moving && inp.down('KeyW') && (inp.down('ShiftLeft') || inp.down('ShiftRight'));
     for (let i = 0; i < ticks; i++) this.simulateTick(p.moving, sprinting);
     if (this.spawned && !paused) {
-      this.animals.update(dt, p.pos[0], p.pos[2], this.chunks.viewDistance);
-      this.drops.update(dt, p.pos[0], p.pos[1], p.pos[2], this.inventory);
       this.fx.update(dt);
-      this.hostiles.update(dt, p.pos[0], p.pos[1], p.pos[2], this.chunks.viewDistance, this.day.daylight, this.gameMode === 'survival' && !this.peaceful);
+    }
+    if (this.spawned) {
+      const alpha = this.clock.alpha;
+      this.animals.render(alpha);
+      this.drops.render(alpha);
+      this.hostiles.render(alpha);
     }
     this.applyAtmosphere();
     this.screens.tick();

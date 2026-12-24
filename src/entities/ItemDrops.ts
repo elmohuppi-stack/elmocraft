@@ -8,6 +8,7 @@ import { ItemContainer } from '../inventory/ItemContainer';
 import { hasItem, item, type ItemStack } from '../items/Items';
 import type { World } from '../world/World';
 import { nextEntityId } from './EntityIds';
+import { TICK_S } from '../core/Ticks';
 
 /**
  * Gegenstände in der Welt: abgebaute Blöcke lassen Items fallen, die sich drehen und beim Darüberlaufen
@@ -66,6 +67,7 @@ export class ItemDrops {
     const body = new VoxelBody(SIZE, SIZE);
     body.pos = [wrapX(x), y, wrapZ(z)];
     body.vel = [...velocity];
+    body.snap();
     const mesh = new Mesh(geometry, materialFor(stack.key));
     this.scene.add(mesh);
     this.list.push({ id: nextEntityId(), body, stack: { ...stack }, mesh, age: 0, delay });
@@ -84,6 +86,7 @@ export class ItemDrops {
         continue;
       }
       const b = d.body;
+      b.beginTick();
       if (this.world.isLoadedAt(b.pos[0], b.pos[2])) {
         b.vel[1] = Math.max(b.vel[1] - GRAVITY * dt, -TERMINAL);
         if (b.onGround) {
@@ -93,8 +96,6 @@ export class ItemDrops {
         }
         b.sweep(dt, this.world);
       }
-      d.mesh.position.set(localX(b.pos[0]), b.pos[1] + SIZE / 2 + 0.05 * Math.sin(d.age * 3), localZ(b.pos[2]));
-      d.mesh.rotation.y = d.age * 2;
 
       if (d.delay > 0) continue;
       const dx = deltaX(px, b.pos[0]), dy = b.pos[1] + SIZE / 2 - (py + 0.9), dz = deltaZ(pz, b.pos[2]);
@@ -102,6 +103,16 @@ export class ItemDrops {
       const rest = inv.add({ ...d.stack });
       if (rest) d.stack = rest;
       else this.remove(d);
+    }
+  }
+
+  /** Darstellung jedes Bild: Position zwischen den Ticks, Schweben und Drehung laufen weiter. */
+  render(alpha: number): void {
+    for (const d of this.list) {
+      const [x, y, z] = d.body.renderPos(alpha);
+      const t = d.age + alpha * TICK_S;
+      d.mesh.position.set(localX(x), y + SIZE / 2 + 0.05 * Math.sin(t * 3), localZ(z));
+      d.mesh.rotation.y = t * 2;
     }
   }
 
