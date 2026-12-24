@@ -114,6 +114,7 @@ export class Player extends VoxelBody {
     }
     this.pos = [wrapX(bx + 0.5), feet + EPS, wrapZ(bz + 0.5)];
     this.vel = [0, 0, 0];
+    this.snap();
     return true;
   }
 }
