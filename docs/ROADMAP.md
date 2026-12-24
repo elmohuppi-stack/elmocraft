@@ -23,7 +23,7 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 | 2 | Release „Prototyp 01“ | Tests laufen in der Pipeline. Offen: Git-Tag, Browsertest mit Maus, Messung, Balancing. |
 | 3 | Engine-Fundament | Durch RICHTUNG ersetzt. Fehlende Punkte kommen als Schritt 1c. |
 | 4 bis 7 | Bauen, lebendige Welt, Abenteuer, Koop | Ruhen, bis das Weltmodell steht (R1). |
-| Labor | RICHTUNG Schritte 0 bis 8 | Schritt 0 teilweise, 1 und 1b umgesetzt mit offener Abnahme, 2 bis 8 offen. |
+| Labor | RICHTUNG Schritte 0 bis 8 | Schritt 0 im Browser geprüft (Kern läuft im Worker, Probe gegen `kern/golden.txt`), Kern noch ohne Anbindung an Generator oder Meshing. Schritt 1 und 1b umgesetzt, Abnahme der Naht offen. 2 bis 8 offen. |
 
 ---
 
@@ -127,7 +127,7 @@ Die Reihenfolge verbindet die Befunde mit den Schritten von RICHTUNG. Sie ist ei
 
 **Dann im Code:**
 
-3. **Schritt 0 abschließen:** Kern im Worker laden und im Browser prüfen (E1). CI-Prüfung der `.wasm` (K10).
+3. **Schritt 0 abschließen:** erledigt (E1, Branch `feat/kern-im-worker`): Kern im Worker geladen, Browser-Probe gegen Golden-Werte (`e2e/kern.e2e.ts`). Offen: CI-Prüfung der `.wasm` (K10).
 4. **Schritt 1 Abnahme:** Naht-Test, soweit ohne periodisches Gelände möglich, und Messung der Fernsicht (K8).
 5. **Testinfrastruktur (K7, K9):** Browsertests gegen den Build, `tsc` im Testjob, Math-Prüfung aus dem Importgraphen.
 6. **Schritt 1c (neu) Fundament:** feste Ticks mit Budget, zentrale Zufallsquelle, Command-Schicht vollständig, stabile Entity-IDs, Speicher begrenzen (Chunks nur bei Bedarf aus IndexedDB laden) (K2).
@@ -142,10 +142,10 @@ Die Reihenfolge verbindet die Befunde mit den Schritten von RICHTUNG. Sie ist ei
 
 | Nr. | Frage | Empfehlung |
 | --- | --- | --- |
-| E1 | Kern in den Worker verdrahten und Schritt 0 abschließen, oder den Text von RICHTUNG an den Stand anpassen? | Verdrahten. Ohne Browser-Lauf gibt es keine Vergleichsbasis für Schritt 2. |
-| E2 | Schritt 1c (Ticks, Zufall, Commands, Entity-IDs, Speicher) vor Schritt 2 einfügen? | Ja (K2). |
-| E3 | Schritt 2 in Teilschritte 2a bis 2d zerlegen? | Ja (K3). |
-| E4 | Persistenzmodell: Chunk-Ebene als Delta beibehalten, Zeitstempel je Region und Anomalie-Ablage reservieren? | Ja, mit Abgleich gegen Konzept 8.3 (K12). |
+| E1 | Kern in den Worker verdrahten und Schritt 0 abschließen, oder den Text von RICHTUNG an den Stand anpassen? | **Entschieden (24.12.): verdrahten**, wie empfohlen. |
+| E2 | Schritt 1c (Ticks, Zufall, Commands, Entity-IDs, Speicher) vor Schritt 2 einfügen? | **Entschieden (24.12.): ja**, wie empfohlen (K2). |
+| E3 | Schritt 2 in Teilschritte 2a bis 2d zerlegen? | **Entschieden (24.12.): ja**, wie empfohlen (K3). |
+| E4 | Persistenzmodell: Chunk-Ebene als Delta beibehalten, Zeitstempel je Region und Anomalie-Ablage reservieren? | **Entschieden (24.12.): ja**, wie empfohlen, mit Abgleich gegen Konzept 8.3 (K12). |
 | E5 | Richtwert für die Größe typischer Welten und Fortbewegung? | 20 000 bis 200 000 Blöcke je Richtung als Startwert (K6). |
 | E6 | Design-Note für Generator v7 mit Fenstern und Form-Kompatibilität vor Schritt 3? | Ja, vor Schritt 3 schreiben (K4, K5). |
 | E7 | Fernsicht vorziehen? | Erst messen, dann entscheiden (K8). |
