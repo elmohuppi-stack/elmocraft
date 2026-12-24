@@ -164,6 +164,7 @@ export class Hostile extends VoxelBody {
     this.spec = spec;
     this.hp = kind === 'slime' ? 3 * size : spec.hp;
     this.pos = [x, y, z];
+    this.snap();
     this.bodyMat = new MeshLambertMaterial({ color: spec.bodyColor });
     this.headMat = kind === 'slime' ? this.bodyMat : new MeshLambertMaterial({ color: spec.headColor });
     const g = geoFor(kind, size);
@@ -188,6 +189,7 @@ export class Hostile extends VoxelBody {
 
   /** Bewegt den Gegner und prüft den Nahkampf. Gibt true zurück, wenn er in diesem Schritt zuschlägt. */
   update(dt: number, world: World, px: number, py: number, pz: number): boolean {
+    this.beginTick();
     if (!world.isLoadedAt(this.pos[0], this.pos[2])) return false;
     const s = this.spec;
     this.attackCooldown -= dt;
@@ -274,8 +276,10 @@ export class Hostile extends VoxelBody {
     this.wanderTimer = this.wandering ? 2 + worldRng.next() * 2 : 2 + worldRng.next() * 3;
   }
 
-  syncGroup(): void {
-    this.group.position.set(localX(this.pos[0]), this.pos[1], localZ(this.pos[2]));
+  /** Darstellung zwischen den Ticks; `alpha` siehe VoxelBody.renderPos. */
+  syncGroup(alpha = 1): void {
+    const [x, y, z] = this.renderPos(alpha);
+    this.group.position.set(localX(x), y, localZ(z));
     this.group.rotation.y = Math.atan2(this.dir[0], this.dir[1]);
   }
 }
@@ -317,13 +321,18 @@ export class Hostiles {
     for (const h of [...this.list]) this.remove(h);
   }
 
+  /** Darstellung jedes Bild, `alpha` ist der Fortschritt zum nächsten Tick. */
+  render(alpha: number): void {
+    for (const h of this.list) h.syncGroup(alpha);
+  }
+
   /** Ist ein Gegner im Umkreis (horizontal) um den Punkt? */
   nearby(px: number, pz: number, radius: number): boolean {
     return this.list.some((h) => Math.hypot(deltaX(px, h.pos[0]), deltaZ(pz, h.pos[2])) <= radius);
   }
 
   /**
-   * Spawnt, bewegt und entfernt Gegner. `enabled` false (Kreativmodus) entfernt alle.
+   * Ein Tick: spawnt, bewegt und entfernt Gegner. `enabled` false (Kreativmodus) entfernt alle.
    * `daylight` kommt vom Tag-Nacht-Zyklus, `viewDistance` in Chunks begrenzt den Spawnradius.
    */
   update(dt: number, px: number, py: number, pz: number, viewDistance: number, daylight: number, enabled: boolean): void {
@@ -353,7 +362,6 @@ export class Hostiles {
         h.litSeconds = 0;
       }
       if (h.update(dt, this.world, px, py, pz)) this.hooks.onHitPlayer(h.spec.damage);
-      h.syncGroup();
       if (h.takeShot() && this.lineOfSight(h, px, py, pz)) {
         playSfx('place');
         this.hooks.onHitPlayer(h.spec.damage);

@@ -117,6 +117,7 @@ export class Animal extends VoxelBody {
     this.hp = spec.hp;
     const s = sharedFor(kind);
     this.group.add(new Mesh(s.body, s.bodyMat), new Mesh(s.head, s.headMat));
+    this.snap();
     this.syncGroup();
   }
 
@@ -132,6 +133,7 @@ export class Animal extends VoxelBody {
   }
 
   update(dt: number, world: World): void {
+    this.beginTick();
     if (!world.isLoadedAt(this.pos[0], this.pos[2])) return;
     this.timer -= dt;
     let speed = 0;
@@ -166,7 +168,6 @@ export class Animal extends VoxelBody {
         if (this.state === 'wander') this.pickDirection();
       }
     }
-    this.syncGroup();
   }
 
   private pickDirection(): void {
@@ -174,8 +175,10 @@ export class Animal extends VoxelBody {
     this.dir = [Math.cos(a), Math.sin(a)];
   }
 
-  syncGroup(): void {
-    this.group.position.set(localX(this.pos[0]), this.pos[1], localZ(this.pos[2]));
+  /** Darstellung zwischen den Ticks; `alpha` siehe VoxelBody.renderPos. */
+  syncGroup(alpha = 1): void {
+    const [x, y, z] = this.renderPos(alpha);
+    this.group.position.set(localX(x), y, localZ(z));
     this.group.rotation.y = Math.atan2(this.dir[0], this.dir[1]);
   }
 }
@@ -210,7 +213,7 @@ export class Animals {
     this.scene.remove(a.group);
   }
 
-  /** Spawnt, bewegt und entfernt Tiere. `viewDistance` in Chunks begrenzt den Spawnradius. */
+  /** Ein Tick: spawnt, bewegt und entfernt Tiere. `viewDistance` in Chunks begrenzt den Spawnradius. */
   update(dt: number, px: number, pz: number, viewDistance: number): void {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
@@ -224,8 +227,12 @@ export class Animals {
         continue;
       }
       a.update(dt, this.world);
-      a.syncGroup();
     }
+  }
+
+  /** Darstellung jedes Bild, `alpha` ist der Fortschritt zum nächsten Tick. */
+  render(alpha: number): void {
+    for (const a of this.list) a.syncGroup(alpha);
   }
 
   /** Ein Spawnversuch: zufällige Stelle im Umkreis, nur auf einem Untergrund mit freiem Raum darüber. */
