@@ -10,6 +10,7 @@ import type { SaveStore, WorldSummary } from './persistence/SaveStore';
 import { configureWorld, Torus, WORLD_BLOCKS } from './world/Torus';
 import { parseWorldSize, WORLD_SIZE_PRESETS } from './world/WorldSize';
 import { makeWorldId } from './persistence/WorldIdentity';
+import { runKernCheck } from './kern/kernCheck';
 
 const params = new URLSearchParams(location.search);
 // Welt-ID und Seed sind getrennt (D7). Ältere Links mit ?seed=… meinen Welt-ID und Seed zugleich.
@@ -34,6 +35,12 @@ if (newSize) configureWorld(new Torus(newSize.sizeX, newSize.sizeZ));
 const game = new Game(canvas, worldId, seed, rd);
 // Nur im Entwicklungsserver: Zugriff aus der Browser-Konsole zum Testen
 if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
+// Schritt 0 (RICHTUNG): Probe des Rust-Kerns im Worker, nur im Dev-Server (siehe e2e/kern.e2e.ts).
+if (import.meta.env.DEV) {
+  runKernCheck()
+    .then((r) => { (window as unknown as { kernCheck: unknown }).kernCheck = r; })
+    .catch((err) => { (window as unknown as { kernCheck: unknown }).kernCheck = { error: String(err) }; });
+}
 
 // Das Menü erscheint, wenn weder die Maus gefangen ist noch ein Bildschirm offen ist
 // Untermenüs: Hauptansicht mit Kacheln, jede Kachel öffnet eine eigene Ansicht
