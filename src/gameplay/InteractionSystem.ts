@@ -13,7 +13,7 @@ import type { Player } from '../player/Player';
 import { CHUNK_HEIGHT } from '../core/Config';
 import { entityKindFor, stationFor } from '../world/BlockEntities';
 import type { World } from '../world/World';
-import { raycast, type RayHit } from './Raycast';
+import { hitsBlockShape, raycast, type RayHit } from './Raycast';
 import { breakTime, dropsFor, toolHint } from './Mining';
 
 export const REACH = 6;
@@ -87,7 +87,11 @@ export class InteractionSystem {
     const [dx, dy, dz] = this.dir();
     const eyeX = p.pos[0], eyeY = p.pos[1] + p.eyeHeight, eyeZ = p.pos[2];
     this.target = raycast(
-      (x, y, z) => IS_TARGETABLE[this.world.getBlock(x, y, z)] === 1,
+      (x, y, z) => {
+        const id = this.world.getBlock(x, y, z);
+        return IS_TARGETABLE[id] === 1
+          && hitsBlockShape(id, this.world.getCellState(x, y, z), eyeX, eyeY, eyeZ, dx, dy, dz, x, y, z);
+      },
       eyeX, eyeY, eyeZ, dx, dy, dz, REACH,
     );
     if (this.target) {
