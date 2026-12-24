@@ -1,6 +1,6 @@
 /**
  * Onboarding-Hinweise (F16): Kontextuelle Tipps erscheinen einmal, wenn der Spieler etwas Neues tut.
- * Gesehene Hinweise werden gespeichert, damit sie nicht wiederkommen. H zeigt die Steuerung erneut.
+ * Gesehene Hinweise werden gespeichert, damit sie nicht wiederkommen.
  */
 
 export type HintId = 'wood' | 'workbench' | 'stone' | 'iron' | 'night' | 'hunger';
@@ -13,9 +13,6 @@ export const HINTS: Record<HintId, string> = {
   night: 'Es wird dunkel. Fackeln halten die Dunkelheit zurück und machen Monster seltener.',
   hunger: 'Du wirst hungrig. Schweine und Schafe liefern Nahrung. Essen in der Hand, dann Rechtsklick.',
 };
-
-export const CONTROLS_TEXT =
-  'E Inventar · 1–9 Hotbar · Linksklick abbauen · Rechtsklick setzen · G fliegen · Space springen · H Hilfe';
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -50,10 +47,5 @@ export class Hints {
 
   has(id: HintId): boolean {
     return this.seen.has(id);
-  }
-
-  /** Zeigt die Steuerung, unabhängig davon, was schon gesehen wurde. */
-  help(): void {
-    this.notify(CONTROLS_TEXT);
   }
 }
