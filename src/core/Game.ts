@@ -13,6 +13,7 @@ import { Animals, type AnimalKind } from '../entities/Animals';
 import { Hostiles, type MonsterKind } from '../entities/Hostiles';
 import { bedSpawnPoint, MORNING_TIME, parseBed, sleepBlocker, SLEEP_SAFE_RADIUS, type BedPos } from '../gameplay/Bed';
 import { InputManager } from '../engine/InputManager';
+import type { MoveInput } from '../player/Player';
 import { InteractionSystem, HOTBAR_SIZE } from '../gameplay/InteractionSystem';
 import { MAX_HEALTH, MAX_HUNGER, Survival } from '../gameplay/Survival';
 import { ItemContainer, type Cursor } from '../inventory/ItemContainer';
@@ -91,6 +92,8 @@ export class Game {
   private last = performance.now();
   /** Feste Ticks der Spiellogik (Phase 1c). */
   private clock = new TickClock();
+  /** Bewegungsabsicht dieses Bildes; null, wenn Bewegung gerade nicht möglich ist (Menü, Inventar). */
+  private moveIntent: MoveInput | null = null;
   private spawnTarget: [number, number] = [0, 0];
   /** Gespeicherte Stelle, an der das Spiel fortgesetzt wird (nur bis zum ersten Start). */
   private resumeTarget: [number, number] | null = null;
@@ -154,6 +157,7 @@ export class Game {
 
     this.spawnTarget = this.findLandNear();
     this.player.pos = [this.spawnTarget[0] + 0.5, 90, this.spawnTarget[1] + 0.5];
+    this.player.snap();
     this.fallPeak = this.player.pos[1];
 
     window.addEventListener('resize', () => this.resize());
@@ -232,6 +236,7 @@ export class Game {
     if (pl) {
       this.resumeTarget = [Math.floor(pl.x), Math.floor(pl.z)];
       this.player.pos = [pl.x, 90, pl.z];
+      this.player.snap();
       this.player.yaw = pl.yaw;
       this.player.pitch = pl.pitch;
       this.survival.health = Math.max(0, Math.min(MAX_HEALTH, pl.health));
@@ -455,6 +460,7 @@ export class Game {
     this.airborne = false;
     if (bed) {
       this.player.pos = bed;
+      this.player.snap();
       this.player.vel = [0, 0, 0];
       this.fallPeak = bed[1];
       this.hud.notify('Du bist gestorben – Neustart am Bett');
@@ -464,6 +470,7 @@ export class Game {
     // erneut laufen lassen. Sie setzt ihn auf den Boden. Hier direkt auf Höhe 90 zu stehen
     // würde den Spieler aus der Luft fallen lassen und sofort wieder töten.
     this.player.pos = [this.spawnTarget[0] + 0.5, 90, this.spawnTarget[1] + 0.5];
+    this.player.snap();
     this.player.vel = [0, 0, 0];
     this.fallPeak = this.player.pos[1];
     this.spawned = false;
@@ -471,10 +478,15 @@ export class Game {
   }
 
   /** Ein Tick der Spiellogik. Tageszeit, Überleben und fallende Blöcke nur nach dem Spawn, Öfen immer. */
-  private simulateTick(moving: boolean, sprinting: boolean): void {
+  private simulateTick(): void {
+    const p = this.player;
     if (this.spawned) {
+      p.beginTick();
+      if (this.moveIntent) p.update(TICK_S, this.moveIntent, this.world);
+      const m = this.moveIntent;
+      const sprinting = p.moving && !!m && m.forward > 0 && m.sprint;
       this.day.advance(TICK_S);
-      this.survival.tick(TICK_S, moving, sprinting);
+      this.survival.tick(TICK_S, p.moving, sprinting);
       if (this.day.daylight < 0.25) this.hints.show('night');
       if (this.survival.hunger < 8) this.hints.show('hunger');
       this.trackFall();
@@ -510,6 +522,7 @@ export class Game {
 
     // Bei geöffnetem Bildschirm stehen Bewegung und Interaktion still
     const active = inp.locked && this.spawned && !this.screens.isOpen;
+    this.moveIntent = null;
     if (!active) p.moving = false;
     if (active) {
       if (inp.wasPressed('KeyE')) {
@@ -526,19 +539,22 @@ export class Game {
           if (w) p.flySpeed = adjustFlySpeed(p.flySpeed, w);
         }
         if (inp.wasPressed('KeyQ')) this.dropHeld();
-        p.update(dt, {
+        // Die Bewegung wird pro Tick ausgeführt (simulateTick); hier nur die Absicht festhalten
+        this.moveIntent = {
           forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
           strafe: (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0),
           jump: inp.down('Space'),
           sprint: inp.down('ShiftLeft') || inp.down('ShiftRight'),
           sneak: inp.down('KeyC'),
-        }, this.world);
+        };
         this.interaction.update(dt, inp);
       }
     }
     inp.endFrame();
     // Bezugspunkt für die Darstellung ist der Spieler: alles, was gezeichnet wird, liegt relativ dazu
-    setRenderOrigin(p.pos[0], p.pos[2]);
+    // Darstellung zwischen den Ticks: Kamera und Bezugspunkt folgen der interpolierten Position
+    const rp = p.renderPos(this.clock.alpha);
+    setRenderOrigin(rp[0], rp[2]);
     this.chunks.placeMeshes();
 
     // Solange das Menü offen ist (Maus nicht gefangen, kein Inventar), steht die Welt still
@@ -546,8 +562,7 @@ export class Game {
     // Spiellogik läuft mit festen Ticks (20 pro Sekunde, siehe Ticks.ts). Körper und Effekte bewegen sich
     // weiterhin pro Bild, bis es Interpolation gibt.
     const ticks = paused ? (this.clock.reset(), 0) : this.clock.advance(dt);
-    const sprinting = p.moving && inp.down('KeyW') && (inp.down('ShiftLeft') || inp.down('ShiftRight'));
-    for (let i = 0; i < ticks; i++) this.simulateTick(p.moving, sprinting);
+    for (let i = 0; i < ticks; i++) this.simulateTick();
     if (this.spawned && !paused) {
       this.fx.update(dt);
     }
@@ -563,7 +578,7 @@ export class Game {
     this.hud.setBreak(this.interaction.breakRatio);
     this.hud.setStats(this.survival.health, this.survival.hunger);
 
-    this.camera.position.set(0, p.pos[1] + p.eyeHeight, 0);
+    this.camera.position.set(0, rp[1] + p.eyeHeight, 0);
     this.camera.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
     this.renderer.render(this.scene, this.camera);
 
