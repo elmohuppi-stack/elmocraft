@@ -6,6 +6,8 @@ import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
 import { rayBox } from '../engine/rayBox';
 import { VoxelBody } from '../engine/VoxelBody';
+import { worldRng } from '../core/Random';
+import { nextEntityId } from './EntityIds';
 import type { World } from '../world/World';
 
 /**
@@ -99,10 +101,11 @@ function sharedFor(kind: AnimalKind): Shared {
 }
 
 export class Animal extends VoxelBody {
+  readonly id = nextEntityId();
   readonly group = new Group();
   hp: number;
   private state: 'idle' | 'wander' | 'flee' = 'idle';
-  private timer = 1 + Math.random() * 3;
+  private timer = 1 + worldRng.next() * 3;
   private dir: [number, number] = [0, 0];
   private readonly spec: AnimalSpec;
 
@@ -140,12 +143,12 @@ export class Animal extends VoxelBody {
       if (this.timer <= 0) this.state = 'idle';
     }
     if (this.state === 'idle' && this.timer <= 0) {
-      if (Math.random() < 0.6) {
+      if (worldRng.next() < 0.6) {
         this.state = 'wander';
         this.pickDirection();
-        this.timer = 2 + Math.random() * 2;
+        this.timer = 2 + worldRng.next() * 2;
       } else {
-        this.timer = 2 + Math.random() * 3;
+        this.timer = 2 + worldRng.next() * 3;
       }
     }
 
@@ -167,7 +170,7 @@ export class Animal extends VoxelBody {
   }
 
   private pickDirection(): void {
-    const a = Math.random() * Math.PI * 2;
+    const a = worldRng.next() * Math.PI * 2;
     this.dir = [Math.cos(a), Math.sin(a)];
   }
 
@@ -229,8 +232,8 @@ export class Animals {
   private trySpawn(px: number, pz: number, viewDistance: number): void {
     const maxR = viewDistance * 16 * 0.7;
     if (maxR <= SPAWN_MIN) return;
-    const a = Math.random() * Math.PI * 2;
-    const r = SPAWN_MIN + Math.random() * (maxR - SPAWN_MIN);
+    const a = worldRng.next() * Math.PI * 2;
+    const r = SPAWN_MIN + worldRng.next() * (maxR - SPAWN_MIN);
     const x = wrapX(Math.floor(px + Math.cos(a) * r)), z = wrapZ(Math.floor(pz + Math.sin(a) * r));
     if (!this.world.isLoadedAt(x, z)) return;
     for (let y = CHUNK_HEIGHT - 1; y > 0; y--) {
@@ -239,7 +242,7 @@ export class Animals {
       if (!isAnimalGround(id)) return;
       if (this.world.getBlock(x, y + 1, z) !== BlockType.AIR || this.world.getBlock(x, y + 2, z) !== BlockType.AIR) return;
       const options = ANIMAL_KINDS.filter((k) => KINDS[k].ground.includes(id));
-      const kind = options[Math.floor(Math.random() * options.length)];
+      const kind = options[Math.floor(worldRng.next() * options.length)];
       this.add(kind, x + 0.5, y + 1, z + 0.5);
       return;
     }
