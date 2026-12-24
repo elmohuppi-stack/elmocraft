@@ -1,6 +1,8 @@
 import { configureWorld, Torus, WORLD_BLOCKS, world } from '../world/Torus';
 import type { GameMode } from '../core/GameMode';
 import type { World } from '../world/World';
+import { worldRng } from '../core/Random';
+import { seedToNumber } from '../world/WorldSeed';
 import { decodeChunk, encodeChunk } from './chunkCodec';
 import { clearPending, readPending, readPendingPlayer, writePending, writePendingPlayer } from './PendingStore';
 import type { PlayerSave, SaveStore, StoredChunk, WorldMeta } from './SaveStore';
@@ -32,6 +34,8 @@ export class WorldPersistence {
     ]);
     // Gespeicherte Welt: ihr Umfang. Neue Welt: die Größe, die beim Start gewählt wurde (Standard: 2²²)
     if (meta) configureWorld(meta.topology ? new Torus(meta.topology.sizeX, meta.topology.sizeZ) : new Torus(WORLD_BLOCKS, WORLD_BLOCKS));
+    // Zufallsfolge der Welt: gespeicherter Zustand, sonst aus dem Seed (Phase 1c)
+    worldRng.state = meta?.rngState ?? seedToNumber(this.identity.seed);
     this.world.loadGenerated(generated);
     for (const { cx, cz, data } of chunks) {
       const d = decodeChunk(data);
@@ -79,6 +83,7 @@ export class WorldPersistence {
       player,
       gameMode,
       topology: { sizeX: world().sizeX, sizeZ: world().sizeZ },
+      rngState: worldRng.state,
     };
     try {
       await this.store.write(this.worldId, meta, chunks, generated);

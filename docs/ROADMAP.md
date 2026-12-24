@@ -23,7 +23,7 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 | 2 | Release „Prototyp 01“ | Tests laufen in der Pipeline. Offen: Git-Tag, Browsertest mit Maus, Messung, Balancing. |
 | 3 | Engine-Fundament | Durch RICHTUNG ersetzt. Fehlende Punkte kommen als Schritt 1c. |
 | 4 bis 7 | Bauen, lebendige Welt, Abenteuer, Koop | Ruhen, bis das Weltmodell steht (R1). |
-| Labor | RICHTUNG Schritte 0 bis 8 | Schritt 0 im Browser geprüft (Kern läuft im Worker, Probe gegen `kern/golden.txt`), Kern noch ohne Anbindung an Generator oder Meshing. Schritt 1 und 1b umgesetzt, Abnahme der Naht offen. 2 bis 8 offen. |
+| Labor | RICHTUNG Schritte 0 bis 8 | Schritt 1c teilweise (Ticks, Zufall, Entity-IDs), Rest siehe Reihenfolge. Schritt 0 im Browser geprüft (Kern läuft im Worker, Probe gegen `kern/golden.txt`), Kern noch ohne Anbindung an Generator oder Meshing. Schritt 1 und 1b umgesetzt, Abnahme der Naht offen. 2 bis 8 offen. |
 
 ---
 
@@ -131,6 +131,7 @@ Die Reihenfolge verbindet die Befunde mit den Schritten von RICHTUNG. Sie ist ei
 4. **Schritt 1 Abnahme:** Naht-Test, soweit ohne periodisches Gelände möglich, und Messung der Fernsicht (K8).
 5. **Testinfrastruktur (K7, K9):** Browsertests gegen den Build, `tsc` im Testjob, Math-Prüfung aus dem Importgraphen.
 6. **Schritt 1c (neu) Fundament:** feste Ticks mit Budget, zentrale Zufallsquelle, Command-Schicht vollständig, stabile Entity-IDs, Speicher begrenzen (Chunks nur bei Bedarf aus IndexedDB laden) (K2).
+   *Stand 24.12. (Branch `feat/fundament-1c`):* umgesetzt: feste Ticks (20/s) für Tageszeit, Überleben, fallende Blöcke und Öfen; zentrale Zufallsquelle `worldRng` mit gespeichertem Zustand (Spielstand `rngState`), alle Simulations-Zufälle darauf umgestellt; stabile Entity-IDs für Tiere, Gegner, Items in der Welt und fallende Blöcke. **Offen:** Körper (Tiere, Gegner, Items) laufen noch pro Bild statt im Tick, dafür fehlt Interpolation; Command-Schicht für Block-Entity-Inhalte (Ofen, Truhe) fehlt; Speicher begrenzen (`World.saved` hält weiterhin alle veränderten Chunks im Arbeitsspeicher); Spielerphysik pro Bild. Kosmetik (Partikel, Geräusche, Musik) bleibt bei `Math.random`.
 7. **Tag „Prototyp 01“** auf dem dann aktuellen `main` setzen, bevor das Format wechselt (R4, Phase 2).
 8. **Schritt 2a bis 2d** Würfel-Chunks in Teilschritten, R5 vorher gemessen (K3).
 9. **Design-Note Generator v7** vor Schritt 3 (K4, K5, E6).

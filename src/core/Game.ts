@@ -7,6 +7,8 @@ import { Hints } from '../gameplay/Hints';
 import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, FAR2_BLOCKS, GENERATOR_VERSION } from './Config';
 import { parseGameMode, type GameMode } from './GameMode';
 import { playSfx } from '../audio/SoundFx';
+import { worldRng } from './Random';
+import { TickClock, TICK_S } from './Ticks';
 import { Animals, type AnimalKind } from '../entities/Animals';
 import { Hostiles, type MonsterKind } from '../entities/Hostiles';
 import { bedSpawnPoint, MORNING_TIME, parseBed, sleepBlocker, SLEEP_SAFE_RADIUS, type BedPos } from '../gameplay/Bed';
@@ -87,6 +89,8 @@ export class Game {
   private airborne = false;
   private spawned = false;
   private last = performance.now();
+  /** Feste Ticks der Spiellogik (Phase 1c). */
+  private clock = new TickClock();
   private spawnTarget: [number, number] = [0, 0];
   /** Gespeicherte Stelle, an der das Spiel fortgesetzt wird (nur bis zum ersten Start). */
   private resumeTarget: [number, number] | null = null;
@@ -276,7 +280,7 @@ export class Game {
 
   /** Tiere geben rohes Fleisch, je nach Art zusätzlich Wolle, Leder oder Federn. */
   private onAnimalKilled(kind: AnimalKind): void {
-    const rnd = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
+    const rnd = (min: number, max: number) => worldRng.int(min, max);
     const meat: Record<AnimalKind, [number, number]> = { pig: [1, 3], sheep: [1, 3], cow: [2, 4], chicken: [1, 1], rabbit: [1, 1] };
     this.giveDrop('voxel:raw_meat', rnd(...meat[kind]));
     if (kind === 'sheep') this.giveDrop('voxel:wool', rnd(1, 2));
@@ -287,7 +291,7 @@ export class Game {
 
   /** Gegner geben Material: Spinne Faden, Skelett Knochen, Schleim Schleimkugeln. */
   private onMonsterKilled(kind: MonsterKind): void {
-    const rnd = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
+    const rnd = (min: number, max: number) => worldRng.int(min, max);
     if (kind === 'spider') this.giveDrop('voxel:string', rnd(0, 2));
     if (kind === 'skeleton') this.giveDrop('voxel:bone', rnd(0, 2));
     if (kind === 'slime') this.giveDrop('voxel:slime_ball', rnd(0, 2));
@@ -322,7 +326,7 @@ export class Game {
     if (id === BlockType.IRON_ORE) this.hints.show('iron');
     this.fx.burst(x + 0.5, y + 0.5, z + 0.5, tileAverageColor(BlockRegistry.get(id).tiles.side), 12);
     for (const d of drops) {
-      this.drops.spawn(d, x + 0.25 + Math.random() * 0.5, y + 0.3, z + 0.25 + Math.random() * 0.5, [0, 1.5, 0], 0.5);
+      this.drops.spawn(d, x + 0.25 + worldRng.next() * 0.5, y + 0.3, z + 0.25 + worldRng.next() * 0.5, [0, 1.5, 0], 0.5);
     }
   }
 
@@ -466,6 +470,20 @@ export class Game {
     this.hud.notify('Du bist gestorben – Neustart am Spawnpunkt');
   }
 
+  /** Ein Tick der Spiellogik. Tageszeit, Überleben und fallende Blöcke nur nach dem Spawn, Öfen immer. */
+  private simulateTick(moving: boolean, sprinting: boolean): void {
+    if (this.spawned) {
+      this.day.advance(TICK_S);
+      this.survival.tick(TICK_S, moving, sprinting);
+      if (this.day.daylight < 0.25) this.hints.show('night');
+      if (this.survival.hunger < 8) this.hints.show('hunger');
+      this.trackFall();
+      this.falling.update(TICK_S);
+      if (this.survival.dead) this.respawn();
+    }
+    tickBlockEntities(this.world, TICK_S);
+  }
+
   private frame() {
     const now = performance.now();
     const dt = Math.min((now - this.last) / 1000, 0.1);
@@ -522,23 +540,18 @@ export class Game {
 
     // Solange das Menü offen ist (Maus nicht gefangen, kein Inventar), steht die Welt still
     const paused = !inp.locked && !this.screens.isOpen;
+    // Spiellogik läuft mit festen Ticks (20 pro Sekunde, siehe Ticks.ts). Körper und Effekte bewegen sich
+    // weiterhin pro Bild, bis es Interpolation gibt.
+    const ticks = paused ? (this.clock.reset(), 0) : this.clock.advance(dt);
+    const sprinting = p.moving && inp.down('KeyW') && (inp.down('ShiftLeft') || inp.down('ShiftRight'));
+    for (let i = 0; i < ticks; i++) this.simulateTick(p.moving, sprinting);
     if (this.spawned && !paused) {
-      this.day.advance(dt);
-      const sprinting = p.moving && inp.down('KeyW') && (inp.down('ShiftLeft') || inp.down('ShiftRight'));
-      this.survival.tick(dt, p.moving, sprinting);
-      if (this.day.daylight < 0.25) this.hints.show('night');
-      if (this.survival.hunger < 8) this.hints.show('hunger');
-      this.trackFall();
       this.animals.update(dt, p.pos[0], p.pos[2], this.chunks.viewDistance);
       this.drops.update(dt, p.pos[0], p.pos[1], p.pos[2], this.inventory);
-      this.falling.update(dt);
       this.fx.update(dt);
       this.hostiles.update(dt, p.pos[0], p.pos[1], p.pos[2], this.chunks.viewDistance, this.day.daylight, this.gameMode === 'survival' && !this.peaceful);
-      if (this.survival.dead) this.respawn();
     }
     this.applyAtmosphere();
-
-    if (!paused) tickBlockEntities(this.world, dt);
     this.screens.tick();
     this.hud.updateHotbar(this.inventory, this.interaction.selected);
     this.hud.setBreak(this.interaction.breakRatio);

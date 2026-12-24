@@ -4,12 +4,15 @@ import { IS_SOLID } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import type { World } from '../world/World';
+import { nextEntityId } from './EntityIds';
 
 /** Sekunden, die ein Block braucht, um eine Zelle tiefer zu fallen. */
 export const FALL_STEP = 0.07;
 
 interface Falling {
-  id: number;
+  /** Stabile Entity-ID, siehe EntityIds. `blockId` ist der Block selbst. */
+  eid: number;
+  blockId: number;
   x: number;
   y: number;
   z: number;
@@ -46,7 +49,7 @@ export class FallingBlocks {
       this.scene.add(mesh);
     }
     // timer = FALL_STEP: der Block startet in seiner Zelle, der erste Schritt folgt im nächsten Update
-    const f: Falling = { id, x, y, z, timer: FALL_STEP, mesh };
+    const f: Falling = { eid: nextEntityId(), blockId: id, x, y, z, timer: FALL_STEP, mesh };
     this.items.push(f);
     this.placeMesh(f);
   }
@@ -101,7 +104,7 @@ export class FallingBlocks {
     // Nicht massive Blöcke (Fackel, Wasser) an der Landestelle werden ersetzt: sie melden sich vorher
     const displaced = this.world.getBlock(f.x, y, f.z);
     if (displaced !== BlockType.AIR) this.onDisplaced(displaced, f.x, y, f.z);
-    this.world.applyCommand({ kind: 'setBlock', x: f.x, y, z: f.z, id: f.id });
+    this.world.applyCommand({ kind: 'setBlock', x: f.x, y, z: f.z, id: f.blockId });
     if (f.mesh && this.scene) this.scene.remove(f.mesh);
   }
 

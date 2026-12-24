@@ -7,6 +7,7 @@ import { VoxelBody } from '../engine/VoxelBody';
 import { ItemContainer } from '../inventory/ItemContainer';
 import { hasItem, item, type ItemStack } from '../items/Items';
 import type { World } from '../world/World';
+import { nextEntityId } from './EntityIds';
 
 /**
  * Gegenstände in der Welt: abgebaute Blöcke lassen Items fallen, die sich drehen und beim Darüberlaufen
@@ -23,6 +24,8 @@ const PICKUP_RANGE = 1.3;
 const FRICTION = 8;
 
 interface Drop {
+  /** Stabile ID, siehe EntityIds. */
+  id: number;
   body: VoxelBody;
   stack: ItemStack;
   mesh: Mesh;
@@ -65,7 +68,7 @@ export class ItemDrops {
     body.vel = [...velocity];
     const mesh = new Mesh(geometry, materialFor(stack.key));
     this.scene.add(mesh);
-    this.list.push({ body, stack: { ...stack }, mesh, age: 0, delay });
+    this.list.push({ id: nextEntityId(), body, stack: { ...stack }, mesh, age: 0, delay });
   }
 
   /**

@@ -7,6 +7,8 @@ import { playSfx } from '../audio/SoundFx';
 import { CHUNK_HEIGHT } from '../core/Config';
 import { rayBox } from '../engine/rayBox';
 import { VoxelBody } from '../engine/VoxelBody';
+import { worldRng } from '../core/Random';
+import { nextEntityId } from './EntityIds';
 import { blockLightOf, skyOf } from '../world/Lighting';
 import type { World } from '../world/World';
 
@@ -137,6 +139,7 @@ function geoFor(kind: MonsterKind, size: number): Geo {
 }
 
 export class Hostile extends VoxelBody {
+  readonly id = nextEntityId();
   readonly group = new Group();
   hp: number;
   readonly spec: MonsterSpec;
@@ -144,7 +147,7 @@ export class Hostile extends VoxelBody {
   litSeconds = 0;
   private dir: [number, number] = [0, 0];
   private wandering = false;
-  private wanderTimer = 1 + Math.random() * 3;
+  private wanderTimer = 1 + worldRng.next() * 3;
   private attackCooldown = 0;
   private hopTimer = 0;
   /** Ein Fernangriff ist fällig; der Manager holt ihn mit takeShot() ab. */
@@ -265,10 +268,10 @@ export class Hostile extends VoxelBody {
   }
 
   private chooseWander(): void {
-    this.wandering = Math.random() < 0.5;
-    const a = Math.random() * Math.PI * 2;
+    this.wandering = worldRng.next() < 0.5;
+    const a = worldRng.next() * Math.PI * 2;
     this.dir = [Math.cos(a), Math.sin(a)];
-    this.wanderTimer = this.wandering ? 2 + Math.random() * 2 : 2 + Math.random() * 3;
+    this.wanderTimer = this.wandering ? 2 + worldRng.next() * 2 : 2 + worldRng.next() * 3;
   }
 
   syncGroup(): void {
@@ -411,8 +414,8 @@ export class Hostiles {
   private trySpawn(px: number, pz: number, viewDistance: number, daylight: number): void {
     const maxR = Math.min(viewDistance * 16 * 0.7, SPAWN_MAX);
     if (maxR <= SPAWN_MIN) return;
-    const a = Math.random() * Math.PI * 2;
-    const r = SPAWN_MIN + Math.random() * (maxR - SPAWN_MIN);
+    const a = worldRng.next() * Math.PI * 2;
+    const r = SPAWN_MIN + worldRng.next() * (maxR - SPAWN_MIN);
     const x = wrapX(Math.floor(px + Math.cos(a) * r)), z = wrapZ(Math.floor(pz + Math.sin(a) * r));
     if (!this.world.isLoadedAt(x, z)) return;
     // Gleichmäßig eine von mehreren möglichen Standflächen wählen (Reservoir-Auswahl mit einem Element)
@@ -422,19 +425,19 @@ export class Hostiles {
       if (!IS_SOLID[id] || FOLIAGE.has(id)) continue;
       if (this.world.getBlock(x, y + 1, z) !== BlockType.AIR || this.world.getBlock(x, y + 2, z) !== BlockType.AIR) continue;
       seen++;
-      if (Math.random() * seen < 1) found = y;
+      if (worldRng.next() * seen < 1) found = y;
     }
     if (found < 0) return;
     const light = this.world.lightAt(x, found + 1, z);
     if (light === null) return;
     // Höhle: tief und ohne Himmelslicht. Dort erscheinen auch Schleime, unabhängig von der Tageszeit.
     const cave = found < CAVE_Y && skyOf(light) === 0;
-    if (cave && Math.random() < SLIME_CAVE_CHANCE) {
+    if (cave && worldRng.next() < SLIME_CAVE_CHANCE) {
       this.add('slime', x + 0.5, found + 1, z + 0.5, 2);
       return;
     }
     if (!isDark(light, daylight)) return;
     const pool: MonsterKind[] = cave ? ['zombie', 'spider', 'skeleton'] : ['zombie', 'spider'];
-    this.add(pool[Math.floor(Math.random() * pool.length)], x + 0.5, found + 1, z + 0.5);
+    this.add(pool[Math.floor(worldRng.next() * pool.length)], x + 0.5, found + 1, z + 0.5);
   }
 }

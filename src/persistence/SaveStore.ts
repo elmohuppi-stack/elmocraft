@@ -29,6 +29,8 @@ export interface WorldMeta {
   savedAt: number;
   dayTime: number;
   player: PlayerSave | null;
+  /** Zustand der Zufallsquelle der Welt (Phase 1c). Fehlt in älteren Ständen: dann aus dem Seed. */
+  rngState?: number;
   /** Spielmodus der Welt; fehlt bei älteren Speicherständen (dann Überleben). */
   gameMode?: GameMode;
   /**
