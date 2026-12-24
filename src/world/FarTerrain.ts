@@ -4,7 +4,7 @@ import {
   FAR_BLOCK_CHUNKS, FAR_CHUNKS, FAR_STEP, SEA_LEVEL,
 } from '../core/Config';
 import { Biome, SNOW_LINE, TerrainGenerator } from './TerrainGenerator';
-import { wrapIn, wrapX, wrapZ, world } from './Torus';
+import { chunkKey, wrapIn, wrapX, wrapZ, world } from './Torus';
 import { localX, localZ } from '../core/RenderOrigin';
 
 /**
@@ -66,6 +66,8 @@ class FarLayer {
   private coverKey = '';
   /** Wächst bei jeder Änderung der fertigen Stücke. */
   version = 0;
+  /** Stücke, deren Ausschnitt sich geändert hat und die neu indiziert werden müssen. */
+  private stale = new Set<string>();
   private readonly blockWorld: number;
   private readonly n: number;
   private readonly v: number;
@@ -78,6 +80,8 @@ class FarLayer {
     private blockChunks: number,
     private rangeChunks: number,
     private sink: boolean,
+    /** Chunks, über denen diese Stufe nichts zeichnet. */
+    private hidden: (cx: number, cz: number) => boolean = () => false,
   ) {
     this.blockWorld = blockChunks * CHUNK_SIZE;
     this.n = this.blockWorld / step;
@@ -93,6 +97,16 @@ class FarLayer {
   private keyFor(bx: number, bz: number): string {
     const nbX = world().chunksX / this.blockChunks, nbZ = world().chunksZ / this.blockChunks;
     return `${wrapIn(bx, nbX)},${wrapIn(bz, nbZ)}`;
+  }
+
+  /** Der Ausschnitt über diesem Chunk hat sich geändert. */
+  invalidate(cx: number, cz: number): void {
+    this.stale.add(this.keyFor(Math.floor(cx / this.blockChunks), Math.floor(cz / this.blockChunks)));
+  }
+
+  private reindex(block: Block, cover: Cover | null): void {
+    const idx = this.indexFor(block.ox / this.blockWorld, block.oz / this.blockWorld, cover);
+    block.mesh.geometry.setIndex(new BufferAttribute(idx, 1));
   }
 
   /** Stellt alle Stücke relativ zum Bezugspunkt auf (siehe RenderOrigin). */
@@ -137,11 +151,14 @@ class FarLayer {
     const cKey = cover ? `${cover.version}` : '-';
     if (cKey !== this.coverKey) {
       this.coverKey = cKey;
-      for (const block of this.blocks.values()) {
-        const idx = this.indexFor(block.ox / this.blockWorld, block.oz / this.blockWorld, cover);
-        block.mesh.geometry.setIndex(new BufferAttribute(idx, 1));
+      for (const block of this.blocks.values()) this.reindex(block, cover);
+    } else {
+      for (const key of this.stale) {
+        const block = this.blocks.get(key);
+        if (block) this.reindex(block, cover);
       }
     }
+    this.stale.clear();
   }
 
   get pending(): number { return this.queue.length; }
@@ -152,10 +169,9 @@ class FarLayer {
     const out: number[] = [];
     for (let j = 0; j < this.n; j++) {
       for (let i = 0; i < this.n; i++) {
-        if (cover) {
-          const wx = bx * this.blockWorld + i * this.step, wz = bz * this.blockWorld + j * this.step;
-          if (cover.has(Math.floor(wx / CHUNK_SIZE), Math.floor(wz / CHUNK_SIZE))) continue;
-        }
+        const cx = Math.floor((bx * this.blockWorld + i * this.step) / CHUNK_SIZE);
+        const cz = Math.floor((bz * this.blockWorld + j * this.step) / CHUNK_SIZE);
+        if (cover?.has(cx, cz) || this.hidden(cx, cz)) continue;
         const a = j * this.v + i, b = a + 1, c = a + this.v, d = c + 1;
         out.push(a, c, b, b, c, d);
       }
@@ -194,15 +210,38 @@ export class FarTerrain {
   readonly fog: Fog;
   private inner: FarLayer;
   private outer: FarLayer;
+  /** Chunks, die als Blöcke sichtbar sind (haben ein Mesh). */
+  private meshed = new Set<number>();
 
   constructor(scene: Scene, seed: string) {
     const gen = new TerrainGenerator(seed);
     const material = new MeshLambertMaterial({ vertexColors: true });
     this.fog = new Fog(0x9fc6e8, 50, FAR2_BLOCKS);
     scene.fog = this.fog;
-    this.inner = new FarLayer(scene, gen, material, FAR_STEP, FAR_BLOCK_CHUNKS, FAR_CHUNKS, true);
+    this.inner = new FarLayer(scene, gen, material, FAR_STEP, FAR_BLOCK_CHUNKS, FAR_CHUNKS, true,
+      (cx, cz) => this.hides(cx, cz));
     // Außen ohne Absenkung: die Stufe liegt ohnehin weit weg und die Kante wird vom Nebel verschluckt.
     this.outer = new FarLayer(scene, gen, material, FAR2_STEP, FAR2_BLOCK_CHUNKS, FAR2_CHUNKS, false);
+  }
+
+  /**
+   * Meldet, ob ein Chunk als Blöcke sichtbar ist. Unter sichtbaren Chunks wird die nahe Stufe
+   * ausgeschnitten, sonst steht sie in jeder Grube, die tiefer als FAR_SINK reicht.
+   */
+  setMeshed(cx: number, cz: number, on: boolean): void {
+    const key = chunkKey(cx, cz);
+    if (this.meshed.has(key) === on) return;
+    if (on) this.meshed.add(key);
+    else this.meshed.delete(key);
+    for (const [dx, dz] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) this.inner.invalidate(cx + dx, cz + dz);
+  }
+
+  /**
+   * Ausgeschnitten wird nur, wenn auch alle vier Nachbarn sichtbar sind: am Rand des geladenen
+   * Bereichs bleibt die Fläche liegen und schließt den Spalt zwischen Chunkkante und Fernsicht.
+   */
+  hides(cx: number, cz: number): boolean {
+    return [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].every(([dx, dz]) => this.meshed.has(chunkKey(cx + dx, cz + dz)));
   }
 
   /** Stellt die Fernsicht relativ zum Bezugspunkt auf. */

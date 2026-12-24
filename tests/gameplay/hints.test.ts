@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CONTROLS_TEXT, HINTS, Hints, type KeyValueStore } from '../../src/gameplay/Hints';
+import { HINTS, Hints, type KeyValueStore } from '../../src/gameplay/Hints';
 
 function memoryStore(initial: Record<string, string> = {}): KeyValueStore & { data: Record<string, string> } {
   const data = { ...initial };
@@ -37,14 +37,5 @@ describe('Onboarding-Hinweise', () => {
     const h = new Hints(notify, null);
     h.show('iron');
     expect(h.show('iron')).toBe(false);
-  });
-
-  it('help zeigt immer die Steuerung', () => {
-    const notify = vi.fn();
-    const h = new Hints(notify, memoryStore());
-    h.help();
-    h.help();
-    expect(notify).toHaveBeenCalledWith(CONTROLS_TEXT);
-    expect(notify).toHaveBeenCalledTimes(2);
   });
 });

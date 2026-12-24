@@ -60,6 +60,10 @@
     #overlay .keys { margin-top: 18px; font: 13px/1.7 ui-monospace, Menlo, monospace; opacity: .8; }
     #loading { margin-top: 14px; font: 600 13px system-ui; color: #fff8ec; text-shadow: 0 1px 3px #000; }
     #hud.off { display: none; }
+    #keyhelp { position: fixed; top: 12px; right: 12px; z-index: 5; padding: 12px 16px; border-radius: 8px; background: rgba(10, 14, 20, 0.82); color: #e9eef5; font: 13px/1.5 ui-monospace, Menlo, monospace; pointer-events: none; }
+    #keyhelp[hidden] { display: none; }
+    #keyhelp td { padding: 1px 0; }
+    #keyhelp td:first-child { color: #ffd479; font-weight: 600; padding-right: 18px; white-space: nowrap; }
     #menu { background: #fff8ec; color: #2a2118; border: 3px solid #2a2118; border-radius: 18px; box-shadow: 0 6px 0 #2a2118, 0 14px 30px rgba(0,0,0,.35); padding: 18px 20px; width: min(500px, 92vw); height: min(480px, 82vh); overflow: hidden; text-align: left; cursor: default; font: 14px system-ui, sans-serif; box-sizing: border-box; display: flex; flex-direction: column; margin-top: 16px; }
     #menu .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
     #menu .view.on { display: flex; }
@@ -110,6 +114,7 @@
   <canvas id="game"></canvas>
   <div id="crosshair"></div>
   <div id="hud"></div>
+  <div id="keyhelp" hidden><table></table></div>
   <div id="break"><div></div></div>
   <div id="notice"></div>
   <div id="stats"><div class="sbar hp"><div></div></div><div class="sbar food"><div></div></div></div>

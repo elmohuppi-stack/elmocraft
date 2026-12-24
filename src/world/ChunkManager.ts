@@ -265,6 +265,7 @@ export class ChunkManager {
   private applyMesh(c: Chunk, opaque: MeshArrays | null, transparent: MeshArrays | null) {
     this.replace(c, 'opaque', opaque ? this.makeMesh(c, opaque, false) : null);
     this.replace(c, 'transparent', transparent ? this.makeMesh(c, transparent, true) : null);
+    this.far.setMeshed(c.cx, c.cz, !!(c.opaque || c.transparent));
     this.stats.meshed = this.countMeshed();
   }
 
@@ -299,6 +300,7 @@ export class ChunkManager {
       if (Math.abs(chunkDeltaX(pcx, c.cx)) > r || Math.abs(chunkDeltaZ(pcz, c.cz)) > r) {
         this.replace(c, 'opaque', null);
         this.replace(c, 'transparent', null);
+        this.far.setMeshed(c.cx, c.cz, false);
         this.world.removeChunk(c);
         c.blocks = null;
         c.light = null;

@@ -1,6 +1,6 @@
-import { Scene } from 'three';
+import { Mesh, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
-import { FAR2_BLOCKS, FAR2_CHUNKS, FAR_CHUNKS, SEA_LEVEL } from '../../src/core/Config';
+import { CHUNK_SIZE, FAR2_BLOCKS, FAR2_CHUNKS, FAR_CHUNKS, FAR_STEP, SEA_LEVEL } from '../../src/core/Config';
 import { FarTerrain, farColumn } from '../../src/world/FarTerrain';
 import { Biome, SNOW_LINE } from '../../src/world/TerrainGenerator';
 
@@ -25,5 +25,28 @@ describe('Fernsicht', () => {
     expect(far.count).toBe(inner + outer);
     expect(scene.children.length).toBe(inner + outer);
     expect(FAR2_BLOCKS).toBe(FAR2_CHUNKS * 16);
+  }, 60000);
+
+  it('zeichnet nah nichts unter sichtbaren Chunks, am Rand des Bereichs schon', () => {
+    const scene = new Scene();
+    const far = new FarTerrain(scene, 'far-test');
+    const triangles = () => scene.children.reduce((n, m) => n + (m as Mesh).geometry.index!.count / 3, 0);
+    let guard = 0;
+    far.update(0, 0);
+    while (far.pending > 0 && guard++ < 500) far.update(0, 0);
+    const before = triangles();
+
+    for (let cz = -2; cz <= 2; cz++) for (let cx = -2; cx <= 2; cx++) far.setMeshed(cx, cz, true);
+    far.update(0, 0);
+    expect(far.hides(0, 0)).toBe(true);
+    expect(far.hides(-1, 1)).toBe(true);
+    expect(far.hides(2, 0)).toBe(false); // Randchunk: Nachbar fehlt
+    const quadsPerChunk = (CHUNK_SIZE / FAR_STEP) ** 2;
+    expect(before - triangles()).toBe(9 * quadsPerChunk * 2);
+
+    far.setMeshed(0, 0, false);
+    far.update(0, 0);
+    expect(far.hides(0, 0)).toBe(false);
+    expect(before - triangles()).toBe(4 * quadsPerChunk * 2);
   }, 60000);
 });
