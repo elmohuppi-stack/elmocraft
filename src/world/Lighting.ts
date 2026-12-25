@@ -12,6 +12,8 @@ import { BlockType } from '../blocks/BlockTypes';
  * Eine Berechnung braucht nur die Blöcke des eigenen Chunks und das Licht der vier Nachbarn an der Grenze.
  * Licht, das über die Grenze kommt, wird als Startwert übernommen; Änderungen an der Grenze lösen
  * die Neuberechnung der Nachbarn aus (siehe ChunkManager).
+ *
+ * Gerechnet wird nur bis `litHeight`: darüber steht überall voller Himmel und kein Blocklicht.
  */
 
 export const LIGHT_MAX = 15;
@@ -36,9 +38,34 @@ const H = CHUNK_HEIGHT;
 /** Index eines Blocks im Chunk: gleiche Reihenfolge wie `World.locate`. */
 export const cellIndex = (x: number, y: number, z: number): number => (y * S + z) * S + x;
 
+/** Höchste Schicht, die nicht nur aus Luft besteht; -1 bei leerem Chunk. */
+function topLayer(blocks: Uint16Array): number {
+  let i = blocks.length - 1;
+  while (i >= 0 && blocks[i] === BlockType.AIR) i--;
+  return i < 0 ? -1 : (i / (S * S)) | 0;
+}
+
+/** Höchste Schicht oberhalb von `above`, in der ein Nachbar Blocklicht an die Grenze bringt; sonst `above`. */
+function neighborBlockTop(nb: NeighborLight, above: number): number {
+  for (let y = H - 1; y > above; y--) {
+    for (let t = 0; t < S; t++) {
+      if ((nb.west && blockLightOf(nb.west[cellIndex(S - 1, y, t)]) >= 2)
+        || (nb.east && blockLightOf(nb.east[cellIndex(0, y, t)]) >= 2)
+        || (nb.north && blockLightOf(nb.north[cellIndex(t, y, S - 1)]) >= 2)
+        || (nb.south && blockLightOf(nb.south[cellIndex(t, y, 0)]) >= 2)) return y;
+    }
+  }
+  return above;
+}
+
 /** Berechnet das gepackte Licht eines Chunks. Reine Funktion, ohne DOM und ohne Three.js. */
 export function computeLight(blocks: Uint16Array, nb: NeighborLight): Uint8Array {
-  const n = LIGHT_CELLS;
+  // Über `top` ist nur Luft, also voller Himmel. Blocklicht reicht von der höchsten Quelle (eigener Block
+  // oder Nachbarkante) höchstens LIGHT_MAX - 1 Schichten weiter nach oben.
+  const top = topLayer(blocks);
+  const litHeight = Math.min(H, neighborBlockTop(nb, top) + LIGHT_MAX);
+  const n = litHeight * S * S;
+  const skyCells = (top + 1) * S * S;
   const sky = new Uint8Array(n);
   const blk = new Uint8Array(n);
 
@@ -46,7 +73,7 @@ export function computeLight(blocks: Uint16Array, nb: NeighborLight): Uint8Array
   for (let z = 0; z < S; z++) {
     for (let x = 0; x < S; x++) {
       let level = LIGHT_MAX;
-      for (let y = H - 1; y >= 0; y--) {
+      for (let y = litHeight - 1; y >= 0; y--) {
         const i = cellIndex(x, y, z);
         const id = blocks[i];
         if (IS_OPAQUE[id]) {
@@ -68,7 +95,8 @@ export function computeLight(blocks: Uint16Array, nb: NeighborLight): Uint8Array
       blk[i] = LIGHT_EMIT[id];
       queueBlk.push(i);
     }
-    if (sky[i] >= 2) queueSky.push(i);
+    // Luft über `top` ist schon voll hell, ebenso alles daneben: von dort breitet sich nichts aus.
+    if (i < skyCells && sky[i] >= 2) queueSky.push(i);
   }
 
   // 3. Startwerte von den Nachbarn an der Grenze (jeweils um eine Stufe abgeschwächt).
@@ -78,16 +106,16 @@ export function computeLight(blocks: Uint16Array, nb: NeighborLight): Uint8Array
     if (s > sky[i]) { sky[i] = s; if (s >= 2) queueSky.push(i); }
     if (b > blk[i]) { blk[i] = b; if (b >= 2) queueBlk.push(i); }
   };
-  if (nb.west) for (let y = 0; y < H; y++) for (let z = 0; z < S; z++) {
+  if (nb.west) for (let y = 0; y < litHeight; y++) for (let z = 0; z < S; z++) {
     const v = nb.west[cellIndex(S - 1, y, z)]; seed(cellIndex(0, y, z), skyOf(v), blockLightOf(v));
   }
-  if (nb.east) for (let y = 0; y < H; y++) for (let z = 0; z < S; z++) {
+  if (nb.east) for (let y = 0; y < litHeight; y++) for (let z = 0; z < S; z++) {
     const v = nb.east[cellIndex(0, y, z)]; seed(cellIndex(S - 1, y, z), skyOf(v), blockLightOf(v));
   }
-  if (nb.north) for (let y = 0; y < H; y++) for (let x = 0; x < S; x++) {
+  if (nb.north) for (let y = 0; y < litHeight; y++) for (let x = 0; x < S; x++) {
     const v = nb.north[cellIndex(x, y, S - 1)]; seed(cellIndex(x, y, 0), skyOf(v), blockLightOf(v));
   }
-  if (nb.south) for (let y = 0; y < H; y++) for (let x = 0; x < S; x++) {
+  if (nb.south) for (let y = 0; y < litHeight; y++) for (let x = 0; x < S; x++) {
     const v = nb.south[cellIndex(x, y, 0)]; seed(cellIndex(x, y, S - 1), skyOf(v), blockLightOf(v));
   }
 
@@ -95,7 +123,8 @@ export function computeLight(blocks: Uint16Array, nb: NeighborLight): Uint8Array
   flood(blocks, sky, queueSky);
   flood(blocks, blk, queueBlk);
 
-  const out = new Uint8Array(n);
+  const out = new Uint8Array(LIGHT_CELLS);
+  out.fill(SKY_OPEN, n);
   for (let i = 0; i < n; i++) out[i] = packLight(sky[i], blk[i]);
   return out;
 }
@@ -121,7 +150,7 @@ function flood(blocks: Uint16Array, level: Uint8Array, queue: number[]): void {
     if (z > 0) visit(i - S);
     if (z < S - 1) visit(i + S);
     if (y > 0) visit(i - S * S);
-    if (y < H - 1) visit(i + S * S);
+    if (i + S * S < level.length) visit(i + S * S);
   }
 }
 
