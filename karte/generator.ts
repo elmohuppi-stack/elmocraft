@@ -6,41 +6,50 @@
  */
 import { seedToNumber } from '../src/world/WorldSeed';
 
-/** Gradientenrauschen, das sich nach `px` bzw. `py` Gitterzellen wiederholt. Werte etwa −1 bis 1. */
+/** 64 Richtungen rund um den Kreis (Länge 1,4), ohne Winkelfunktionen: Punkte auf einem Quadrat, normiert. */
+const DIRS = new Float64Array(128);
+for (let k = 0; k < 64; k++) {
+  const side = k >> 4, t = ((k & 15) - 7.5) / 8;
+  const x = side === 0 ? 1 : side === 1 ? -t : side === 2 ? -1 : t;
+  const y = side === 0 ? t : side === 1 ? 1 : side === 2 ? -t : -1;
+  const len = Math.sqrt(x * x + y * y) / 1.4;
+  DIRS[2 * k] = x / len;
+  DIRS[2 * k + 1] = y / len;
+}
+
+/**
+ * Gradientenrauschen auf zufällig versetzten Stützpunkten, wiederholt sich nach `px` bzw. `py` Zellen.
+ * Die Versetzung nimmt dem Muster das Gitter: Küsten laufen nicht mehr bevorzugt waagrecht oder senkrecht.
+ * Werte etwa −1 bis 1.
+ */
 export function periodicNoise(seed: number, x: number, y: number, px: number, py: number): number {
   const x0 = Math.floor(x), y0 = Math.floor(y);
-  const fx = x - x0, fy = y - y0;
-  const grad = (ix: number, iy: number, dx: number, dy: number): number => {
+  let sum = 0;
+  // Ein Stützpunkt wirkt eine Zelle weit, deshalb genügen die neun Nachbarzellen
+  for (let iy = y0 - 1; iy <= y0 + 1; iy++) for (let ix = x0 - 1; ix <= x0 + 1; ix++) {
     const gx = ((ix % px) + px) % px, gy = ((iy % py) + py) % py;
     let h = Math.imul(gx, 0x27d4eb2d) ^ Math.imul(gy, 0x165667b1) ^ Math.imul(seed, 0x9e3779b1);
     h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-    h ^= h >>> 13;
-    switch (h & 7) {
-      case 0: return dx + dy;
-      case 1: return dx - dy;
-      case 2: return -dx + dy;
-      case 3: return -dx - dy;
-      case 4: return dx * 1.4;
-      case 5: return -dx * 1.4;
-      case 6: return dy * 1.4;
-      default: return -dy * 1.4;
-    }
-  };
-  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
-  const u = fade(fx), v = fade(fy);
-  const a = grad(x0, y0, fx, fy), b = grad(x0 + 1, y0, fx - 1, fy);
-  const c = grad(x0, y0 + 1, fx, fy - 1), d = grad(x0 + 1, y0 + 1, fx - 1, fy - 1);
-  return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    h ^= h >>> 16;
+    const dx = x - ix - (h & 255) / 256, dy = y - iy - ((h >>> 8) & 255) / 256;
+    const f = 1 - dx * dx - dy * dy;
+    if (f <= 0) continue;
+    const k = (h >>> 16) & 63;
+    sum += f * f * f * (DIRS[2 * k] * dx + DIRS[2 * k + 1] * dy);
+  }
+  return sum * SCALE;
 }
+const SCALE = 1.3;
 
-/** Fraktale Summe über den Torus. `u`, `v` in 0..1 der Welt, `period` Gitterzellen der gröbsten Lage. */
-function fbm(seed: number, u: number, v: number, period: number, octaves: number): number {
+/** Fraktale Summe über den Torus. `u`, `v` in 0..1 der Welt, `base` Zellen der gröbsten Lage je Umfang. */
+function fbm(seed: number, u: number, v: number, base: number, octaves: number, gain = 0.5): number {
   let sum = 0, amp = 1, norm = 0;
   for (let o = 0; o < octaves; o++) {
-    const p = period << o;
+    const p = base << o;
     sum += amp * periodicNoise(seed + o * 101, u * p, v * p, p, p);
     norm += amp;
-    amp *= 0.5;
+    amp *= gain;
   }
   return sum / norm;
 }
@@ -67,8 +76,10 @@ function terrain(seed: number, n: number): Float32Array {
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
     const u = x / n, v = z / n;
     // Verzerren, damit die Küsten nicht wie Rauschen aussehen
-    const wu = u + 0.08 * fbm(seed + 7, u, v, 4, 4), wv = v + 0.08 * fbm(seed + 8, u, v, 4, 4);
-    raw[z * n + x] = fbm(seed + 1, wu, wv, 3, 8);
+    // erst großräumig (Form der Kontinente), dann kleinräumig (Buchten, Halbinseln, Inseln)
+    const cu = u + 0.065 * fbm(seed + 7, u, v, 3, 5), cv = v + 0.065 * fbm(seed + 8, u, v, 3, 5);
+    const wu = cu + 0.012 * fbm(seed + 10, cu, cv, 16, 5), wv = cv + 0.012 * fbm(seed + 11, cu, cv, 16, 5);
+    raw[z * n + x] = fbm(seed + 1, wu, wv, 3, 9, 0.55);
     // Gebirgszüge: schmale Grate entlang der Nulllinien, nur in einem Teil der Welt
     const r = 1 - Math.abs(fbm(seed + 2, wu, wv, 5, 5)) * 3;
     const mask = Math.max(0, Math.min(1, fbm(seed + 3, u, v, 4, 3) * 3 + 0.2));
@@ -226,7 +237,7 @@ export function generate(seedText: string, n = 1024): WorldMap {
     for (let x = 0; x < n; x++) {
       const i = z * n + x;
       // Die Gürtel verlaufen nicht schnurgerade
-      const lat = z / n + 0.06 * fbm(seed + 9, x / n, z / n, 5, 5);
+      const lat = z / n + 0.11 * fbm(seed + 9, x / n, z / n, 4, 7, 0.6);
       const w = warmth(lat - Math.floor(lat));
       // Passatwinde im warmen Gürtel wehen nach Westen, sonst nach Osten; dazwischen weicher Übergang
       const trade = Math.max(0, Math.min(1, (w - 0.6) * 5));
