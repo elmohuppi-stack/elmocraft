@@ -211,6 +211,8 @@ Messung vom 25.12.2026: sechs Stände, je drei saubere Läufe, Headless-Chromium
 
 **Profil des Hauptthreads:** Die Lichtberechnung (`flood` und `computeLight` in `world/Lighting.ts`) braucht beim Fliegen rund 5 ms je Bild vor PR 12 und 8 ms heute, das ist mehr als die Hälfte der Rechenzeit. PR 12 hat die Welthöhe von 128 auf 256 Blöcke verdoppelt. Die Fernsicht fällt im Profil nicht auf.
 
+**Leeren Himmel überspringen (25.12.):** `computeLight` rechnet nur noch bis 15 Schichten über dem höchsten Block oder dem höchsten Nachbarlicht; darüber ist überall voller Himmel. Das Ergebnis ist zellgenau dasselbe (Vergleichstest in `tests/world/lighting.test.ts`). Einzeln gestoppt (36 erzeugte Chunks, ein Nachbar, Node, alt und neu abwechselnd): 11,9 ms je Chunk vorher, 3,7 ms nachher. Gemessen im Energiesparmodus, deshalb zählt nur das Verhältnis. Die Bildzeiten im Spiel sind noch nicht neu gemessen.
+
 ### Langzeittest
 
 Beim Laden neuer Chunks sinkt die Bildrate kurzzeitig; sobald die Warteschlange leer ist, läuft das Spiel wieder mit dem Anzeigetakt. Langzeittest (`e2e/longrun.e2e.ts`, 10 Minuten, Spieler fliegt im Kreis um den Spawn, dadurch laden und entladen sich ständig Chunks): Nach einer Aufwärmphase von rund 40 s bleibt der Speicher flach. JS-Heap plus Typed-Array-Speicher schwankt zwischen 54 und 72 MB ohne Trend, die Chunk-Zahl bleibt bei 246 bis 255, die GPU-Geometrien schwanken zwischen 120 und 270. Keine Seitenfehler. Die Bildrate im Headless-Chromium mit SwiftShader lag bei etwa 48 pro Sekunde und ist nicht mit Referenzhardware vergleichbar. Ergebnisse werden in `test-results/longrun.json` geschrieben.
