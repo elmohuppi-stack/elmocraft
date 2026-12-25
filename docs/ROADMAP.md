@@ -20,7 +20,7 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 | Bereich | Inhalt | Stand 25.12.2026 |
 | --- | --- | --- |
 | 0 | Fehlerbehebung | B1 bis B12 erledigt (B9 bis B12 am 25.12., K14). |
-| 1 | Entscheidungen und Doku | D1 bis D8 zum größten Teil entschieden. Doku teilweise veraltet, siehe „Ist-Stand“. |
+| 1 | Entscheidungen und Doku | D1 bis D8 zum größten Teil entschieden. Doku am 25.12. berichtigt. |
 | 2 | Release `Prototyp-01` | Tests laufen in der Pipeline. Git-Tag `Prototyp-01` gesetzt (auf `main`, Commit `b84be4e`). Offen: Browsertest mit Maus, Messung, Balancing. Der Tag markiert den Stand, nicht die Abnahme der Phase. |
 | 3 | Engine-Fundament | Durch RICHTUNG ersetzt. Fehlende Punkte kommen als Schritt 1c. |
 | 4 bis 7 | Bauen, lebendige Welt, Abenteuer, Koop | Ruhen, bis das Weltmodell steht (R1). |
@@ -31,6 +31,8 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 ## Befunde vom 24.12.2026
 
 ### Ist-Stand, der in der alten Roadmap falsch oder veraltet stand
+
+*Befund vom 24.12.; die genannten Doku-Stellen sind seit dem 25.12. berichtigt.*
 
 - **Tests vor dem Deploy:** umgesetzt (8ba83e5, 85c8fa2). `deploy.yml` und `tests.yml` führen `npm test` und die Persistenz-Browsertests aus. Phase 2 nennt das noch als offen.
 - **B2 (Math-Funktionen):** erledigt. Die Abnahme von Phase 0 nennt es noch offen.
@@ -186,7 +188,7 @@ Stand 25.12., vom Projektleiter bestätigt. E7 ist am 25.12. mit „noch nicht�
 | --- | --- | --- |
 | 1 | **Datenverlust beheben und Tests absichern:** B9 bis B12, dazu K7, K9, K10 | Ein Lesefehler oder unbekanntes Format überschreibt nie einen gespeicherten Chunk. Ein Einsturz übersteht das Neuladen. Browsertests laufen gegen den Build auf eigenem Port, `tsc` und `cargo test` in der CI. |
 | 2 | **Messen und Schritt 1c abschließen:** Messung auf dem Messrechner (K15, erledigt am 25.12.), getrennte Zufallsfolgen und Abbau im Tick (K19, erledigt am 25.12.). E7 entschieden (nein). R5 (16³ gegen 32³) in TypeScript gemessen (25.12., vorläufig 32³; das Licht je Würfel ist vor 2c noch zu messen). | Bildzeit (Median, p95, Maximum) steht in IMPLEMENTATION.md. Liegt sie über 33 ms, kommen Licht und Fernsicht vor Schritt 2 in den Worker. |
-| 3 | **Entscheidungen E5, E6 und E9 bis E13:** getroffen (25.12.), RICHTUNG angeglichen. Offen: Doku-Hygiene (K11): README, PLAN, DECISIONS, FEATURE-IDEEN. | Veraltete Dokumente sind berichtigt oder verweisen auf die Quelle. |
+| 3 | **Entscheidungen E5, E6 und E9 bis E13:** getroffen (25.12.), RICHTUNG angeglichen. Doku-Hygiene (K11) am 25.12. erledigt. | Veraltete Dokumente sind berichtigt oder verweisen auf die Quelle. |
 | 4 | **2D-Kartenprototyp** (K22): Kontinente, Gebirge, Flüsse, Klima als Bild, auf dem Torus. Ergebnis ist zugleich die Design-Note E6. | Flüsse enden im Meer oder in Seen, Leeseiten sind trocken, keine Naht am Weltrand und an Regionsgrenzen, auch bei 2²² Blöcken. Mehrere Seeds, vom Projektleiter angesehen. |
 | 5 | **Schritt 2a bis 2d** Würfel-Chunks: 2a Datenmodell und Speicher (mit Füllstand-Bits, Spielerhöhe, Zeitstempel je Region und Anomalie-Ablage nach E4), 2b Meshing, 2c Licht (E11), 2d Statik (K20) und Physik | Jeder Teilschritt ist spielbar. Bildzeit nicht schlechter als in Punkt 2 gemessen. |
 | 6 | **Schritt 3** Generator v7 aus dem Kartenprototyp, Rauschen nach K18, Generator ganz versioniert (K17) | Wie RICHTUNG, dazu der Naht-Test aus Schritt 1. |
@@ -256,7 +258,7 @@ Abnahme Phase 0: Die Math-Prüfung gilt für alle Generator-Dateien (K7, erledig
 | D7 | Welt-ID getrennt vom Seed | umgesetzt (22.12.), Migration über `topology` im Spielstand. |
 | D8 | Umfang des ersten Releases | offen. Mit `Prototyp-01` als Labor-Stand ausliefern (R1). |
 
-**Doku-Punkte aus der alten Phase 1**, Stand: README (Status, Sichtweite, Steuerung), IMPLEMENTATION, PLAN (Sprint-Status), DECISIONS (Kopfzeile, D1 bis D8), FEATURE-IDEEN (Statusspalte). **Alle offen.** Siehe Befunde.
+**Doku-Punkte aus der alten Phase 1** (README, IMPLEMENTATION, PLAN, DECISIONS, FEATURE-IDEEN): am 25.12. erledigt.
 
 ### Phase 2: Release `Prototyp-01`
 

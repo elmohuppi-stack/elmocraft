@@ -2,39 +2,39 @@
 
 Sammlung von Erweiterungen, die das Spielen nach dem MVP (Sprint 1–8) besser machen. Ausgangspunkt ist ein Vergleich mit Minecraft: Was macht dort den Reiz aus, und was davon passt zu unserer [Vision](VISION.md)? Ziel ist **keine Minecraft-Kopie**, sondern ein Grund, weiterzuspielen: Spannung, Fortschritt und Entdeckung.
 
-Stand: 18.12.2026. Sprint 9 (F1 Nachtgegner, F2 Schwert, F3 Bett) und Sprint 10 (F4 Erze und Werkzeuge, F5 Rüstung, F14 Items und Partikel) sind umgesetzt, Details in [IMPLEMENTATION.md](IMPLEMENTATION.md). Alle anderen Features sind noch offen.
+Stand: 25.12.2026, Spalte „Stand“ in der Übersicht. Die Beschreibungen darunter sind die ursprünglichen Ideen. Neue Spielinhalte ruhen, bis das Weltmodell steht ([RICHTUNG.md](RICHTUNG.md), R1); die Reihenfolge am Ende ist damit überholt.
 
 ## Ausgangslage
 
-Vorhanden sind: Welt mit 5 Biomen und Höhlen, Werkzeuge (Holz, Stein, Eisen), Werkbank, Ofen, Truhe, Fackeln mit Voxel-Licht, Gesundheit und Hunger, Schwein und Schaf, Tag/Nacht, Persistenz, Kreativmodus.
+Stand bei der ersten Sammlung (18.12.2026): Welt mit 5 Biomen und Höhlen, Werkzeuge (Holz, Stein, Eisen), Werkbank, Ofen, Truhe, Fackeln mit Voxel-Licht, Gesundheit und Hunger, Schwein und Schaf, Tag/Nacht, Persistenz, Kreativmodus.
 
 Die größte Lücke: Die Nacht ist nur dunkel, Erze gibt es nur zwei, und es fehlt ein langfristiges Ziel. Das Spiel ist eine schöne Sandbox, aber noch kein spannendes Survival-Spiel.
 
 ## Übersicht
 
-| Nr. | Feature | Bereich | Wirkung | Aufwand (grob) | Abhängigkeit |
-| --- | --- | --- | --- | --- | --- |
-| F1 | Nachtgegner | Survival | sehr hoch | 1–2 Wochen | Entity-Grundgerüst, Licht (vorhanden) |
-| F2 | Schwert und Kampf | Survival | hoch | 2–3 Tage | F1 |
-| F3 | Bett und Schlafen | Survival | hoch | 2–3 Tage | Nicht-Würfel-Geometrie (vorhanden) |
-| F4 | Mehr Erze und Werkzeugstufen | Progression | sehr hoch | 3–5 Tage | Generatorversion erhöhen |
-| F5 | Rüstung | Progression | mittel | 3–4 Tage | F1, F4 |
-| F6 | Fließendes Wasser und Lava | Welt | hoch | 1–2 Wochen | Licht-Update bei Lava |
-| F7 | Landwirtschaft | Welt | mittel | 1 Woche | Block-Ticks |
-| F8 | Strukturen (Ruinen, Minen, Dungeons) | Entdeckung | hoch | 1–2 Wochen | Truhen-Loot, Generatorversion |
-| F9 | Wetter | Atmosphäre | mittel | 3–5 Tage | – |
-| F10 | Schönere Tiermodelle | Atmosphäre | mittel | 2–3 Tage | – |
-| F11 | Mehr Baublöcke | Bauen | hoch | 1 Woche | Nicht-Würfel-Geometrie, Blockrotation |
-| F12 | Dekorpflanzen | Bauen/Welt | mittel | 2 Tage | gekreuzte Flächen (vorhanden) |
-| F13 | Erfahrung, Karte, Kompass | Komfort | mittel | 3–5 Tage | – |
-| F14 | Items in der Welt, Partikel | Spielgefühl | mittel | 3–4 Tage | Entity-Grundgerüst |
-| F15 | Schritt- und Umgebungsgeräusche | Atmosphäre | niedrig–mittel | 2 Tage | – |
-| F16 | Onboarding und Hinweise | Einstieg | hoch | 2–3 Tage | – |
-| F17 | Harte Erze brauchen Werkzeugstufe | Progression | hoch | in F4 enthalten | F4 |
-| F18 | Bau-Stabilität | Bauen | sehr hoch | 1–2 Wochen | A1 (Command-Schicht) |
-| F19 | Seltene Vorkommen in Biomen | Entdeckung | hoch | 3–5 Tage | F4, Generatorversion |
-| F20 | Koop-Multiplayer im Browser | Gemeinsam | sehr hoch | 4–8 Wochen | A1, A3 |
-| F21 | Nicht-Würfel-Blöcke (Treppen, Lagerfeuer, Türen u. a.) | Bauen | hoch | 3–5 Tage Basis, dann je 0,5–3 Tage | A2, Zustandsbits |
+| Nr. | Feature | Bereich | Wirkung | Aufwand (grob) | Abhängigkeit | Stand |
+| --- | --- | --- | --- | --- | --- | --- |
+| F1 | Nachtgegner | Survival | sehr hoch | 1–2 Wochen | Entity-Grundgerüst, Licht (vorhanden) | umgesetzt |
+| F2 | Schwert und Kampf | Survival | hoch | 2–3 Tage | F1 | umgesetzt |
+| F3 | Bett und Schlafen | Survival | hoch | 2–3 Tage | Nicht-Würfel-Geometrie (vorhanden) | umgesetzt |
+| F4 | Mehr Erze und Werkzeugstufen | Progression | sehr hoch | 3–5 Tage | Generatorversion erhöhen | umgesetzt |
+| F5 | Rüstung | Progression | mittel | 3–4 Tage | F1, F4 | umgesetzt |
+| F6 | Fließendes Wasser und Lava | Welt | hoch | 1–2 Wochen | Licht-Update bei Lava | offen |
+| F7 | Landwirtschaft | Welt | mittel | 1 Woche | Block-Ticks | offen |
+| F8 | Strukturen (Ruinen, Minen, Dungeons) | Entdeckung | hoch | 1–2 Wochen | Truhen-Loot, Generatorversion | offen |
+| F9 | Wetter | Atmosphäre | mittel | 3–5 Tage | – | offen |
+| F10 | Schönere Tiermodelle | Atmosphäre | mittel | 2–3 Tage | – | offen |
+| F11 | Mehr Baublöcke | Bauen | hoch | 1 Woche | Nicht-Würfel-Geometrie, Blockrotation | teilweise (Tür, Treppe, Stufe, Glas) |
+| F12 | Dekorpflanzen | Bauen/Welt | mittel | 2 Tage | gekreuzte Flächen (vorhanden) | offen |
+| F13 | Erfahrung, Karte, Kompass | Komfort | mittel | 3–5 Tage | – | offen |
+| F14 | Items in der Welt, Partikel | Spielgefühl | mittel | 3–4 Tage | Entity-Grundgerüst | umgesetzt |
+| F15 | Schritt- und Umgebungsgeräusche | Atmosphäre | niedrig–mittel | 2 Tage | – | offen |
+| F16 | Onboarding und Hinweise | Einstieg | hoch | 2–3 Tage | – | umgesetzt |
+| F17 | Harte Erze brauchen Werkzeugstufe | Progression | hoch | in F4 enthalten | F4 | umgesetzt |
+| F18 | Bau-Stabilität | Bauen | sehr hoch | 1–2 Wochen | A1 (Command-Schicht) | umgesetzt, Werte unbestätigt (D6) |
+| F19 | Seltene Vorkommen in Biomen | Entdeckung | hoch | 3–5 Tage | F4, Generatorversion | teilweise (Kristall nur tief unten) |
+| F20 | Koop-Multiplayer im Browser | Gemeinsam | sehr hoch | 4–8 Wochen | A1, A3 | offen |
+| F21 | Nicht-Würfel-Blöcke (Treppen, Lagerfeuer, Türen u. a.) | Bauen | hoch | 3–5 Tage Basis, dann je 0,5–3 Tage | A2, Zustandsbits | teilweise (Treppe, Stufe, Tür) |
 
 Die Aufwände sind Schätzungen für einen Entwickler mit KI-Unterstützung, keine Zusage.
 
@@ -260,7 +260,9 @@ Abhängigkeit: A2 (Gitter bleibt Wahrheit), für Türen A1 (Command-Schicht) und
 
 ---
 
-## Architekturentscheidungen (Vorschlag, noch nicht beschlossen)
+## Architekturentscheidungen (Vorschlag vom 18.12.2026)
+
+Stand 25.12.2026: A1 (Command-Schicht) ist für Blöcke und Öfen umgesetzt, A2 (Gitter ist die Wahrheit) beschlossen, A3 (IDs, Zufall, Ticks) umgesetzt mit Lücken (ROADMAP K19). A4 (Wasser) ist offen.
 
 Diese Punkte entscheiden, ob ein Feature später günstig oder nur mit einem Umbau kommt. Sie sind bewusst zusammen gedacht.
 
