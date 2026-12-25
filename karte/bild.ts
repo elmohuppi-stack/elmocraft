@@ -1,7 +1,9 @@
 /** Die Karte als Bild: Landschaft, Seen und Flüsse; dazu eine Regenkarte. */
-import type { WorldMap } from './generator';
+import type { FineMap, FinePoint } from './fein';
+import { RIVER, type WorldMap } from './generator';
+export { RIVER };
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 
 const SEE: RGB = [70, 140, 200];
 
@@ -19,7 +21,7 @@ const MID: [number, RGB][] = [[-8, [240, 244, 248]], [-2, [190, 196, 180]], [3, 
 const WET: [number, RGB][] = [[-8, [240, 244, 248]], [-2, [160, 178, 162]], [3, [62, 105, 82]], [13, [70, 130, 66]], [24, [36, 110, 50]]];
 
 /** Land nach Wärme und Regen, mit fließenden Übergängen; hoch oben Fels. */
-function land(t: number, r: number, h: number): RGB {
+export function land(t: number, r: number, h: number): RGB {
   // Regen je Zelle ist eine kleine Zahl; hier auf etwa 0 (Wüste) bis 1 (Regenwald) gebracht
   const wet = Math.min(1, r * 260);
   const dry = ramp(DRY, t), mid = ramp(MID, t), lush = ramp(WET, t);
@@ -27,13 +29,10 @@ function land(t: number, r: number, h: number): RGB {
   return t < -3 ? c : mix(c, [140, 132, 122], Math.max(0, Math.min(1, (h - 1700) / 600)));
 }
 
-function sea(h: number): RGB {
+export function sea(h: number): RGB {
   const d = Math.min(1, -h / 2000);
   return [Math.round(60 - 40 * d), Math.round(115 - 70 * d), Math.round(170 - 70 * d)];
 }
-
-/** Ab so viel Abfluss wird ein Fluss gezeichnet. */
-export const RIVER = 0.6;
 
 export function renderMap(m: WorldMap, mode: 'land' | 'regen' = 'land'): Uint8Array {
   const { n } = m, out = new Uint8Array(n * n * 3);
@@ -56,6 +55,31 @@ export function renderMap(m: WorldMap, mode: 'land' | 'regen' = 'land'): Uint8Ar
       }
     }
     out[i * 3] = c[0]; out[i * 3 + 1] = c[1]; out[i * 3 + 2] = c[2];
+  }
+  return out;
+}
+
+/** Ein Ausschnitt der feinen Karte: `span` Blöcke Kantenlänge um (`cx`, `cz`), `px` Bildpunkte je Seite. */
+export function renderTile(fine: FineMap, cx: number, cz: number, span: number, px: number): Uint8Array {
+  const step = span / px, x0 = cx - span / 2, z0 = cz - span / 2;
+  const points = new Array<FinePoint>((px + 1) * (px + 1));
+  for (let z = 0; z <= px; z++) for (let x = 0; x <= px; x++) {
+    points[z * (px + 1) + x] = fine.sample(x0 + (x - 1) * step, z0 + (z - 1) * step, step * 0.55);
+  }
+  const out = new Uint8Array(px * px * 3);
+  for (let z = 0; z < px; z++) for (let x = 0; x < px; x++) {
+    const k = (z + 1) * (px + 1) + x + 1, p = points[k];
+    let c: RGB;
+    if (p.water !== null && p.water > 0) c = SEE;
+    else if (p.h <= 0) c = sea(p.h);
+    else {
+      c = land(p.temperature, p.rain, p.h);
+      // Überhöhte Schummerung, Licht aus Nordwesten
+      const slope = (2 * p.h - points[k - 1].h - points[k - px - 1].h) / step;
+      const s = Math.max(0.6, Math.min(1.35, 1 + slope * 2.5));
+      c = [Math.min(255, c[0] * s), Math.min(255, c[1] * s), Math.min(255, c[2] * s)];
+    }
+    out.set(c, (z * px + x) * 3);
   }
   return out;
 }

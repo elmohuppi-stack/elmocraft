@@ -17,8 +17,33 @@ Geprüft in `tests/karte/`: gleicher Seed gleiche Welt, keine Naht am Weltrand, 
 
 Ursache: Das Rauschen lag auf einem regelmäßigen Gitter, bei nur drei Zellen je Umfang sieht man es in der Form der Kontinente. Jetzt sind die Stützpunkte versetzt. Gedrehte Rauschlagen wurden verworfen, sie wiederholen das Muster mehrfach über die Welt.
 
+## Stufe 2: die große Welt (25.12.2026)
+
+2²² Blöcke je Richtung. Die grobe Karte hat 1024 Zellen zu 4096 Blöcken, die feine Stufe (`karte/fein.ts`) rechnet jeden Punkt einzeln.
+
+## Design-Note E6 (Vorschlag, noch nicht angenommen)
+
+Frage: Wie passt die feine Stufe an Regionsgrenzen zur groben (K4)?
+
+**Antwort: Es gibt keine Regionsfenster.** Jeder Punkt ist eine Funktion aus seiner Lage und der groben Karte. Damit entfallen Fenstergröße, Überlappung und Tests für Fensterränder.
+
+| Feld | Herkunft |
+|---|---|
+| Meereshöhe, Sedimentfüllung, Fließrichtung, Wasserspiegel, Abfluss | global, grobe Karte |
+| Gelände | dieselbe Funktion wie grob, dazu Wellen von 2048 bis 32 Blöcken |
+| Hauptflüsse und Seen | je grober Zelle ein Lauf zur nächsten, als Tal mit Gerinne ins Gelände geschnitten |
+| Nebenflüsse | je grober Zelle 8 × 8 Stützpunkte, die in den Hauptlauf münden; hängt nur von der Zelle und ihren Nachbarn ab |
+| Temperatur, Regen | grob, dazwischen gemittelt; Temperatur nach der feinen Höhe berichtigt |
+
+Damit man weder Zellen noch gerade Strecken sieht, werden die Wasserläufe verbogen (sieben Größen von Schlingen).
+
+Geprüft in `tests/karte/fein.test.ts`: gleicher Punkt unabhängig von der Reihenfolge, kein Sprung am Weltrand und an Zellgrenzen, Hauptflüsse führen bis ins Meer Wasser und ihr Spiegel fällt.
+
 ## Offen
 
-- **Ansehen und beurteilen** (Projektleiter): Gefallen Kontinente, Gebirge, Flüsse und Klima?
-- **Bekannte Schwächen:** auf flachen Ebenen laufen manche Flüsse noch parallel und gerade; Klimagrenzen sind stellenweise noch deutlich; kein Verdunsten aus Seen, keine echte Erosion (keine eingeschnittenen Täler).
-- **Stufe 2:** 2²² Blöcke mit einer feineren Stufe je Region, die sich an die grobe hält, ohne Naht an Regionsgrenzen. Erst danach ist die Abnahme von Schritt 4 erfüllt und E6 geschrieben.
+- **Ansehen und beurteilen** (Projektleiter). `npm run karte -- eins,zwei,drei` schreibt je Welt die ganze Karte und drei Ausschnitte (`-region` 262 144, `-nah` 32 768, `-ganznah` 4096 Blöcke).
+- **Höhen passen nicht zum Spiel:** Die Karte hat Berge bis etwa 3000 m, die Welt des Spiels ist 256 Blöcke hoch. Vor Generator v7 zu entscheiden.
+- **Wasserstufen:** Berühren sich zwei Gewässer mit verschiedenem Spiegel, gilt der tiefere. Im Testlauf bis 14 m, an unter 1 % der Stellen.
+- **Aussehen:** Talränder wirken wie Gräben, Bäche enden stumpf, das Innere großer Ebenen ist eintönig, Klimazonen sind nah betrachtet nur breite Farbflecken. Keine echte Erosion.
+- **Tempo:** etwa 15 µs je Spalte, also rund 4 ms je 16 × 16 Blöcke allein für die Karte. Noch nicht in Rust.
+- **Nur quadratische Welten:** X und Z getrennt (R6) fehlt.
