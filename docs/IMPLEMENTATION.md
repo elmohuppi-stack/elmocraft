@@ -171,6 +171,18 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - Synthetisch über Web Audio: Abbau, Platzieren, Essen, Treffer, Schaden, Tod eines Tieres. Ohne Web Audio bleibt das Spiel stumm, läuft aber weiter.
 - Musik und Effekte nutzen einen gemeinsamen Audiokontext (`audio/audioContext.ts`).
 
+## Licht je Würfel (R5, 25.12.)
+
+Einmalig mit einer Versuchsfassung in Node gemessen: Himmelslicht von oben und Ausbreitung in sechs Richtungen, ohne Licht aus Nachbarwürfeln, nur Würfel mit gemischtem Inhalt.
+
+| Einheit | Median | Höchstwert |
+| --- | --- | --- |
+| Würfel 16³ (36 Stück) | 0,18 ms | 0,39 ms |
+| Würfel 32³ (21 Stück) | 1,18 ms | 2,15 ms |
+| heute, Säule 16 × 16 × 256 | 1,71 ms (Mittel) | |
+
+32³ bleibt: Auch mit Nachbarlicht liegt ein Würfel voraussichtlich weit unter einem Bild (16,7 ms).
+
 ## Speicherung (`persistence/`)
 
 - **Ablage:** IndexedDB, Datenbank `voxel-worlds-2`. Die Chunks liegen in **Würfeln zu 32³** (Ablage `cubes`, Kodierung im Rust-Kern, Block-Palette mit Schlüsseln wie `voxel:stone`). Das Spiel arbeitet noch mit Säulen von 16 × 16 × 256; `src/persistence/cubeStorage.ts` rechnet um, ein Würfel enthält vier Säulenstücke. `columns` merkt sich die gespeicherten Säulen, `regions` den Zeitstempel je 512 × 512 Blöcke, `anomalies` ist reserviert (E4). Alles wird in einer Transaktion geschrieben. Die frühere Datenbank `voxel-worlds` wird nicht gelesen und nicht gelöscht (R4). Ohne IndexedDB oder Kern läuft das Spiel mit einer reinen Speicher-Ablage weiter und meldet das. Gemessen am 25.12. in Node: eine Säule speichern etwa 9 ms, laden 3 ms; vier Säulen belegen rund 14 KB statt 512 KB.
