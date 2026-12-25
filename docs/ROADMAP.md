@@ -199,7 +199,7 @@ Stand 25.12., vom Projektleiter bestätigt. E7 ist am 25.12. mit „noch nicht�
 **Schritt 2a in Portionen** (jede spielbar):
 
 1. Spielerhöhe im Spielstand (K21). Erledigt am 25.12.
-2. Würfel-Daten (32³, Palette, Füllstand-Bits) in Rust, nativ und als WebAssembly geprüft, noch nicht im Spiel. Rust ist seit dem 25.12. auf dem Entwicklungsrechner installiert.
+2. Würfel-Daten (32³, Palette, Füllstand-Bits) in Rust, nativ und als WebAssembly geprüft, noch nicht im Spiel (`kern/src/cube.rs`, `src/kern/cube.ts`). Erledigt am 25.12.
 3. Speicherformat 2 in Würfeln, mit Zeitstempel je Region und Anomalie-Ablage (E4). Alte Spielstände werden nicht umgewandelt (R4).
 4. Die Welt im Spiel auf Würfel umstellen; Meshing und Licht sehen bis 2b und 2c weiter Säulen.
 

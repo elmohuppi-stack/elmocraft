@@ -1,9 +1,14 @@
 //! Weltkern von elmocraft (siehe docs/RICHTUNG.md, Plattform).
 //!
+//! Dazu kommen die Würfel-Daten für Schritt 2 (`cube`), noch nicht im Spiel verdrahtet.
+//!
 //! Alles hier ist reine Ganzzahl-Arithmetik. Dadurch liefern nativer Code und WebAssembly
 //! bitgleiche Ergebnisse, anders als bei `sin`, `cos` oder `powf`, die je Plattform abweichen können.
 //! Die Funktionen werden mit `golden.txt` geprüft: derselbe Eintrag muss nativ und im Browser
 //! denselben Wert liefern.
+
+pub mod cube;
+mod ffi;
 
 /// Mischt einen 64-Bit-Wert (Finalizer aus SplitMix64).
 fn mix(mut z: u64) -> u64 {

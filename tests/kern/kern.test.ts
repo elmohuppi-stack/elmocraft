@@ -10,7 +10,7 @@ import { instantiateKern } from '../../src/kern/kern';
 const wasm = readFileSync(new URL('../../public/kern/elmo_kern.wasm', import.meta.url));
 const golden = readFileSync(new URL('../../kern/golden.txt', import.meta.url), 'utf8')
   .split('\n')
-  .filter((l) => l.trim() !== '');
+  .filter((l) => l.startsWith('hash ') || l.startsWith('noise ')); // Würfel prüft cube.test.ts
 
 describe('Weltkern (WebAssembly)', async () => {
   const kern = await instantiateKern(wasm);

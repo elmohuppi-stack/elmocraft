@@ -1,5 +1,6 @@
 //! Prüft die Referenzwerte in `golden.txt` (erzeugt mit `cargo run --example golden`).
 
+use elmo_kern::cube::{checksum, sample};
 use elmo_kern::{hash, noise};
 
 #[test]
@@ -23,6 +24,10 @@ fn golden_values_match() {
                     f[5].parse().unwrap(),
                 );
                 assert_eq!(got.to_string(), f[6], "{line}");
+            }
+            "cube" => {
+                let got = checksum(&sample(f[1].parse().unwrap()).encode());
+                assert_eq!(got.to_string(), f[2], "{line}");
             }
             other => panic!("unbekannte Zeile: {other}"),
         }
