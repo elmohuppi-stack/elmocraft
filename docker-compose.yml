@@ -1,6 +1,6 @@
 # elmocraft — Servicename trägt den Slug (im geteilten Netz global, platform/ARCHITEKTUR.md 6.1).
 # Port aus .env (WEB_PORT), vergeben von app-new. Läuft hinter dem Host-nginx von
-# games.elmarhepp.de unter dem Pfad /games/elmocraft/ (app-new --pfad).
+# games.elmarhepp.de unter dem Pfad /games/voxel/ (app-new --pfad).
 services:
   elmocraft-web:
     container_name: elmocraft-web
