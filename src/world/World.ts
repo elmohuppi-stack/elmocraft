@@ -1,6 +1,6 @@
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import { BlockType } from '../blocks/BlockTypes';
-import { createEntity, type BlockEntity, type EntityKind } from './BlockEntities';
+import { createEntity, stepFurnace, type BlockEntity, type EntityKind } from './BlockEntities';
 import type { CommandListener, WorldCommand } from './Commands';
 import { Chunk } from './Chunk';
 import { chunkKey, wrapX, wrapZ } from './Torus';
@@ -249,8 +249,29 @@ export class World {
         if (ok) this.markPlaced(cmd.x, cmd.y, cmd.z, cmd.id !== BlockType.AIR);
         if (ok && cmd.entity) this.ensureEntity(cmd.x, cmd.y, cmd.z, cmd.entity);
         break;
+      case 'setSlot': {
+        const e = this.entityAt(cmd.x, cmd.y, cmd.z);
+        ok = !!e;
+        if (e) {
+          e.inv.set(cmd.slot, cmd.stack ? { ...cmd.stack } : null);
+          this.markEntityChanged(cmd.x, cmd.y, cmd.z);
+        }
+        break;
+      }
+      case 'ensureEntity':
+        ok = !!this.ensureEntity(cmd.x, cmd.y, cmd.z, cmd.entity);
+        break;
+      case 'tickFurnace': {
+        const e = this.entityAt(cmd.x, cmd.y, cmd.z);
+        ok = !!e && e.kind === 'furnace';
+        if (e && ok) {
+          stepFurnace(e, cmd.dt);
+          if (e.burnLeft > 0 || e.cook > 0) this.markEntityChanged(cmd.x, cmd.y, cmd.z);
+        }
+        break;
+      }
       default: {
-        const unreachable: never = cmd.kind;
+        const unreachable: never = cmd;
         throw new Error(`Unbekannter Command: ${unreachable}`);
       }
     }

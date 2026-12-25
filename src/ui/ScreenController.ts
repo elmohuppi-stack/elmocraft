@@ -22,6 +22,8 @@ export interface ScreenOptions {
   onClose(pos: Pos | null): void;
   /** Maus wieder einfangen (nach Schließen mit E). */
   lock(): void;
+  /** Änderungen an Plätzen einer Block-Entity; sie laufen über die Command-Schicht der Welt. */
+  commit?(pos: Pos, changes: { slot: number; stack: ItemStack | null }[]): void;
   /** Kreativmodus: das Inventar zeigt zusätzlich alle Items zum Nehmen. */
   creative?(): boolean;
 }
@@ -265,8 +267,30 @@ export class ScreenController {
   private onSlot(b: Bound, button: number): void {
     if (b.box === this.result) this.craft();
     else if (b.box === this.palette) creativePick(this.palette, b.index, button, this.opts.cursor);
+    else if (this.entity && b.box === this.entity.inv && this.pos && this.opts.commit) this.clickEntitySlot(b, button, this.pos, this.opts.commit);
     else clickSlot(b.box, b.index, button, this.opts.cursor, b.accept);
     this.refresh();
+  }
+
+  /**
+   * Klick auf einen Platz einer Truhe oder eines Ofens: die Regel läuft auf einer Kopie, die Unterschiede
+   * gehen als Commands an die Welt. So ändert nur die Command-Schicht den Inhalt.
+   */
+  private clickEntitySlot(b: Bound, button: number, pos: Pos, commit: (pos: Pos, changes: { slot: number; stack: ItemStack | null }[]) => void): void {
+    const real = b.box;
+    const copy = new ItemContainer(real.size);
+    for (let i = 0; i < real.size; i++) {
+      const s = real.get(i);
+      copy.set(i, s ? { ...s } : null);
+    }
+    clickSlot(copy, b.index, button, this.opts.cursor, b.accept);
+    const changes: { slot: number; stack: ItemStack | null }[] = [];
+    for (let i = 0; i < real.size; i++) {
+      const before = real.get(i), after = copy.get(i);
+      const same = before?.key === after?.key && before?.count === after?.count;
+      if (!same) changes.push({ slot: i, stack: after ? { ...after } : null });
+    }
+    if (changes.length > 0) commit(pos, changes);
   }
 
   private craft(): void {

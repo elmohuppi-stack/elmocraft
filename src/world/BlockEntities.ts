@@ -3,6 +3,7 @@ import { ItemContainer } from '../inventory/ItemContainer';
 import { fuelTime, item } from '../items/Items';
 import { findSmelting } from '../crafting/Recipes';
 import type { World } from './World';
+import { CHUNK_SIZE } from '../core/Config';
 
 /** Block mit Inhalt. Zustand liegt pro Zelle im Chunk und wird mit dem Chunk gespeichert. */
 export type EntityKind = 'chest' | 'furnace';
@@ -78,14 +79,26 @@ export function stepFurnace(e: BlockEntity, dt: number): void {
   }
 }
 
-/** Läuft nur über geladene Chunks. Veränderte Öfen werden als verändert markiert, damit sie gespeichert bleiben. */
+/**
+ * Läuft nur über geladene Chunks. Jeder Ofen bekommt einen Tick als Command (`tickFurnace`), damit
+ * jede Änderung der Block-Entities über die Command-Schicht läuft.
+ */
 export function tickBlockEntities(world: World, dt: number): void {
   for (const c of world.chunks.values()) {
     if (c.state !== 'ready' || c.entities.size === 0) continue;
-    for (const e of c.entities.values()) {
+    for (const [index, e] of [...c.entities]) {
       if (e.kind !== 'furnace') continue;
-      stepFurnace(e, dt);
-      if (e.burnLeft > 0 || e.cook > 0) c.modified = true;
+      // Zellenindex in Koordinaten zurückrechnen (gleiche Indizierung wie World.locate)
+      const y = Math.floor(index / (CHUNK_SIZE * CHUNK_SIZE));
+      const rem = index % (CHUNK_SIZE * CHUNK_SIZE);
+      const lz = Math.floor(rem / CHUNK_SIZE), lx = rem % CHUNK_SIZE;
+      world.applyCommand({
+        kind: 'tickFurnace',
+        x: c.cx * CHUNK_SIZE + lx,
+        y,
+        z: c.cz * CHUNK_SIZE + lz,
+        dt,
+      });
     }
   }
 }
