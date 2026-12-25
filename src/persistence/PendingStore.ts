@@ -11,9 +11,10 @@ import { decodeChunk, encodeChunk, type SavedChunk } from './chunkCodec';
  * und danach über den normalen Speicherweg gesichert.
  */
 
-const PREFIX = 'elmo.pending.';
-const PLAYER_PREFIX = 'elmo.pendingPlayer.';
-const LOOSE_PREFIX = 'elmo.pendingLoose.';
+// „elmo2“: Zwischenstände aus der Zeit vor dem Würfel-Format gehören nicht in die neuen Welten
+const PREFIX = 'elmo2.pending.';
+const PLAYER_PREFIX = 'elmo2.pendingPlayer.';
+const LOOSE_PREFIX = 'elmo2.pendingLoose.';
 /** Unlesbare Zwischenstände werden hierher gerettet, statt beim nächsten Speichern zu verschwinden. */
 const BROKEN_PREFIX = 'elmo.broken.';
 

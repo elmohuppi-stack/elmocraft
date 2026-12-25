@@ -173,16 +173,16 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 
 ## Speicherung (`persistence/`)
 
-- **Ablage:** IndexedDB, Datenbank `voxel-worlds` mit zwei Ablagen: `worlds` (Metadaten je Welt) und `chunks` (ein Datensatz je Chunk, Index nach Welt). Metadaten und Chunks werden in einer Transaktion geschrieben. Ohne IndexedDB läuft das Spiel mit einer reinen Speicher-Ablage weiter und meldet das.
+- **Ablage:** IndexedDB, Datenbank `voxel-worlds-2`. Die Chunks liegen in **Würfeln zu 32³** (Ablage `cubes`, Kodierung im Rust-Kern, Block-Palette mit Schlüsseln wie `voxel:stone`). Das Spiel arbeitet noch mit Säulen von 16 × 16 × 256; `src/persistence/cubeStorage.ts` rechnet um, ein Würfel enthält vier Säulenstücke. `columns` merkt sich die gespeicherten Säulen, `regions` den Zeitstempel je 512 × 512 Blöcke, `anomalies` ist reserviert (E4). Alles wird in einer Transaktion geschrieben. Die frühere Datenbank `voxel-worlds` wird nicht gelesen und nicht gelöscht (R4). Ohne IndexedDB oder Kern läuft das Spiel mit einer reinen Speicher-Ablage weiter und meldet das. Gemessen am 25.12. in Node: eine Säule speichern etwa 9 ms, laden 3 ms; vier Säulen belegen rund 14 KB statt 512 KB.
 - **Welt-Kennung:** der Seed. Eine Welt je Seed.
 - **Format:** Blöcke werden über eine Palette mit Schlüsseln gespeichert (`voxel:stone`), nicht über die Enum-Zahlen. Umsortieren im Code oder neue Blöcke ändern alte Spielstände nicht. Unbekannte Blöcke werden zu Luft, unbekannte Items entfallen; beides wird gezählt. Block-Entities (Truhe, Ofen) liegen als Liste mit Zellenindex. `CHUNK_FORMAT` wird bei Änderungen am Aufbau erhöht.
-- **Was gespeichert wird:** nur veränderte Chunks (`Chunk.modified`). Unveränderte Chunks entstehen beim Laden neu. Dazu die Metadaten: Generatorversion, Tageszeit und der Spielerstand (x/z, Blickrichtung, Gesundheit, Hunger, 36 Inventarplätze).
+- **Was gespeichert wird:** nur veränderte Chunks (`Chunk.modified`). Unveränderte Chunks entstehen beim Laden neu. Dazu die Metadaten: Generatorversion, Tageszeit und der Spielerstand (Position, Blickrichtung, Gesundheit, Hunger, 36 Inventarplätze).
 - **Änderungen merken:** `Chunk.saveDirty` zeigt, ob seit dem letzten Speichern etwas geändert wurde. Entladene veränderte Chunks bleiben in `World.saved` mit eigenem Flag. `World.collectDirty()` liefert nur die geänderten Chunks; `markUnsaved` setzt das Flag zurück, wenn das Schreiben fehlschlägt.
 - **Ablauf:** `main.ts` öffnet den Speicher und lädt die Welt, bevor die Schleife startet. Danach speichert das Spiel alle 30 Sekunden (`AUTOSAVE_SECONDS`), beim Verstecken des Tabs und beim Verlassen. Schreibvorgänge laufen nacheinander, damit sich Stände nicht überholen.
-- **Spielstart:** Der Spieler wird an der gespeicherten x/z-Position auf den obersten festen Block gesetzt, die gespeicherte Höhe wird nicht verwendet. Der Spawnpunkt für den Tod bleibt der ursprüngliche.
+- **Spielstart:** Der Spieler steht wieder an der gespeicherten Stelle samt Höhe. Ist dort inzwischen ein Block oder fehlt die Höhe (alte Exportdateien), wird er oben auf den obersten festen Block gesetzt. Der Spawnpunkt für den Tod bleibt der ursprüngliche.
 - **Generatorversion je Chunk (D4):** Jeder Chunk wird mit der Version erzeugt, mit der er zum ersten Mal entstand. Dieser Wert steht im Welt-Index (eigene Ablage `generated`, nur eine Zahl je Chunk) und wird beim Wiederladen verwendet. Die Generatoren früherer Versionen bleiben in `src/world/GeneratorVersions.ts` eingefroren (`legacy/ReliefV5.ts`). Welten ohne Index (vor diesem Update) erzeugen Gelände ab dem Update mit der aktuellen Version. Eine unbekannte Version wirft einen Fehler.
 - **Naht des Torus:** Das Rauschen ist noch nicht periodisch. Der Generator rechnet deshalb mit Koordinaten von −Umfang/2 bis +Umfang/2, die Kante liegt gegenüber dem Start (bei der großen Welt rund 2 Mio. Blöcke entfernt). Diese Korrektur gilt ohne neue Generatorversion für alle Versionen, als bewusste Ausnahme von D4.
-- **Grenzen:** Beim Start werden alle gespeicherten Chunks in den Arbeitsspeicher geladen (je 64 KB unkomprimiert). Für große Welten fehlen Kompression oder Nachladen aus IndexedDB.
+- **Laden:** Beim Start wird nur die Liste der gespeicherten Säulen gelesen, die Daten erst beim Betreten.
 - Tiere und Licht werden nicht gespeichert (siehe [DECISIONS.md](DECISIONS.md), L5).
 
 ## Hauptmenü und Einstellungen (`index.html`, `main.ts`, `core/Settings.ts`)
@@ -286,7 +286,7 @@ Entscheidungen: Gold hat vorerst keine Verwendung außer als Barren; eine Verwen
 - Mesher mit Licht: unterschiedliches Licht trennt Flächen, Fackeln als gekreuzte Flächen im transparenten Mesh, Stein neben Fackel bleibt sichtbar.
 - Block-Entities: Ofen-Schmelzen und Brennstoff, Ausgabegrenze, Entity bleibt mit verändertem Chunk erhalten, Blockwechsel entfernt Entity.
 - Spawn: offener Boden, Laub und Holz als Untergrund, Wasser, Sperrbereich um den Spieler, nicht geladene Felder.
-- Speicherung: Codec-Roundtrip mit Palette und Block-Entities, unbekannte Blöcke und Items, Format-Prüfung; nur veränderte Chunks werden geschrieben, Wiederholung nach fehlgeschlagenem Schreiben, Wiederherstellung nach Neuladen. IndexedDB selbst wird nicht im Test geprüft, sondern im Browser.
+- Speicherung: Codec-Roundtrip mit Palette und Block-Entities, unbekannte Blöcke und Items, Format-Prüfung; nur veränderte Chunks werden geschrieben, Wiederholung nach fehlgeschlagenem Schreiben, Wiederherstellung nach Neuladen. Die Umrechnung in Würfel prüft `tests/persistence/cube-storage.test.ts`; IndexedDB selbst nur die Browsertests.
 
 Ausgeführt mit `npm test`.
 

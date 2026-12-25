@@ -17,6 +17,7 @@ interface CubeExports {
   kern_alloc(len: number): number;
   kern_free(ptr: number, len: number): void;
   kern_cube_new(value: number): number;
+  kern_cube_from_cells(ptr: number): number;
   kern_cube_free(cube: number): void;
   kern_cube_get(cube: number, i: number): number;
   kern_cube_set(cube: number, i: number, value: number): void;
@@ -70,6 +71,7 @@ export class Cube {
 
 export interface CubeFactory {
   create(value?: number): Cube;
+  fromCells(cells: Uint32Array): Cube;
   /** null, wenn die Daten beschädigt oder von einer neueren Version sind. */
   decode(data: Uint8Array): Cube | null;
 }
@@ -79,6 +81,15 @@ export async function instantiateCubes(bytes: BufferSource): Promise<CubeFactory
   const k = instance.exports as unknown as CubeExports;
   return {
     create: (value = 0) => new Cube(k, k.kern_cube_new(value)),
+    fromCells: (cells) => {
+      if (cells.length !== CUBE_CELLS) throw new RangeError('Ein Würfel hat 32³ Zellen');
+      const ptr = k.kern_alloc(CUBE_CELLS * 4);
+      // WebAssembly ist little-endian, die unterstützten Browser-Plattformen ebenfalls
+      new Uint8Array(k.memory.buffer).set(new Uint8Array(cells.buffer, cells.byteOffset, cells.byteLength), ptr);
+      const cube = k.kern_cube_from_cells(ptr);
+      k.kern_free(ptr, CUBE_CELLS * 4);
+      return new Cube(k, cube);
+    },
     decode: (data) => {
       const ptr = k.kern_alloc(data.length);
       new Uint8Array(k.memory.buffer).set(data, ptr);
