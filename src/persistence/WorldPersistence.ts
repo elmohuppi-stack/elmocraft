@@ -26,7 +26,10 @@ export class WorldPersistence {
     // Chunks, die nur auf dem Datenträger liegen, werden beim Betreten einzeln gelesen
     this.world.setDiskLoader(async (cx, cz) => {
       const stored = await this.store.readChunk(this.worldId, cx, cz);
-      return stored ? decodeChunk(stored.data) : null;
+      if (!stored) return null;
+      const decoded = decodeChunk(stored.data);
+      if (!decoded) throw new Error(`Unbekanntes Chunk-Format ${stored.data.format} oder falsche Größe`);
+      return { ...decoded, incomplete: decoded.dropped > 0 };
     });
   }
 

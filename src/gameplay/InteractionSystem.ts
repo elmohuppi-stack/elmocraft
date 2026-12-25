@@ -130,6 +130,16 @@ export class InteractionSystem {
       return;
     }
 
+    // Gesperrter Bereich (B9): nichts abbauen, öffnen oder setzen, sonst gehen Items verloren
+    if (this.world.isLocked(t.x, t.z)) {
+      this.resetBreak();
+      if ((input.buttons.has(0) || input.buttons.has(2)) && this.cooldown <= 0) {
+        this.hooks.notify('Dieser Bereich ist gesperrt: sein Spielstand ist nicht lesbar');
+        this.cooldown = 1;
+      }
+      return;
+    }
+
     if (input.buttons.has(0)) this.mine(dt, t.x, t.y, t.z);
     else this.resetBreak();
 
@@ -248,7 +258,7 @@ export class InteractionSystem {
       ? [[bx, by, bz, DOOR_BLOCK, doorBits], [bx, by + 1, bz, DOOR_BLOCK, doorBits | DOOR_BIT_TOP]]
       : [[bx, by, bz, base, base === STAIR_BLOCK ? stairStateFor(this.player.yaw) : 0]];
     for (const [cx, cy, cz, id] of cells) {
-      if (cy < 0 || cy >= CHUNK_HEIGHT) return;
+      if (cy < 0 || cy >= CHUNK_HEIGHT || this.world.isLocked(cx, cz)) return;
       const existing = this.world.getBlock(cx, cy, cz);
       if (existing !== BlockType.AIR && existing !== BlockType.WATER) return;
       if (this.player.intersectsBlock(cx, cy, cz) && IS_SOLID[id]) return;

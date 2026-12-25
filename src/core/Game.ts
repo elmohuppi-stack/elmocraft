@@ -116,6 +116,7 @@ export class Game {
 
     const workers = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
     this.pool = new WorkerPool(workers);
+    this.world.onLocked = () => this.hud.notify('Ein Bereich ist nicht lesbar und gesperrt. Dein Spielstand bleibt erhalten.');
     this.chunks = new ChunkManager(this.world, this.scene, this.pool, this.materials, seed, viewDistance);
     this.setViewDistance(viewDistance);
     this.animals = new Animals(this.scene, this.world, (kind) => this.onAnimalKilled(kind));

@@ -94,7 +94,7 @@ export class ChunkManager {
         this.world.restoreStored(chunk).then((ok) => {
           this.restoring--;
           if (this.world.chunks.get(key) !== chunk) return; // inzwischen entladen
-          if (!ok) this.generate(chunk); // Lesen fehlgeschlagen: wie ein neuer Chunk erzeugen
+          if (!ok) this.generate(chunk); // nichts gelesen: Gelände erzeugen (ggf. gesperrt, B9)
         });
         continue;
       }
