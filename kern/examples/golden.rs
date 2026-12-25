@@ -5,6 +5,7 @@
 //! Dieselbe Datei prüfen der Rust-Test (`cargo test`) und der Browser-Test (`npm test`).
 //! Nur neu erzeugen, wenn sich ein Wert absichtlich ändern soll. Dann die Generatorversion erhöhen.
 
+use elmo_kern::cube::{checksum, sample};
 use elmo_kern::{hash, noise};
 
 fn main() {
@@ -19,5 +20,6 @@ fn main() {
                 println!("noise {seed} {x} {z} {cell} {world} {}", noise(seed, x, z, cell, world));
             }
         }
+        println!("cube {seed} {}", checksum(&sample(seed).encode()));
     }
 }
