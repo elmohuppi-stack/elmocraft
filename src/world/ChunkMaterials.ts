@@ -30,6 +30,7 @@ uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
 uniform float uDaylight;
+uniform float uLamp;
 in vec2 vUv;
 in float vLayer;
 in float vShade;
@@ -44,6 +45,7 @@ void main() {
   float skyB = pow(sky, 1.3) * uDaylight;
   float blkB = pow(blk, 1.2);
   vec3 lit = max(vec3(skyB), blkB * vec3(1.0, 0.78, 0.5));
+  lit = max(lit, vec3(uLamp * (1.0 - smoothstep(16.0, 96.0, vDepth))));
   vec3 col = c.rgb * vShade * (0.07 + 0.93 * lit);
   float f = smoothstep(uFogNear, uFogFar, vDepth);
   pc_fragColor = vec4(mix(col, uFogColor, f), c.a);
@@ -56,6 +58,8 @@ export interface ChunkMaterials {
   setFog(color: [number, number, number], near: number, far: number): void;
   /** Faktor auf das Himmelslicht (Tag/Nacht), 0 bis 1. */
   setDaylight(factor: number): void;
+  /** Lampe am Betrachter, 0 = aus. Nur die Würfelwelt nutzt sie. */
+  setLamp(strength: number): void;
   dispose(): void;
 }
 
@@ -75,6 +79,7 @@ export function createChunkMaterials(): ChunkMaterials {
     uFogNear: { value: 60 },
     uFogFar: { value: 100 },
     uDaylight: { value: 1 },
+    uLamp: { value: 0 },
   };
   const make = (transparent: boolean) =>
     new ShaderMaterial({
@@ -100,6 +105,9 @@ export function createChunkMaterials(): ChunkMaterials {
     },
     setDaylight(factor) {
       uniforms.uDaylight.value = factor;
+    },
+    setLamp(strength) {
+      uniforms.uLamp.value = strength;
     },
     dispose() {
       opaque.dispose();
