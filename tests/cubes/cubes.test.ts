@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
+import { affectedBy } from '../../src/cubes/edit';
 import { CubeGenerator } from '../../src/cubes/generate';
 import { cubeIndex, instantiateCubes, CUBE_CELLS } from '../../src/kern/cube';
 import { cubeSlot, floorOf, instantiateView, type Surroundings } from '../../src/kern/view';
@@ -59,5 +60,23 @@ describe('Würfelwelt', () => {
     expect(opaque!.index.length % 6).toBe(0);
     // Unter der Mitte kommt nur Licht vom Rand an
     expect(Math.min(...opaque!.light)).toBeLessThan(15 << 4);
+  });
+});
+
+describe('Nach einer Änderung neu berechnen', () => {
+  const has = (list: number[][], x: number, y: number, z: number) => list.some((c) => c[0] === x && c[1] === y && c[2] === z);
+
+  it('nimmt die Nachbarn, deren Rand den Block enthält', () => {
+    const low = affectedBy(3, 5, 30, false);
+    expect(has(low, 0, 0, 0)).toBe(true);
+    expect(has(low, -1, -1, 1)).toBe(true);
+    expect(has(low, 1, 0, 0)).toBe(false);
+    expect(has(low, 0, 1, 0)).toBe(false); // der Würfel darüber sieht so tief nicht
+    expect(has(affectedBy(3, 20, 3, false), 0, 1, 0)).toBe(true);
+  });
+
+  it('nimmt für Schatten auch die Würfel weiter unten, wenn sich der Boden ändert', () => {
+    expect(has(affectedBy(3, 5, 3, false), 0, -3, 0)).toBe(false);
+    expect(has(affectedBy(3, 5, 3, true), 0, -3, 0)).toBe(true);
   });
 });

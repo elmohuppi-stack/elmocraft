@@ -1,7 +1,7 @@
 /**
  * Licht und Flächen eines Würfels aus dem Rust-Kern (kern/src/view.rs). Läuft im Worker.
  */
-import { BLOCK_COUNT, FACE_LAYER, IS_BOXED, IS_CROSS, IS_OPAQUE, LIGHT_EMIT } from '../blocks/BlockRegistry';
+import { BLOCK_COUNT, CROSS_LAYER, FACE_LAYER, IS_BOXED, IS_CROSS, IS_OPAQUE, LIGHT_EMIT } from '../blocks/BlockRegistry';
 import type { ChunkMeshData, MeshArrays } from '../meshing/GreedyMesher';
 
 interface ViewExports {
@@ -36,12 +36,21 @@ export function floorOf(cells: Uint32Array): Uint8Array {
 function blockTable(): Uint8Array {
   const t = new Uint8Array(BLOCK_COUNT * 5);
   for (let id = 0; id < BLOCK_COUNT; id++) {
-    t[id * 5] = (IS_OPAQUE[id] ? 1 : 0) | (IS_CROSS[id] || IS_BOXED[id] ? 2 : 0);
+    // Gekreuzte Flächen nur ohne eigene Teilboxen: Fackel ja, Lagerfeuer noch nicht
+    const cross = IS_CROSS[id] && !IS_BOXED[id];
+    t[id * 5] = (IS_OPAQUE[id] ? 1 : 0) | (IS_CROSS[id] || IS_BOXED[id] ? 2 : 0) | (cross ? 4 : 0);
     t[id * 5 + 1] = LIGHT_EMIT[id];
-    for (let f = 0; f < 3; f++) t[id * 5 + 2 + f] = FACE_LAYER[id * 3 + f];
+    for (let f = 0; f < 3; f++) t[id * 5 + 2 + f] = cross ? CROSS_LAYER[id] : FACE_LAYER[id * 3 + f];
   }
   return t;
 }
+
+/** Die beiden Diagonalen einer Zelle, je vier Ecken. */
+const CROSS_QUADS = [
+  [[0, 0, 0], [1, 0, 1], [1, 1, 1], [0, 1, 0]],
+  [[1, 0, 0], [0, 0, 1], [0, 1, 1], [1, 1, 0]],
+];
+const CROSS_UV = [0, 0, 1, 0, 1, 1, 0, 1];
 
 /** Macht aus den Vierecken des Kerns (je acht Bytes) die Felder für die Grafikkarte. */
 function toArrays(quads: Uint8Array): MeshArrays | null {
@@ -51,6 +60,17 @@ function toArrays(quads: Uint8Array): MeshArrays | null {
   const shade = new Float32Array(n * 4), light = new Float32Array(n * 4), index = new Uint32Array(n * 6);
   for (let q = 0; q < n; q++) {
     const [axis, i, j, k, w, h, tile, l] = quads.subarray(q * 8, q * 8 + 8);
+    const base = q * 4;
+    if (axis === 3) {
+      // Gekreuzte Fläche: i, j, k sind die Zelle, w die Diagonale
+      CROSS_QUADS[w].forEach(([x, y, z], c) => position.set([i + x, j + y, k + z], (base + c) * 3));
+      uv.set(CROSS_UV, q * 8);
+      layer.fill(tile, base, base + 4);
+      shade.fill(1, base, base + 4);
+      light.fill(l, base, base + 4);
+      index.set([base, base + 1, base + 2, base, base + 2, base + 3], q * 6);
+      continue;
+    }
     const d = axis & 3, positive = (axis & 4) !== 0, u = (d + 1) % 3, v = (d + 2) % 3;
     const s = d === 1 ? (positive ? 1 : 0.55) : d === 0 ? 0.8 : 0.68;
     for (let c = 0; c < 4; c++) {
@@ -63,7 +83,6 @@ function toArrays(quads: Uint8Array): MeshArrays | null {
       uv[at * 2 + 1] = d === 2 ? b : a;
       layer[at] = tile; shade[at] = s; light[at] = l;
     }
-    const base = q * 4;
     index.set(positive ? [base, base + 1, base + 2, base, base + 2, base + 3] : [base, base + 2, base + 1, base, base + 3, base + 2], q * 6);
   }
   return { position, uv, layer, shade, light, index };

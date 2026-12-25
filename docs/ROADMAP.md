@@ -192,7 +192,7 @@ Stand 25.12., vom Projektleiter bestätigt. E7 ist am 25.12. mit „noch nicht�
 | 4 | **2D-Kartenprototyp** (K22): Kontinente, Gebirge, Flüsse, Klima als Bild, auf dem Torus. Ergebnis ist zugleich die Design-Note E6. *Am 25.12. vom Projektleiter abgenommen, E6 steht in KARTE.md. Die Mängel dort (vor allem das eintönige Aussehen aus der Nähe) sind Arbeit für Schritt 3.* | Flüsse enden im Meer oder in Seen, Leeseiten sind trocken, keine Naht am Weltrand und an Regionsgrenzen, auch bei 2²² Blöcken. Mehrere Seeds, vom Projektleiter angesehen. |
 | 5 | **Schritt 2a bis 2d** Würfel-Chunks: 2a Datenmodell und Speicher (mit Füllstand-Bits, Spielerhöhe, Zeitstempel je Region und Anomalie-Ablage nach E4), 2b Meshing, 2c Licht (E11), 2d Statik (K20) und Physik | Jeder Teilschritt ist spielbar. Bildzeit nicht schlechter als in Punkt 2 gemessen. |
 | 6 | **Schritt 3** Generator v7 aus dem Kartenprototyp, Rauschen nach K18, Generator ganz versioniert (K17) | Wie RICHTUNG, dazu der Naht-Test aus Schritt 1. |
-| 7 | **Schritt 4** Voxel-LOD | Wie RICHTUNG. |
+| 7 | **Schritt 4** Voxel-LOD | Wie RICHTUNG. Die Fernsicht scheint nie durch abgebaute Stellen (im heutigen Spiel tut das grobe Höhenbild das). |
 | 8 | **Meilenstein „Kleine Welt“** (K24): kleine geschlossene Welt mit Gebirge, Fluss, Höhlen, dauerhafter Basis und Fernsicht | Eine Stunde am Stück gespielt, mit echter Maus, auf dem Messrechner. Danach wird über die Fortsetzung entschieden. |
 | 9 | **Schritt 5 bis 8** nach RICHTUNG: Füllstand, Wasser, vertikale Welt, weitere Formen (E10, E12) | Jeweils nach RICHTUNG. |
 
@@ -203,7 +203,7 @@ Stand 25.12., vom Projektleiter bestätigt. E7 ist am 25.12. mit „noch nicht�
 3. Speicherformat 2 in Würfeln, mit Zeitstempel je Region und Anomalie-Ablage (E4). Alte Spielstände werden nicht umgewandelt (R4). Erledigt am 25.12.
 4. Würfelwelt als zweiter, zuschaltbarer Weg (`?cubes=1`), das Spiel bleibt bis zum Umschalten unverändert. Der ursprüngliche Zuschnitt (nur die Welt im Speicher umstellen) hätte viel Wegwerf-Code ohne sichtbaren Nutzen erzeugt. Stufe 1, ansehen und fliegen ohne Höhengrenze, erledigt am 25.12.
 
-Stufe 2, Licht (2c) samt Meshing (2b) in Rust, erledigt am 26.12. Danach in der Würfelwelt, in dieser Reihenfolge: Bauen und Abbauen, Speichern (Format 2), Statik und Laufen (2d). Kann sie alles, wird sie der normale Weg und der Säulen-Code fällt weg. Bis dahin kommen keine neuen Funktionen ins alte Spiel.
+Stufe 2, Licht (2c) samt Meshing (2b) in Rust, erledigt am 26.12. Stufe 3, Bauen und Abbauen, erledigt am 26.12. Danach in der Würfelwelt, in dieser Reihenfolge: Speichern (Format 2), Statik und Laufen (2d). Kann sie alles, wird sie der normale Weg und der Säulen-Code fällt weg. Bis dahin kommen keine neuen Funktionen ins alte Spiel.
 
 **Nachweise zu Schritt 1c:** `tests/world/abnahme-1c.test.ts` und `e2e/abnahme-1c.e2e.ts`. Messung vom 25.12. (drei Minuten, ein veränderter Block pro Sekunde): gehaltene Chunks steigen vor der Änderung auf 98, danach bleiben sie bei 0. Bildzeit in der Headless-Umgebung mit Software-GL: p95 133 ms, maximal 283 ms, nicht aussagekräftig für echte Hardware. Nicht begrenzt ist der Welt-Index: Er hält einen Eintrag je jemals erzeugtem Chunk im Speicher und wird beim Start ganz geladen (mit 2a lösen, Version je Region).
 
