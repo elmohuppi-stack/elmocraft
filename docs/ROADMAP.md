@@ -196,6 +196,13 @@ Stand 25.12., vom Projektleiter bestätigt. E7 ist am 25.12. mit „noch nicht�
 | 8 | **Meilenstein „Kleine Welt“** (K24): kleine geschlossene Welt mit Gebirge, Fluss, Höhlen, dauerhafter Basis und Fernsicht | Eine Stunde am Stück gespielt, mit echter Maus, auf dem Messrechner. Danach wird über die Fortsetzung entschieden. |
 | 9 | **Schritt 5 bis 8** nach RICHTUNG: Füllstand, Wasser, vertikale Welt, weitere Formen (E10, E12) | Jeweils nach RICHTUNG. |
 
+**Schritt 2a in Portionen** (jede spielbar):
+
+1. Spielerhöhe im Spielstand (K21). Erledigt am 25.12.
+2. Würfel-Daten (32³, Palette, Füllstand-Bits) in Rust, nativ und als WebAssembly geprüft, noch nicht im Spiel. Rust ist seit dem 25.12. auf dem Entwicklungsrechner installiert.
+3. Speicherformat 2 in Würfeln, mit Zeitstempel je Region und Anomalie-Ablage (E4). Alte Spielstände werden nicht umgewandelt (R4).
+4. Die Welt im Spiel auf Würfel umstellen; Meshing und Licht sehen bis 2b und 2c weiter Säulen.
+
 **Nachweise zu Schritt 1c:** `tests/world/abnahme-1c.test.ts` und `e2e/abnahme-1c.e2e.ts`. Messung vom 25.12. (drei Minuten, ein veränderter Block pro Sekunde): gehaltene Chunks steigen vor der Änderung auf 98, danach bleiben sie bei 0. Bildzeit in der Headless-Umgebung mit Software-GL: p95 133 ms, maximal 283 ms, nicht aussagekräftig für echte Hardware. Nicht begrenzt ist der Welt-Index: Er hält einen Eintrag je jemals erzeugtem Chunk im Speicher und wird beim Start ganz geladen (mit 2a lösen, Version je Region).
 
 ---

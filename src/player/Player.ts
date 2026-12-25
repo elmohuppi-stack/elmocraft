@@ -92,6 +92,15 @@ export class Player extends VoxelBody {
     return this.overlapsSolid(world, this.pos[0], this.pos[1], this.pos[2]);
   }
 
+  /** Setzt das Spiel an der gespeicherten Stelle fort, auch unter der Erde. false, wenn dort jetzt Blöcke sind. */
+  resumeAt(world: World, x: number, y: number, z: number): boolean {
+    if (!world.isLoadedAt(x, z) || this.overlapsSolid(world, x, y, z)) return false;
+    this.pos = [wrapX(x), y, wrapZ(z)];
+    this.vel = [0, 0, 0];
+    this.snap();
+    return true;
+  }
+
   /**
    * Stellt den Spieler auf den obersten festen Block der Spalte. Abgelehnt werden Wasser, Laub
    * oder Holz als Untergrund. Im strengen Modus muss zusätzlich der Körperbereich im Umkreis von

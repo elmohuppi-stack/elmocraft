@@ -68,3 +68,19 @@ describe('Spawn-Stelle', () => {
     expect(new Player().spawnAt(w, 8, 8)).toBe(false);
   });
 });
+
+describe('Fortsetzen an der gespeicherten Stelle', () => {
+  it('bleibt unter einem Dach, statt obenauf zu landen', () => {
+    const w = groundWorld();
+    put(w, 8, GROUND_Y + 5, 8, BlockType.STONE);
+    const p = new Player();
+    expect(p.resumeAt(w, 8.5, GROUND_Y + 1.001, 8.5)).toBe(true);
+    expect(p.pos).toEqual([8.5, GROUND_Y + 1.001, 8.5]);
+  });
+
+  it('lehnt eine Stelle ab, an der jetzt ein Block steht', () => {
+    const w = groundWorld();
+    put(w, 8, GROUND_Y + 1, 8, BlockType.STONE);
+    expect(new Player().resumeAt(w, 8.5, GROUND_Y + 1.001, 8.5)).toBe(false);
+  });
+});

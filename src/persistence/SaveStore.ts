@@ -5,8 +5,10 @@ import type { SavedChunk } from './chunkCodec';
 
 /** Zustand des Spielers, wie er beim Speichern festgehalten wird. */
 export interface PlayerSave {
-  /** Position in Blöcken; beim Laden wird der Spieler auf dem Boden an dieser Stelle abgesetzt. */
+  /** Position in Blöcken. Ohne `y` oder wenn die Stelle belegt ist, landet der Spieler oben auf dem Boden. */
   x: number;
+  /** Fußhöhe; fehlt bei älteren Speicherständen. */
+  y?: number;
   z: number;
   yaw: number;
   pitch: number;
