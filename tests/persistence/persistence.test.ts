@@ -27,6 +27,12 @@ class FlakyStore implements SaveStore {
   readChunks(id: string): Promise<StoredChunk[]> {
     return this.inner.readChunks(id);
   }
+  readChunkKeys(id: string) {
+    return this.inner.readChunkKeys(id);
+  }
+  readChunk(id: string, cx: number, cz: number) {
+    return this.inner.readChunk(id, cx, cz);
+  }
   readGenerated(id: string) {
     return this.inner.readGenerated(id);
   }
@@ -62,7 +68,7 @@ describe('Welt speichern und laden', () => {
     expect(meta!.player).toEqual(PLAYER);
 
     const c2 = new Chunk(2, -1);
-    expect(w2.takeSavedInto(c2)).toBe(true);
+    expect(await w2.restoreStored(c2)).toBe(true);
     expect(c2.state).toBe('ready');
     expect(c2.modified).toBe(true);
     expect(Array.from(c2.blocks!)).toEqual(Array.from(c1.blocks!));
@@ -115,7 +121,7 @@ describe('Welt speichern und laden', () => {
     // Neu geladen aus dem Speicher: noch nicht geändert, also nichts zu schreiben
     const restored = new Chunk(0, 0);
     w.chunks.set(chunkKey(0, 0), restored);
-    expect(w.takeSavedInto(restored)).toBe(true);
+    expect(await w.restoreStored(restored)).toBe(true);
     expect(restored.saveDirty).toBe(false);
     await p.save(PLAYER, 0.5);
     expect(f.writes[1]).toEqual([]);

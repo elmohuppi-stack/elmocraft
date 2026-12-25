@@ -84,6 +84,24 @@ export class IndexedDbStore implements SaveStore {
     return recs.map((r) => ({ cx: r.cx, cz: r.cz, version: r.version }));
   }
 
+  async readChunkKeys(worldId: string): Promise<{ cx: number; cz: number }[]> {
+    const db = await this.open();
+    const store = db.transaction(CHUNKS, 'readonly').objectStore(CHUNKS);
+    const ids = await req(store.index('byWorld').getAllKeys(IDBKeyRange.only(worldId)) as IDBRequest<IDBValidKey[]>);
+    // Schlüssel: `${worldId}|${cx},${cz}`; cx und cz enthalten kein „|“
+    return ids.map((id) => {
+      const [cx, cz] = String(id).slice(String(id).lastIndexOf('|') + 1).split(',').map(Number);
+      return { cx, cz };
+    });
+  }
+
+  async readChunk(worldId: string, cx: number, cz: number): Promise<StoredChunk | null> {
+    const db = await this.open();
+    const store = db.transaction(CHUNKS, 'readonly').objectStore(CHUNKS);
+    const r = await req(store.get(`${worldId}|${cx},${cz}`) as IDBRequest<ChunkRecord | undefined>);
+    return r ? { cx: r.cx, cz: r.cz, data: r.data } : null;
+  }
+
   async write(worldId: string, meta: WorldMeta, chunks: StoredChunk[], generated: GeneratedEntry[] = []): Promise<void> {
     const db = await this.open();
     await new Promise<void>((resolve, reject) => {

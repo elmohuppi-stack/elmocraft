@@ -29,11 +29,27 @@ export interface SaveRecord {
   states: Uint8Array | null;
 }
 
+/** Daten eines Chunks aus dem Datenträger (dekodiert). */
+export interface DiskChunk {
+  blocks: Uint16Array;
+  entities: Map<number, BlockEntity>;
+  placed: Set<number>;
+  states: Uint8Array | null;
+}
+
 /** Reine Blockdaten-Sicht auf die geladenen Chunks. */
 export class World {
   readonly chunks = new Map<number, Chunk>();
-  /** Veränderte Chunks, die gerade nicht geladen sind (sie werden beim Neuladen wiederhergestellt). */
+  /**
+   * Veränderte Chunks, die noch nicht auf dem Datenträger stehen (Speicher begrenzen, Phase 1c). Nach dem
+   * Schreiben werden sie aus dem Speicher entfernt. Ein Chunk, der nur dort liegt, ist nicht geladen.
+   */
   private saved = new Map<number, SavedEntry>();
+  /** Chunks, deren Stand auf dem Datenträger liegt. Sie werden bei Bedarf von dort gelesen. */
+  private onDisk = new Set<number>();
+  /** Schlüssel der Chunks, die gerade geschrieben werden. Verlässt einer die Welt, bleibt er bis zum Ende im Speicher. */
+  private inFlight = new Set<number>();
+  private diskLoader: ((cx: number, cz: number) => Promise<DiskChunk | null>) | null = null;
   private commandListeners = new Set<CommandListener>();
   /** Welt-Index: Generatorversion je Chunk, sobald er zum ersten Mal erzeugt wurde (D4). */
   private generated = new Map<number, number>();
@@ -68,6 +84,57 @@ export class World {
   /** Macht `collectGenerated` rückgängig, wenn das Schreiben fehlschlägt. */
   markGeneratedUnsaved(entries: GeneratedEntry[]): void {
     for (const e of entries) this.generatedPending.set(chunkKey(e.cx, e.cz), e);
+  }
+
+  /** Liest den Chunk-Stand vom Datenträger. Ohne Loader gibt es keinen Datenträger. */
+  setDiskLoader(loader: (cx: number, cz: number) => Promise<DiskChunk | null>): void {
+    this.diskLoader = loader;
+  }
+
+  /** Markiert Chunks, deren Stand auf dem Datenträger liegt. Die Daten bleiben dort, bis sie gebraucht werden. */
+  markOnDisk(keys: { cx: number; cz: number }[]): void {
+    for (const k of keys) this.onDisk.add(chunkKey(k.cx, k.cz));
+  }
+
+  /** Gibt es einen gespeicherten Stand für diesen Chunk, im Speicher oder auf dem Datenträger? */
+  hasStored(cx: number, cz: number): boolean {
+    const key = chunkKey(cx, cz);
+    return this.saved.has(key) || (this.onDisk.has(key) && this.diskLoader !== null);
+  }
+
+  /**
+   * Stellt einen früher veränderten Chunk wieder her: zuerst aus dem Speicher, sonst vom Datenträger.
+   * false, wenn es keinen Stand gibt oder das Lesen fehlschlägt; dann muss der Aufrufer neu erzeugen.
+   */
+  async restoreStored(c: Chunk): Promise<boolean> {
+    if (this.takeSavedInto(c)) return true;
+    const key = chunkKey(c.cx, c.cz);
+    if (!this.onDisk.has(key) || !this.diskLoader) return false;
+    try {
+      const d = await this.diskLoader(c.cx, c.cz);
+      if (!d) return false;
+      c.blocks = d.blocks;
+      c.entities = d.entities;
+      c.placed = d.placed;
+      c.cellStates = d.states;
+      c.state = 'ready';
+      c.modified = true;
+      c.saveDirty = false; // der Stand auf dem Datenträger ist aktuell
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Nach erfolgreichem Schreiben: die Chunks liegen auf dem Datenträger und verlassen den Speicher. */
+  releaseWritten(records: SaveRecord[]): void {
+    for (const r of records) {
+      const key = chunkKey(r.cx, r.cz);
+      this.inFlight.delete(key);
+      this.onDisk.add(key);
+      const e = this.saved.get(key);
+      if (e && !e.dirty && e.blocks === r.blocks) this.saved.delete(key);
+    }
   }
 
   /** Legt die Daten eines Chunks aus dem Speicher ab, ohne ihn zu laden. */
@@ -118,7 +185,8 @@ export class World {
   /** Entfernt einen Chunk; veränderte Chunks bleiben mit Blöcken und Block-Entities erhalten. */
   removeChunk(c: Chunk): void {
     const key = chunkKey(c.cx, c.cz);
-    if (c.modified && c.blocks) {
+    // Nur was noch nicht auf dem Datenträger steht, wandert in den Speicher; der Rest liegt schon dort
+    if (c.modified && c.blocks && (c.saveDirty || this.inFlight.has(key))) {
       this.saved.set(key, { cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, placed: c.placed, states: c.cellStates, dirty: c.saveDirty });
     }
     if (this.chunks.get(key) === c) this.chunks.delete(key);
@@ -134,11 +202,13 @@ export class World {
       if (!c.modified || !c.saveDirty || !c.blocks || c.state !== 'ready') continue;
       out.push({ cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, placed: c.placed, states: c.cellStates });
       c.saveDirty = false;
+      this.inFlight.add(chunkKey(c.cx, c.cz));
     }
-    for (const e of this.saved.values()) {
+    for (const [key, e] of this.saved) {
       if (!e.dirty) continue;
       out.push({ cx: e.cx, cz: e.cz, blocks: e.blocks, entities: e.entities, placed: e.placed, states: e.states });
       e.dirty = false;
+      this.inFlight.add(key);
     }
     return out;
   }
@@ -147,6 +217,7 @@ export class World {
   markUnsaved(records: SaveRecord[]): void {
     for (const r of records) {
       const key = chunkKey(r.cx, r.cz);
+      this.inFlight.delete(key);
       const c = this.chunks.get(key);
       if (c && c.blocks === r.blocks) {
         c.saveDirty = true;
