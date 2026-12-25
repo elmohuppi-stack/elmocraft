@@ -41,6 +41,10 @@ URL-Parameter:
 | M | Hintergrundmusik an oder aus (die Wahl bleibt im Browser gespeichert; auch im Startmenü als Schalter) |
 | ESC | Pause / Maus freigeben (Browser-Vorgabe; danach zum Weiterspielen ins Fenster klicken) |
 
+## Spielstände sichern
+
+Welten liegen im Browser (IndexedDB). Im Menü unter „Welten“ lässt sich jede Welt als Datei exportieren und wieder importieren. Eine Welt kann nur in einem Tab gleichzeitig offen sein.
+
 ## Dokumentation
 
 - [Vision und Spielidee](docs/VISION.md) – was das Spiel sein soll und warum
