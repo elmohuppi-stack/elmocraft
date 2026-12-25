@@ -43,7 +43,7 @@ export function periodicNoise(seed: number, x: number, y: number, px: number, py
 const SCALE = 1.3;
 
 /** Fraktale Summe über den Torus. `u`, `v` in 0..1 der Welt, `base` Zellen der gröbsten Lage je Umfang. */
-function fbm(seed: number, u: number, v: number, base: number, octaves: number, gain = 0.5): number {
+export function fbm(seed: number, u: number, v: number, base: number, octaves: number, gain = 0.5): number {
   let sum = 0, amp = 1, norm = 0;
   for (let o = 0; o < octaves; o++) {
     const p = base << o;
@@ -56,6 +56,11 @@ function fbm(seed: number, u: number, v: number, base: number, octaves: number, 
 
 export interface WorldMap {
   n: number;
+  seed: number;
+  /** Rohwert der Geländefunktion an der Küste. */
+  sea: number;
+  /** Sediment, das kleine Senken gefüllt hat (Höhe nach dem Füllen minus davor). */
+  fill: Float32Array;
   /** Höhe in Metern, Meeresspiegel 0. */
   height: Float32Array;
   /** Wasserspiegel nach dem Auffüllen der Senken; über `height` steht ein See. */
@@ -71,28 +76,38 @@ export interface WorldMap {
 /** Anteil der Welt, der Meer ist. */
 export const SEA_SHARE = 0.62;
 
-function terrain(seed: number, n: number): Float32Array {
+/** Die Geländefunktion an einer beliebigen Stelle: grobe und feine Stufe rechnen mit derselben. */
+export function rawAt(seed: number, u: number, v: number): { raw: number; ridge: number; wu: number; wv: number } {
+  // Verzerren, damit die Küsten nicht wie Rauschen aussehen:
+  // erst großräumig (Form der Kontinente), dann kleinräumig (Buchten, Halbinseln, Inseln)
+  const cu = u + 0.065 * fbm(seed + 7, u, v, 3, 5), cv = v + 0.065 * fbm(seed + 8, u, v, 3, 5);
+  const wu = cu + 0.012 * fbm(seed + 10, cu, cv, 16, 5), wv = cv + 0.012 * fbm(seed + 11, cu, cv, 16, 5);
+  const raw = fbm(seed + 1, wu, wv, 3, 9, 0.55);
+  // Gebirgszüge: schmale Grate entlang der Nulllinien, nur in einem Teil der Welt
+  const r = 1 - Math.abs(fbm(seed + 2, wu, wv, 5, 5)) * 3;
+  const mask = Math.max(0, Math.min(1, fbm(seed + 3, u, v, 4, 3) * 3 + 0.2));
+  return { raw, ridge: r > 0 ? r * r * mask : 0, wu, wv };
+}
+
+/** Höhe in Metern aus dem Rohwert; `sea` ist der Rohwert an der Küste. */
+export function shape(seed: number, u: number, v: number, raw: number, ridge: number, sea: number): number {
+  const d = raw - sea;
+  if (d <= 0) return d * 6000;
+  // Land steigt von der Küste an, Gebirge wachsen mit dem Abstand zum Meeresspiegel
+  const fine = 40 * fbm(seed + 5, u, v, 64, 4);
+  return Math.max(1, d * 1800 + ridge * 2600 * Math.min(1, d * 12) + fine * Math.min(1, d * 30) + 1);
+}
+
+function terrain(seed: number, n: number): { height: Float32Array; sea: number } {
   const raw = new Float32Array(n * n), ridge = new Float32Array(n * n);
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
-    const u = x / n, v = z / n;
-    // Verzerren, damit die Küsten nicht wie Rauschen aussehen
-    // erst großräumig (Form der Kontinente), dann kleinräumig (Buchten, Halbinseln, Inseln)
-    const cu = u + 0.065 * fbm(seed + 7, u, v, 3, 5), cv = v + 0.065 * fbm(seed + 8, u, v, 3, 5);
-    const wu = cu + 0.012 * fbm(seed + 10, cu, cv, 16, 5), wv = cv + 0.012 * fbm(seed + 11, cu, cv, 16, 5);
-    raw[z * n + x] = fbm(seed + 1, wu, wv, 3, 9, 0.55);
-    // Gebirgszüge: schmale Grate entlang der Nulllinien, nur in einem Teil der Welt
-    const r = 1 - Math.abs(fbm(seed + 2, wu, wv, 5, 5)) * 3;
-    const mask = Math.max(0, Math.min(1, fbm(seed + 3, u, v, 4, 3) * 3 + 0.2));
-    ridge[z * n + x] = r > 0 ? r * r * mask : 0;
+    const p = rawAt(seed, x / n, z / n);
+    raw[z * n + x] = p.raw;
+    ridge[z * n + x] = p.ridge;
   }
   const sea = Float32Array.from(raw).sort()[Math.floor(n * n * SEA_SHARE)];
-  return raw.map((v, i) => {
-    const d = v - sea;
-    if (d <= 0) return d * 6000;
-    // Land steigt von der Küste an, Gebirge wachsen mit dem Abstand zum Meeresspiegel
-    const fine = 40 * fbm(seed + 5, (i % n) / n, ((i / n) | 0) / n, 64, 4);
-    return Math.max(1, d * 1800 + ridge[i] * 2600 * Math.min(1, d * 12) + fine * Math.min(1, d * 30) + 1);
-  });
+  const height = raw.map((r, i) => shape(seed, (i % n) / n, ((i / n) | 0) / n, r, ridge[i], sea));
+  return { height, sea };
 }
 
 /** Acht Nachbarn auf dem Torus. */
@@ -225,11 +240,15 @@ function settle(n: number, height: Float32Array): void {
   }
 }
 export const LAKE_DEPTH = 30;
+/** Ab so viel Abfluss wird ein Fluss gezeichnet (bei 1024 Zellen). */
+export const RIVER = 0.6;
 
 export function generate(seedText: string, n = 1024): WorldMap {
   const seed = seedToNumber(seedText) | 0;
-  const height = terrain(seed, n);
+  const { height, sea } = terrain(seed, n);
+  const fill = Float32Array.from(height);
   settle(n, height);
+  for (let i = 0; i < fill.length; i++) fill[i] = height[i] - fill[i];
   const air = smooth(n, height, Math.max(1, Math.round(n / 256)));
   const east = rainFor(n, air, 1), west = rainFor(n, air, -1);
   const temperature = new Float32Array(n * n), rain = new Float32Array(n * n);
@@ -253,5 +272,5 @@ export function generate(seedText: string, n = 1024): WorldMap {
     const i = order[k];
     if (flow[i] >= 0) discharge[flow[i]] += discharge[i];
   }
-  return { n, height, level, flow, discharge, temperature, rain };
+  return { n, seed, sea, fill, height, level, flow, discharge, temperature, rain };
 }

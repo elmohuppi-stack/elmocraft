@@ -63,7 +63,7 @@ describe('2D-Kartenprototyp', () => {
 
   it('nutzt keine Math-Funktionen, die je Rechner abweichen können', () => {
     // Ohne Kommentare, die dürfen die Namen nennen
-    const code = readFileSync('karte/generator.ts', 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    const code = ['karte/generator.ts', 'karte/fein.ts'].map((f) => readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     expect(code).not.toMatch(/Math\.(sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|exp|expm1|log|log2|log10|log1p|pow|cbrt|hypot|random)\b|\*\*/);
   });
 });
