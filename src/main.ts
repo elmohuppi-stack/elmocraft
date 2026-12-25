@@ -10,6 +10,8 @@ import type { SaveStore, WorldSummary } from './persistence/SaveStore';
 import { configureWorld, Torus, WORLD_BLOCKS } from './world/Torus';
 import { parseWorldSize, WORLD_SIZE_PRESETS } from './world/WorldSize';
 import { makeWorldId } from './persistence/WorldIdentity';
+import { exportWorld, importWorld } from './persistence/WorldArchive';
+import { acquireWorldLock, isWorldOpen, releaseWorldLock } from './persistence/WorldLock';
 import { runKernCheck } from './kern/kernCheck';
 
 const params = new URLSearchParams(location.search);
@@ -53,7 +55,18 @@ const syncOverlay = () => {
   overlay.style.display = hidden ? 'none' : 'flex';
   if (hidden) showView('main'); // beim nächsten Öffnen beginnt das Menü wieder oben
 };
-const play = () => game.input.lock();
+/** Die Welt ist in einem anderen Tab offen: hier wird nicht gespielt (B11). */
+let blocked = false;
+let storagePersistRequested = false;
+const play = () => {
+  if (blocked) return;
+  // Bittet den Browser, den Speicher nicht von sich aus zu löschen; einmal, bei einer Eingabe
+  if (!storagePersistRequested) {
+    storagePersistRequested = true;
+    void navigator.storage?.persist?.();
+  }
+  game.input.lock();
+};
 overlay.addEventListener('click', play); // Klick außerhalb des Menüs startet das Spiel
 menu.addEventListener('click', (e) => e.stopPropagation()); // Klicks im Menü nicht
 game.input.onLockChange = syncOverlay;
@@ -191,6 +204,15 @@ peacefulInput.addEventListener('change', () => {
 });
 apply();
 
+function download(text: string, filename: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /** Gespeicherte Welten als Liste im Menü. Die aktive Welt lässt sich nicht löschen. */
 async function renderWorlds(store: SaveStore): Promise<void> {
   const box = $('worlds');
@@ -232,7 +254,21 @@ async function renderWorlds(store: SaveStore): Promise<void> {
     del.textContent = 'Löschen';
     del.disabled = w.id === worldId;
     del.title = w.id === worldId ? 'Die aktive Welt kann nicht gelöscht werden' : '';
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'btn quiet';
+    save.textContent = 'Export';
+    save.addEventListener('click', async () => {
+      try {
+        if (w.id === worldId) await game.save();
+        download(await exportWorld(store, w.id), `elmocraft-${w.id}.json`);
+      } catch (e) {
+        console.error('Export fehlgeschlagen', e);
+        game.hud.notify('Export fehlgeschlagen');
+      }
+    });
     del.addEventListener('click', async () => {
+      if (await isWorldOpen(w.id)) return game.hud.notify('Diese Welt ist in einem anderen Tab offen');
       if (!confirm(`Welt "${w.id}" wirklich löschen? Das lässt sich nicht rückgängig machen.`)) return;
       try {
         await store.deleteWorld(w.id);
@@ -243,7 +279,7 @@ async function renderWorlds(store: SaveStore): Promise<void> {
       }
       await renderWorlds(store);
     });
-    actions.append(open, del);
+    actions.append(open, save, del);
     row.append(info, actions);
     box.append(row);
   }
@@ -251,15 +287,41 @@ async function renderWorlds(store: SaveStore): Promise<void> {
 
 // Speicherstand laden, bevor die Schleife startet: sonst entstehen Chunks ohne gespeicherte Änderungen
 const { store, persistent } = await createSaveStore();
-try {
-  const meta = await game.enablePersistence(store, requestedMode, worldName);
-  game.hud.notify(meta ? 'Spielstand geladen' : 'Neue Welt');
-} catch (e) {
-  console.error('Spielstand konnte nicht geladen werden', e);
-  game.hud.notify('Spielstand konnte nicht geladen werden');
-}
-showWorldLabel();
-if (!persistent) game.hud.notify('Kein dauerhafter Speicher: Fortschritt geht beim Neuladen verloren');
-await renderWorlds(store);
+const importFile = $<HTMLInputElement>('importfile');
+$('importworld').addEventListener('click', () => importFile.click());
+importFile.addEventListener('change', async () => {
+  const file = importFile.files?.[0];
+  if (!file) return;
+  try {
+    const { name } = await importWorld(store, await file.text());
+    game.hud.notify(`Welt "${name}" importiert`);
+  } catch (e) {
+    console.error('Import fehlgeschlagen', e);
+    game.hud.notify('Import fehlgeschlagen: Datei nicht lesbar');
+  }
+  importFile.value = '';
+  await renderWorlds(store);
+});
 
-game.start();
+if (await acquireWorldLock(worldId)) {
+  // Aus dem Zurück-Cache wiederhergestellte Seiten haben die Sperre abgegeben: neu laden
+  window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+  try {
+    const meta = await game.enablePersistence(store, requestedMode, worldName);
+    game.hud.notify(meta ? 'Spielstand geladen' : 'Neue Welt');
+  } catch (e) {
+    console.error('Spielstand konnte nicht geladen werden', e);
+    game.hud.notify('Spielstand konnte nicht geladen werden');
+  }
+  // Erst nach dem Speichern beim Verlassen (in enablePersistence angemeldet) freigeben
+  window.addEventListener('pagehide', releaseWorldLock);
+  showWorldLabel();
+  if (!persistent) game.hud.notify('Kein dauerhafter Speicher: Fortschritt geht beim Neuladen verloren');
+  await renderWorlds(store);
+  game.start();
+} else {
+  blocked = true;
+  $('loading').textContent = 'Diese Welt ist in einem anderen Tab geöffnet. Schließe ihn und lade neu.';
+  $<HTMLButtonElement>('play').disabled = true;
+  await renderWorlds(store);
+}
