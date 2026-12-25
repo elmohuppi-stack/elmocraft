@@ -18,8 +18,8 @@ const SHADOW_FADE: u32 = 48;
 const SHADOW_END: u32 = 64;
 const LIGHT_MAX: u8 = 15;
 
-/// Eigenschaften je Block-ID, je fünf Bytes: Merker (1 = undurchsichtig, 2 = keine Würfelflächen),
-/// Leuchtstärke, Kachel oben, unten, seitlich.
+/// Eigenschaften je Block-ID, je fünf Bytes: Merker (1 = undurchsichtig, 2 = keine Würfelflächen,
+/// 4 = gekreuzte Flächen wie bei der Fackel), Leuchtstärke, Kachel oben, unten, seitlich.
 pub struct Blocks<'a>(pub &'a [u8]);
 
 impl Blocks<'_> {
@@ -163,16 +163,36 @@ impl View {
     /// Flächen des Würfels, gleiche benachbarte zusammengefasst (Greedy-Meshing).
     /// Ausgabe: Anzahl undurchsichtiger und durchsichtiger Vierecke (je vier Bytes), dann je Viereck
     /// acht Bytes: Achse + 4 · Vorderseite, Schicht i, j, k, Breite, Höhe, Kachel, Licht.
+    /// Gekreuzte Flächen haben Achse 3: dann x, y, z, welche Diagonale, 0, Kachel, Licht.
     pub fn mesh(&self, b: &Blocks) -> Vec<u8> {
         let light = self.light(b);
         let mut out = vec![0u8; 8];
         for (pass, transparent) in [false, true].into_iter().enumerate() {
             let start = out.len();
             self.quads(b, &light, transparent, &mut out);
+            if transparent {
+                self.crosses(b, &light, &mut out);
+            }
             let count = ((out.len() - start) / 8) as u32;
             out[pass * 4..pass * 4 + 4].copy_from_slice(&count.to_le_bytes());
         }
         out
+    }
+
+    fn crosses(&self, b: &Blocks, light: &[u8], out: &mut Vec<u8>) {
+        for y in 0..N {
+            for z in 0..N {
+                for x in 0..N {
+                    let id = self.ids[at(x, y, z)];
+                    if b.flags(id) & 4 != 0 {
+                        for diagonal in 0..2 {
+                            let tile = b.tile(id, 2);
+                            out.extend_from_slice(&[3, x as u8, y as u8, z as u8, diagonal, 0, tile, light[at(x, y, z)]]);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fn quads(&self, b: &Blocks, light: &[u8], transparent: bool, out: &mut Vec<u8>) {
@@ -330,6 +350,16 @@ mod tests {
         let v = view(|x, y, z| if y == 20 { STONE } else if (x, y, z) == (8, 5, 8) { 2 } else { 0 });
         let l = v.light(&B);
         assert_eq!(l[at(9, 5, 8)] & 15, 13);
+    }
+
+    #[test]
+    fn a_torch_is_drawn_as_two_crossed_faces() {
+        let table: [u8; 10] = [0, 0, 0, 0, 0, 2 | 4, 14, 7, 7, 7];
+        let v = view(|x, y, z| ((x, y, z) == (3, 4, 5)) as u16);
+        let out = v.mesh(&Blocks(&table));
+        assert_eq!(&out[0..8], &[0, 0, 0, 0, 2, 0, 0, 0]);
+        assert_eq!(&out[8..14], &[3, 3, 4, 5, 0, 0]);
+        assert_eq!(out[14], 7);
     }
 
     #[test]

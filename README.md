@@ -50,7 +50,7 @@ URL-Parameter:
 
 ## Würfelwelt (im Aufbau)
 
-Mit `?cubes=1` an der Adresse lässt sich die künftige Welt aus Würfeln ohne Höhengrenze ansehen: Klick fängt die Maus, WASD fliegt, Leertaste und Umschalt für hoch und runter, das Mausrad ändert das Tempo. L schaltet eine Lampe ein. Noch ohne Bauen und Speichern.
+Mit `?cubes=1` an der Adresse lässt sich die künftige Welt aus Würfeln ohne Höhengrenze ansehen: Klick fängt die Maus, WASD fliegt, Leertaste und Umschalt für hoch und runter, das Mausrad ändert das Tempo. Links abbauen, rechts setzen, Tasten 1–9 wählen den Block, L schaltet eine Lampe ein. Änderungen werden noch nicht gespeichert.
 
 ## Spielstände
 
