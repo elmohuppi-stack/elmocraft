@@ -48,7 +48,7 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 
 Schweregrad: **hoch** = blockiert den nächsten großen Schritt oder täuscht den Fortschritt vor. **mittel** = wird später teuer oder ist ein Risiko. **niedrig** = Hygiene.
 
-**K1 Abnahmen wurden verschoben statt erfüllt (hoch).** *Stand 25.12.: Schritt 0 ist im Browser geprüft. Die Naht aus Schritt 1 bleibt offen.*
+**K1 Abnahmen wurden verschoben statt erfüllt (hoch).** *Stand 25.12.: Schritt 0 ist im Browser geprüft. Die Naht aus Schritt 1 bleibt offen. Am 26.12.: In den Weltgrößen „Klein“, „Mittel“ und „Lang“ ist sie als Geländekante sichtbar (IMPLEMENTATION.md).*
 - *Schritt 0:* Die Abnahme „dieselben Werte im Browser“ ist nicht erfüllt. `kern/` wird aus `src/` nicht importiert, nur aus den Tests. Die `.wasm` in `public/kern/` wird vom Spiel nicht geladen. RICHTUNG sagt aber „läuft im Browser als WebAssembly in den bestehenden Workern“.
 - *Schritt 1:* Die Abnahme „ohne Naht und ohne Zittern“ wurde gestrichen, weil die Naht sichtbar ist. Der Test wandert in Schritt 3.
 - *Folge:* „umgesetzt“ überschätzt den Stand. Die Abnahme ist der Maßstab, deshalb gilt Leitlinie 5.
