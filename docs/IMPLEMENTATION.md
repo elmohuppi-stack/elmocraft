@@ -211,7 +211,17 @@ Messung vom 25.12.2026: sechs Stände, je drei saubere Läufe, Headless-Chromium
 
 **Profil des Hauptthreads:** Die Lichtberechnung (`flood` und `computeLight` in `world/Lighting.ts`) braucht beim Fliegen rund 5 ms je Bild vor PR 12 und 8 ms heute, das ist mehr als die Hälfte der Rechenzeit. PR 12 hat die Welthöhe von 128 auf 256 Blöcke verdoppelt. Die Fernsicht fällt im Profil nicht auf.
 
-**Leeren Himmel überspringen (25.12.):** `computeLight` rechnet nur noch bis 15 Schichten über dem höchsten Block oder dem höchsten Nachbarlicht; darüber ist überall voller Himmel. Das Ergebnis ist zellgenau dasselbe (Vergleichstest in `tests/world/lighting.test.ts`). Einzeln gestoppt (36 erzeugte Chunks, ein Nachbar, Node, alt und neu abwechselnd): 11,9 ms je Chunk vorher, 3,7 ms nachher. Gemessen im Energiesparmodus, deshalb zählt nur das Verhältnis. Die Bildzeiten im Spiel sind noch nicht neu gemessen.
+**Leeren Himmel überspringen (25.12.):** `computeLight` rechnet nur noch bis 15 Schichten über dem höchsten Block oder dem höchsten Nachbarlicht; darüber ist überall voller Himmel. Das Ergebnis ist zellgenau dasselbe (Vergleichstest in `tests/world/lighting.test.ts`). Einzeln gestoppt (36 erzeugte Chunks, ein Nachbar, Node, alt und neu abwechselnd): 11,9 ms je Chunk vorher, 3,7 ms nachher. Gemessen im Energiesparmodus, deshalb zählt nur das Verhältnis.
+
+Nachgemessen im Spiel (25.12., Energiemodus „Ausgeglichen“, je drei Läufe, keiner gestört; Rechenzeit beim Fliegen, in Klammern das Maximum der Bildzeit):
+
+| Stand | Sichtweite 6 | Sichtweite 10 | Laden bei 6 / 10 |
+| --- | --- | --- | --- |
+| 19.12. (`c4dd2cb`) | 3,7 ms (17) | 5,5 ms (17) | 1,3 / 1,9 s |
+| vor der Änderung (`6808112`) | 5,8 ms (33) | 8,0 ms (50) | 2,3 / 3,5 s |
+| mit der Änderung (`0e87484`) | 4,7 ms (33) | 6,3 ms (33) | 2,3 / 3,3 s |
+
+Die Rechenzeit sinkt um rund 20 %, beim Stehen und Bauen mit Sichtweite 10 um rund 25 %. Die Ladezeit bleibt fast gleich. Alle Stände halten im p95 60 Hz. Die absoluten Werte liegen deutlich unter denen der Messung oben (dort 14 statt 8 ms für denselben Code bei Sichtweite 10), warum, ist ungeklärt. Vergleichbar sind deshalb nur Werte aus derselben Messreihe.
 
 ### Langzeittest
 
