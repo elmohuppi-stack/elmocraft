@@ -73,6 +73,10 @@ export interface WorldSummary {
 export interface SaveStore {
   readMeta(worldId: string): Promise<WorldMeta | null>;
   readChunks(worldId: string): Promise<StoredChunk[]>;
+  /** Nur die Positionen der gespeicherten Chunks, ohne ihre Daten (Speicher begrenzen, Phase 1c). */
+  readChunkKeys(worldId: string): Promise<{ cx: number; cz: number }[]>;
+  /** Die Daten eines einzelnen Chunks, null, wenn es ihn nicht gibt. */
+  readChunk(worldId: string, cx: number, cz: number): Promise<StoredChunk | null>;
   /** Welt-Index: Generatorversion je erzeugtem Chunk. */
   readGenerated(worldId: string): Promise<GeneratedEntry[]>;
   /** Schreibt Metadaten und geänderte Chunks atomar. */
@@ -114,6 +118,16 @@ export class MemorySaveStore implements SaveStore {
   async readChunks(worldId: string): Promise<StoredChunk[]> {
     const map = this.chunks.get(worldId);
     return map ? structuredClone([...map.values()]) : [];
+  }
+
+  async readChunkKeys(worldId: string): Promise<{ cx: number; cz: number }[]> {
+    const map = this.chunks.get(worldId);
+    return map ? [...map.values()].map((c) => ({ cx: c.cx, cz: c.cz })) : [];
+  }
+
+  async readChunk(worldId: string, cx: number, cz: number): Promise<StoredChunk | null> {
+    const c = this.chunks.get(worldId)?.get(`${cx},${cz}`);
+    return c ? structuredClone(c) : null;
   }
 
   async write(worldId: string, meta: WorldMeta, chunks: StoredChunk[], generated: GeneratedEntry[] = []): Promise<void> {

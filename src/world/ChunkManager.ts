@@ -18,6 +18,8 @@ const BOUNDS_BOX = new Box3(new Vector3(0, 0, 0), new Vector3(CHUNK_SIZE, CHUNK_
 const LIGHT_PER_FRAME = 3;
 /** Wie oft ein Chunk im Worker neu versucht wird, bevor er im Hauptthread erzeugt wird. */
 const MAX_WORKER_ATTEMPTS = 2;
+/** Höchstens so viele gespeicherte Chunks werden pro Frame gleichzeitig gelesen. */
+const MAX_RESTORES_PER_FRAME = 4;
 /** Wie oft Meshing neu versucht wird, bevor der Chunk ohne Neubau bleibt. */
 const MAX_MESH_ATTEMPTS = 3;
 /** Anzahl der Chunks je Richtung auf dem Torus. */
@@ -25,6 +27,8 @@ const MAX_MESH_ATTEMPTS = 3;
 /** Streaming: Chunks um den Spieler generieren (Worker), beleuchten, meshen (Worker), in die Szene hängen, entladen. */
 export class ChunkManager {
   private genQueue: { cx: number; cz: number }[] = [];
+  /** Chunks, die gerade vom Datenträger gelesen werden. */
+  private restoring = 0;
   private lastPcx = NaN;
   private lastPcz = NaN;
   private lastRadius = -1;
@@ -72,32 +76,53 @@ export class ChunkManager {
   }
 
   private submitGenJobs() {
-    while (this.genQueue.length > 0 && this.pool.freeSlots() > 0) {
-      const { cx, cz } = this.genQueue.shift()!;
+    while (this.genQueue.length > 0) {
+      const { cx, cz } = this.genQueue[0];
       const key = chunkKey(cx, cz);
-      if (this.world.chunks.has(key)) continue;
+      if (this.world.chunks.has(key)) {
+        this.genQueue.shift();
+        continue;
+      }
+      // Gespeicherte Chunks werden gelesen (begrenzt pro Frame), neue erzeugt der Worker
+      const stored = this.world.hasStored(cx, cz);
+      if (stored ? this.restoring >= MAX_RESTORES_PER_FRAME : this.pool.freeSlots() <= 0) break;
+      this.genQueue.shift();
       const chunk = new Chunk(cx, cz);
       this.world.chunks.set(key, chunk);
-      if (this.world.takeSavedInto(chunk)) continue; // früher veränderter Chunk: nicht neu generieren, Licht wird neu berechnet
-      // Ein bekannter Chunk bleibt bei der Version, mit der er entstanden ist; neue bekommen die aktuelle (D4)
-      const version = this.world.generatedVersion(cx, cz) ?? GENERATOR_VERSION;
-      chunk.genVersion = version;
-      this.stats.generating++;
-      const { sizeX, sizeZ } = topology();
-      this.pool.submit({ type: 'gen', seed: this.seed, cx, cz, version, sizeX, sizeZ }, [], (data) => {
-        this.stats.generating--;
-        if (this.world.chunks.get(key) !== chunk) return; // inzwischen entladen
-        if (data.error) {
-          this.retryGen(chunk);
-          return;
-        }
-        chunk.blocks = data.blocks;
-        chunk.state = 'ready';
-        chunk.dirty = true;
-        chunk.lightDirty = true;
-        this.world.markGenerated(cx, cz, version);
-      });
+      if (stored) {
+        this.restoring++;
+        this.world.restoreStored(chunk).then((ok) => {
+          this.restoring--;
+          if (this.world.chunks.get(key) !== chunk) return; // inzwischen entladen
+          if (!ok) this.generate(chunk); // Lesen fehlgeschlagen: wie ein neuer Chunk erzeugen
+        });
+        continue;
+      }
+      this.generate(chunk);
     }
+  }
+
+  /** Erzeugt einen Chunk im Worker. Ein bekannter Chunk bleibt bei der Version, mit der er entstanden ist (D4). */
+  private generate(chunk: Chunk) {
+    const { cx, cz } = chunk;
+    const key = chunkKey(cx, cz);
+    const version = this.world.generatedVersion(cx, cz) ?? GENERATOR_VERSION;
+    chunk.genVersion = version;
+    this.stats.generating++;
+    const { sizeX, sizeZ } = topology();
+    this.pool.submit({ type: 'gen', seed: this.seed, cx, cz, version, sizeX, sizeZ }, [], (data) => {
+      this.stats.generating--;
+      if (this.world.chunks.get(key) !== chunk) return; // inzwischen entladen
+      if (data.error) {
+        this.retryGen(chunk);
+        return;
+      }
+      chunk.blocks = data.blocks;
+      chunk.state = 'ready';
+      chunk.dirty = true;
+      chunk.lightDirty = true;
+      this.world.markGenerated(cx, cz, version);
+    });
   }
 
   /**

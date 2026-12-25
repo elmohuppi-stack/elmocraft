@@ -22,25 +22,29 @@ export class WorldPersistence {
     readonly worldId: string,
     private readonly generatorVersion: number,
     private readonly identity: { seed: string; name: string } = { seed: worldId, name: worldId },
-  ) {}
+  ) {
+    // Chunks, die nur auf dem Datenträger liegen, werden beim Betreten einzeln gelesen
+    this.world.setDiskLoader(async (cx, cz) => {
+      const stored = await this.store.readChunk(this.worldId, cx, cz);
+      return stored ? decodeChunk(stored.data) : null;
+    });
+  }
 
   /**
-   * Lädt Metadaten und veränderte Chunks. null, wenn die Welt noch nicht gespeichert wurde.
+   * Lädt Metadaten und die Liste der veränderten Chunks. null, wenn die Welt noch nicht gespeichert wurde.
+   * Die Daten der Chunks bleiben auf dem Datenträger und werden erst beim Betreten gelesen (Speicher begrenzen).
    * Der Weltumfang wird vor den Chunks gesetzt, weil die Schlüssel der Chunks davon abhängen.
    */
   async load(): Promise<WorldMeta | null> {
-    const [meta, chunks, generated] = await Promise.all([
-      this.store.readMeta(this.worldId), this.store.readChunks(this.worldId), this.store.readGenerated(this.worldId),
+    const [meta, keys, generated] = await Promise.all([
+      this.store.readMeta(this.worldId), this.store.readChunkKeys(this.worldId), this.store.readGenerated(this.worldId),
     ]);
     // Gespeicherte Welt: ihr Umfang. Neue Welt: die Größe, die beim Start gewählt wurde (Standard: 2²²)
     if (meta) configureWorld(meta.topology ? new Torus(meta.topology.sizeX, meta.topology.sizeZ) : new Torus(WORLD_BLOCKS, WORLD_BLOCKS));
     // Zufallsfolge der Welt: gespeicherter Zustand, sonst aus dem Seed (Phase 1c)
     worldRng.state = meta?.rngState ?? seedToNumber(this.identity.seed);
     this.world.loadGenerated(generated);
-    for (const { cx, cz, data } of chunks) {
-      const d = decodeChunk(data);
-      if (d) this.world.putSaved(cx, cz, d.blocks, d.entities, false, d.placed, d.states);
-    }
+    this.world.markOnDisk(keys);
     // Zwischenspeicher vom Verlassen der Seite ist neuer als die Datenbank: einspielen und erneut sichern
     for (const p of readPending(this.worldId)) this.world.putSaved(p.cx, p.cz, p.blocks, p.entities, true, p.placed, p.states);
     // Spielerstand vom Verlassen der Seite ist neuer als der gespeicherte
@@ -87,6 +91,7 @@ export class WorldPersistence {
     };
     try {
       await this.store.write(this.worldId, meta, chunks, generated);
+      this.world.releaseWritten(records);
       clearPending(this.worldId);
     } catch (e) {
       this.world.markUnsaved(records);
