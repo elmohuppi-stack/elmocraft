@@ -20,6 +20,17 @@ pub extern "C" fn kern_cube_new(value: u32) -> *mut Cube {
     Box::into_raw(Box::new(Cube::filled(value)))
 }
 
+/// Würfel aus 32³ Zellwerten (je vier Bytes, niedrigstes zuerst).
+///
+/// # Safety
+/// `ptr` zeigt auf 4 · 32³ lesbare Bytes.
+#[no_mangle]
+pub unsafe extern "C" fn kern_cube_from_cells(ptr: *const u8) -> *mut Cube {
+    let b = std::slice::from_raw_parts(ptr, CELLS * 4);
+    let cell = |i: usize| u32::from_le_bytes([b[4 * i], b[4 * i + 1], b[4 * i + 2], b[4 * i + 3]]);
+    Box::into_raw(Box::new(Cube::from_cells(cell)))
+}
+
 /// # Safety
 /// `cube` stammt aus `kern_cube_new` oder `kern_cube_decode` und wird danach nicht mehr benutzt.
 #[no_mangle]

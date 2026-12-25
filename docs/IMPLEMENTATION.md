@@ -173,7 +173,7 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 
 ## Speicherung (`persistence/`)
 
-- **Ablage:** IndexedDB, Datenbank `voxel-worlds` mit zwei Ablagen: `worlds` (Metadaten je Welt) und `chunks` (ein Datensatz je Chunk, Index nach Welt). Metadaten und Chunks werden in einer Transaktion geschrieben. Ohne IndexedDB läuft das Spiel mit einer reinen Speicher-Ablage weiter und meldet das.
+- **Ablage:** IndexedDB, Datenbank `voxel-worlds-2`. Die Chunks liegen in **Würfeln zu 32³** (Ablage `cubes`, Kodierung im Rust-Kern, Block-Palette mit Schlüsseln wie `voxel:stone`). Das Spiel arbeitet noch mit Säulen von 16 × 16 × 256; `src/persistence/cubeStorage.ts` rechnet um, ein Würfel enthält vier Säulenstücke. `columns` merkt sich die gespeicherten Säulen, `regions` den Zeitstempel je 512 × 512 Blöcke, `anomalies` ist reserviert (E4). Alles wird in einer Transaktion geschrieben. Die frühere Datenbank `voxel-worlds` wird nicht gelesen und nicht gelöscht (R4). Ohne IndexedDB oder Kern läuft das Spiel mit einer reinen Speicher-Ablage weiter und meldet das. Gemessen am 25.12. in Node: eine Säule speichern etwa 9 ms, laden 3 ms; vier Säulen belegen rund 14 KB statt 512 KB.
 - **Welt-Kennung:** der Seed. Eine Welt je Seed.
 - **Format:** Blöcke werden über eine Palette mit Schlüsseln gespeichert (`voxel:stone`), nicht über die Enum-Zahlen. Umsortieren im Code oder neue Blöcke ändern alte Spielstände nicht. Unbekannte Blöcke werden zu Luft, unbekannte Items entfallen; beides wird gezählt. Block-Entities (Truhe, Ofen) liegen als Liste mit Zellenindex. `CHUNK_FORMAT` wird bei Änderungen am Aufbau erhöht.
 - **Was gespeichert wird:** nur veränderte Chunks (`Chunk.modified`). Unveränderte Chunks entstehen beim Laden neu. Dazu die Metadaten: Generatorversion, Tageszeit und der Spielerstand (x/z, Blickrichtung, Gesundheit, Hunger, 36 Inventarplätze).
@@ -286,7 +286,7 @@ Entscheidungen: Gold hat vorerst keine Verwendung außer als Barren; eine Verwen
 - Mesher mit Licht: unterschiedliches Licht trennt Flächen, Fackeln als gekreuzte Flächen im transparenten Mesh, Stein neben Fackel bleibt sichtbar.
 - Block-Entities: Ofen-Schmelzen und Brennstoff, Ausgabegrenze, Entity bleibt mit verändertem Chunk erhalten, Blockwechsel entfernt Entity.
 - Spawn: offener Boden, Laub und Holz als Untergrund, Wasser, Sperrbereich um den Spieler, nicht geladene Felder.
-- Speicherung: Codec-Roundtrip mit Palette und Block-Entities, unbekannte Blöcke und Items, Format-Prüfung; nur veränderte Chunks werden geschrieben, Wiederholung nach fehlgeschlagenem Schreiben, Wiederherstellung nach Neuladen. IndexedDB selbst wird nicht im Test geprüft, sondern im Browser.
+- Speicherung: Codec-Roundtrip mit Palette und Block-Entities, unbekannte Blöcke und Items, Format-Prüfung; nur veränderte Chunks werden geschrieben, Wiederholung nach fehlgeschlagenem Schreiben, Wiederherstellung nach Neuladen. Die Umrechnung in Würfel prüft `tests/persistence/cube-storage.test.ts`; IndexedDB selbst nur die Browsertests.
 
 Ausgeführt mit `npm test`.
 

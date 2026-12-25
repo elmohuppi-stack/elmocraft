@@ -112,19 +112,38 @@ impl Cube {
     }
 
     /// Palette in der Reihenfolge des ersten Vorkommens und die Indizes dazu.
-    fn canonical(&self) -> (Vec<u32>, Vec<u16>) {
+    fn palettize(value: impl Fn(usize) -> u32) -> (Vec<u32>, Vec<u16>) {
         let mut palette = Vec::new();
         let mut seen = std::collections::BTreeMap::new();
+        // Meist folgt derselbe Wert noch einmal: dann ohne Suche
+        let mut last: Option<(u32, u16)> = None;
         let ids = (0..CELLS)
             .map(|i| {
-                let v = self.get_at(i);
-                *seen.entry(v).or_insert_with(|| {
+                let v = value(i);
+                if let Some((w, k)) = last {
+                    if w == v {
+                        return k;
+                    }
+                }
+                let k = *seen.entry(v).or_insert_with(|| {
                     palette.push(v);
                     (palette.len() - 1) as u16
-                })
+                });
+                last = Some((v, k));
+                k
             })
             .collect();
         (palette, ids)
+    }
+
+    fn canonical(&self) -> (Vec<u32>, Vec<u16>) {
+        Cube::palettize(|i| self.get_at(i))
+    }
+
+    /// Würfel aus allen 32³ Zellwerten auf einmal.
+    pub fn from_cells(cells: impl Fn(usize) -> u32) -> Self {
+        let (p, ids) = Cube::palettize(cells);
+        Cube::from_parts(p, ids)
     }
 
     fn from_parts(palette: Vec<u32>, ids: Vec<u16>) -> Self {

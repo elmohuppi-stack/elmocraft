@@ -78,10 +78,10 @@ describe('B10: Bewegliches übersteht das Neuladen', () => {
     const running = a.persistence.save(PLAYER, 0);
     await new Promise((r) => setTimeout(r)); // Schreiben hängt am Gate
     a.persistence.backupSync(PLAYER); // Seite wird verlassen
-    const pending = localStorage.getItem('elmo.pending.b10');
+    const pending = localStorage.getItem('elmo2.pending.b10');
     expect(pending).not.toBeNull();
     release();
     await running;
-    expect(localStorage.getItem('elmo.pending.b10')).toBe(pending);
+    expect(localStorage.getItem('elmo2.pending.b10')).toBe(pending);
   });
 });
