@@ -242,7 +242,7 @@ Wiederholen mit `npm run r5` (`scripts/r5.mjs`, `scripts/r5/main.ts`). Gleiches 
 | Block- und Lichtdaten (gleichförmige Stücke ohne Speicher) | 11 / 30 MB | 13 / 37 MB | 27 / 75 MB |
 | Geometrie | 31 / 90 MB | 31 / 88 MB | 32 / 93 MB |
 
-- **Empfehlung: 32³.** Rund ein Fünftel der Draw Calls, weniger Arbeit auf dem Hauptthread, und der Chunk-Schlüssel passt in eine JavaScript-Zahl (RICHTUNG.md). Dafür dauert das Neu-Meshen nach einer Änderung länger (im Worker unkritisch) und die Daten brauchen rund ein Fünftel mehr Speicher. Die Entscheidung ist offen.
+- **Empfehlung: 32³.** Rund ein Fünftel der Draw Calls, weniger Arbeit auf dem Hauptthread, und der Chunk-Schlüssel passt in eine JavaScript-Zahl (RICHTUNG.md). Dafür dauert das Neu-Meshen nach einer Änderung länger (im Worker unkritisch) und die Daten brauchen rund ein Fünftel mehr Speicher. **Entschieden (25.12.): vorläufig 32³**, vom Projektleiter. Offen bleibt das Licht: Vor 2c wird es je Würfel gemessen, und die Größe kann sich dann noch ändern.
 - **Nicht gemessen:** Licht je Würfel (die Regel aus E11 ist noch nicht gebaut; ein 32er-Würfel hat achtmal so viele Zellen), Rust statt TypeScript, Gelände mit Höhlen und schwebenden Inseln, Verdeckung.
 
 ### Langzeittest
