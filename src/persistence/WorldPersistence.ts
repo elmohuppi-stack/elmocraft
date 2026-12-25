@@ -1,11 +1,11 @@
 import { configureWorld, Torus, WORLD_BLOCKS, world } from '../world/Torus';
 import type { GameMode } from '../core/GameMode';
-import type { World } from '../world/World';
+import type { SaveRecord, World } from '../world/World';
 import { worldRng } from '../core/Random';
 import { seedToNumber } from '../world/WorldSeed';
 import { decodeChunk, encodeChunk } from './chunkCodec';
-import { clearPending, readPending, readPendingPlayer, writePending, writePendingPlayer } from './PendingStore';
-import type { PlayerSave, SaveStore, StoredChunk, WorldMeta } from './SaveStore';
+import { clearPending, readPending, readPendingLoose, readPendingPlayer, writePending, writePendingLoose, writePendingPlayer } from './PendingStore';
+import type { LooseState, PlayerSave, SaveStore, StoredChunk, WorldMeta } from './SaveStore';
 
 /**
  * Verbindet eine Welt mit dem Speicher. Geladen werden alle veränderten Chunks (sie landen als
@@ -15,6 +15,14 @@ import type { PlayerSave, SaveStore, StoredChunk, WorldMeta } from './SaveStore'
 export class WorldPersistence {
   /** Schreibvorgänge laufen nacheinander, damit sich Speicherstände nicht überholen. */
   private queue: Promise<void> = Promise.resolve();
+  /** Liefert fallende Blöcke und Gegenstände. Wird im selben Moment gelesen wie die Chunks, damit beides zusammenpasst. */
+  looseProvider: (() => LooseState) | null = null;
+  /** Zwischengespeichertes Bewegliches einer Welt, die noch keine Metadaten hat (sofort wieder verlassen). */
+  orphanedLoose: LooseState | null = null;
+  /** Chunks, die gerade geschrieben werden. Der Zwischenspeicher muss sie enthalten, falls das Schreiben abbricht. */
+  private writing: SaveRecord[] = [];
+  /** Zählt die Zwischenspeicherungen: ein älterer Schreibvorgang darf einen neueren Zwischenstand nicht löschen. */
+  private backups = 0;
 
   constructor(
     private readonly world: World,
@@ -26,7 +34,10 @@ export class WorldPersistence {
     // Chunks, die nur auf dem Datenträger liegen, werden beim Betreten einzeln gelesen
     this.world.setDiskLoader(async (cx, cz) => {
       const stored = await this.store.readChunk(this.worldId, cx, cz);
-      return stored ? decodeChunk(stored.data) : null;
+      if (!stored) return null;
+      const decoded = decodeChunk(stored.data);
+      if (!decoded) throw new Error(`Unbekanntes Chunk-Format ${stored.data.format} oder falsche Größe`);
+      return { ...decoded, incomplete: decoded.dropped > 0 };
     });
   }
 
@@ -49,9 +60,13 @@ export class WorldPersistence {
     for (const p of readPending(this.worldId)) this.world.putSaved(p.cx, p.cz, p.blocks, p.entities, true, p.placed, p.states);
     // Spielerstand vom Verlassen der Seite ist neuer als der gespeicherte
     const pendingPlayer = readPendingPlayer(this.worldId);
+    const pendingLoose = readPendingLoose(this.worldId);
     // Ohne gespeicherte Metadaten bleibt die Welt neu, damit der gewählte Modus gilt.
-    if (pendingPlayer && meta) return { ...meta, player: pendingPlayer };
-    return meta;
+    if (!meta) {
+      this.orphanedLoose = pendingLoose;
+      return null;
+    }
+    return { ...meta, ...(pendingPlayer && { player: pendingPlayer }), ...(pendingLoose && { loose: pendingLoose }) };
   }
 
   /**
@@ -59,11 +74,16 @@ export class WorldPersistence {
    * Die Chunks bleiben als ungespeichert markiert, damit der normale Speicherweg sie ebenfalls schreibt.
    */
   backupSync(player: PlayerSave | null): void {
+    this.backups++;
     if (player) writePendingPlayer(this.worldId, player);
-    const records = this.world.collectDirty();
-    if (records.length === 0) return;
-    writePending(this.worldId, records);
-    this.world.markUnsaved(records);
+    if (this.looseProvider) writePendingLoose(this.worldId, this.looseProvider());
+    const fresh = this.world.collectDirty();
+    // Laufende Schreibvorgänge brechen beim Entladen ab: ihre Chunks gehören mit in den Zwischenspeicher
+    const byKey = new Map(this.writing.map((r) => [`${r.cx},${r.cz}`, r]));
+    for (const r of fresh) byKey.set(`${r.cx},${r.cz}`, r);
+    if (byKey.size === 0) return;
+    writePending(this.worldId, [...byKey.values()]);
+    this.world.markUnsaved(fresh);
   }
 
   /** Speichert alle seit dem letzten Mal veränderten Chunks und den Spielerstand. */
@@ -76,6 +96,9 @@ export class WorldPersistence {
   private async write(player: PlayerSave | null, dayTime: number, gameMode: GameMode): Promise<void> {
     const records = this.world.collectDirty();
     const generated = this.world.collectGenerated();
+    const loose = this.looseProvider?.();
+    const backupsBefore = this.backups;
+    this.writing = records;
     // Kodieren, bevor der nächste Frame die Arrays ändern kann
     const chunks: StoredChunk[] = records.map((r) => ({ cx: r.cx, cz: r.cz, data: encodeChunk(r.blocks, r.entities, r.placed, r.states) }));
     const meta: WorldMeta = {
@@ -88,15 +111,18 @@ export class WorldPersistence {
       gameMode,
       topology: { sizeX: world().sizeX, sizeZ: world().sizeZ },
       rngState: worldRng.state,
+      ...(loose && { loose }),
     };
     try {
       await this.store.write(this.worldId, meta, chunks, generated);
       this.world.releaseWritten(records);
-      clearPending(this.worldId);
+      if (this.backups === backupsBefore) clearPending(this.worldId);
     } catch (e) {
       this.world.markUnsaved(records);
       this.world.markGeneratedUnsaved(generated);
       throw e;
+    } finally {
+      this.writing = [];
     }
   }
 }

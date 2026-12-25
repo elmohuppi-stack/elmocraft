@@ -18,6 +18,30 @@ export interface PlayerSave {
   armor?: (ItemStack | null)[];
 }
 
+/** Ein Block im freien Fall. `block` ist der Schlüssel wie in der Chunk-Palette. */
+export interface SavedFalling {
+  block: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Ein Gegenstand, der in der Welt liegt. */
+export interface SavedDrop {
+  stack: ItemStack;
+  x: number;
+  y: number;
+  z: number;
+  /** Sekunden seit dem Fallenlassen (für das Verschwinden). */
+  age: number;
+}
+
+/** Bewegliches in der Welt, das beim Neuladen nicht verschwinden darf (B10). */
+export interface LooseState {
+  falling: SavedFalling[];
+  drops: SavedDrop[];
+}
+
 /** Metadaten einer Welt. Sie stehen zusammen mit den Chunks in einer Transaktion. */
 export interface WorldMeta {
   /** Seed der Welt. Fehlt in älteren Spielständen: dann ist die Welt-ID der Seed (gleiches Gelände wie früher). */
@@ -31,6 +55,8 @@ export interface WorldMeta {
   player: PlayerSave | null;
   /** Zustand der Zufallsquelle der Welt (Phase 1c). Fehlt in älteren Ständen: dann aus dem Seed. */
   rngState?: number;
+  /** Fallende Blöcke und liegende Gegenstände; fehlt in älteren Ständen. */
+  loose?: LooseState;
   /** Spielmodus der Welt; fehlt bei älteren Speicherständen (dann Überleben). */
   gameMode?: GameMode;
   /**

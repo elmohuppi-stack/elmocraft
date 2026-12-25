@@ -5,6 +5,9 @@ import { BlockType } from '../blocks/BlockTypes';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import type { World } from '../world/World';
 import { nextEntityId } from './EntityIds';
+import { blockKey } from '../blocks/BlockRegistry';
+import { blockIdForKey } from '../persistence/chunkCodec';
+import type { SavedFalling } from '../persistence/SaveStore';
 
 /** Sekunden, die ein Block braucht, um eine Zelle tiefer zu fallen. */
 export const FALL_STEP = 0.07;
@@ -78,6 +81,18 @@ export class FallingBlocks {
     }
   }
 
+  /** Stand zum Speichern (B10). */
+  snapshot(): SavedFalling[] {
+    return this.items.map((f) => ({ block: blockKey(f.blockId), x: f.x, y: f.y, z: f.z }));
+  }
+
+  restore(saved: SavedFalling[]): void {
+    for (const s of saved) {
+      const id = blockIdForKey(s.block);
+      if (id !== undefined) this.spawn(id, s.x, s.y, s.z);
+    }
+  }
+
   /** Entfernt alle fallenden Blöcke aus der Szene. */
   clear(): void {
     for (const f of this.items) if (f.mesh && this.scene) this.scene.remove(f.mesh);
@@ -87,7 +102,7 @@ export class FallingBlocks {
   /** Nur ein fertig erzeugter Chunk zählt. Ein Chunk im Aufbau hat noch keine Blöcke. */
   private hasChunk(x: number, z: number): boolean {
     const c = this.world.getChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
-    return !!c && c.state === 'ready' && !!c.blocks;
+    return !!c && c.state === 'ready' && !!c.blocks && !c.locked;
   }
 
   /** Darf der Block eine Zelle tiefer fallen? Ja über Luft und Wasser, nein auf massivem Block oder am Boden. */

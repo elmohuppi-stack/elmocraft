@@ -19,7 +19,7 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 
 | Bereich | Inhalt | Stand 25.12.2026 |
 | --- | --- | --- |
-| 0 | Fehlerbehebung | B1 bis B8 erledigt. Neu: B9 bis B12, darunter zwei Wege zu Datenverlust (K14). |
+| 0 | Fehlerbehebung | B1 bis B12 erledigt (B9 bis B12 am 25.12., K14). |
 | 1 | Entscheidungen und Doku | D1 bis D8 zum größten Teil entschieden. Doku teilweise veraltet, siehe „Ist-Stand“. |
 | 2 | Release `Prototyp-01` | Tests laufen in der Pipeline. Git-Tag `Prototyp-01` gesetzt (auf `main`, Commit `b84be4e`). Offen: Browsertest mit Maus, Messung, Balancing. Der Tag markiert den Stand, nicht die Abnahme der Phase. |
 | 3 | Engine-Fundament | Durch RICHTUNG ersetzt. Fehlende Punkte kommen als Schritt 1c. |
@@ -79,7 +79,7 @@ Schweregrad: **hoch** = blockiert den nächsten großen Schritt oder täuscht de
 - Das Konzept (2.1, 3.3) verlangt aber eine erkundbare Welt mit Ortskenntnis. Fortbewegung steht in RICHTUNG nur als offene Frage.
 - *Vorschlag:* Einen Richtwert für typische Welten festlegen, bevor Schritt 1b als Abnahme gilt (E5). Als Empfehlung: 20 000 bis 200 000 Blöcke je Richtung, also etwa 1 bis 11 Stunden zu Fuß. Die Obergrenze 2²² bleibt. Dazu gehört die Frage nach Fortbewegung.
 
-**K7 Das Mathematik-Verbot greift zu eng (mittel).**
+**K7 Das Mathematik-Verbot greift zu eng (mittel).** *Stand 25.12.: die Prüfung folgt dem Importgraphen des Generators; für `kern/src` gibt es noch keine.*
 - `tests/world/golden.test.ts` prüft nur fünf feste Dateien. Abhängigkeiten wie `Torus.ts` werden nicht geprüft. Die Liste sollte aus dem Importgraphen des Generators kommen.
 - Ab Schritt 2 wird der Kern in Rust geschrieben. Das Verbot für `sin`, `cos`, `powf` und Ähnliches gilt dort ebenfalls, und es gibt dafür keinen Test.
 - *Vorschlag:* Prüfung aus dem Importgraphen; ab Schritt 2 eine Prüfung im Kern (`kern/src`).
@@ -89,13 +89,13 @@ Schweregrad: **hoch** = blockiert den nächsten großen Schritt oder täuscht de
 - Ob das die Bildrate heute kostet, ist nicht gemessen. Das Abnahmekriterium „keine Frames über 33 ms bei Sichtweite 10“ ist nicht geprüft.
 - *Vorschlag:* erst messen (E7). Zeigt die Messung über 33 ms, wird die Verlagerung vorgezogen.
 
-**K9 Die Tests prüfen nicht das, was ausgeliefert wird (mittel).**
+**K9 Die Tests prüfen nicht das, was ausgeliefert wird (mittel).** *Stand 25.12.: Browsertests laufen gegen den Build, `tsc` läuft in der CI. Der Maus-Test fehlt.*
 - `playwright.config.ts` startet `npx vite`, also den Dev-Server. Der Produktions-Build wird nicht getestet, und B7 (kein `window.game` im Build) ebenso wenig.
 - Der Testjob führt kein `tsc --noEmit` aus. `npm test` ist Vitest. Ob der externe Deploy-Workflow (`elmohuppi-stack/deploy-workflow`, auf einen SHA gepinnt) den Build startet, steht nicht in diesem Repo.
 - Ein Push auf `main` geht nach den Tests direkt live. Der Test mit echter Maus (Phase 2) fehlt.
 - *Vorschlag:* Browsertests gegen `vite build` und `vite preview`; `tsc --noEmit` in den Testjob; Maus-Test als manueller Schritt dokumentieren.
 
-**K10 Die eingecheckte `.wasm` wird nicht geprüft (niedrig bis mittel).**
+**K10 Die eingecheckte `.wasm` wird nicht geprüft (niedrig bis mittel).** *Stand 25.12.: `cargo test` prüft den Quelltext und Vitest die eingecheckte `.wasm` gegen dieselbe `golden.txt`.*
 - `public/kern/elmo_kern.wasm` liegt im Repo, wird aber vom Spiel nicht geladen. Kein Schritt prüft, dass die Binärdatei zum Quelltext in `kern/` passt.
 - *Folge:* Beim nächsten Kern-Commit kann die Datei auseinanderlaufen, ohne dass es auffällt.
 - *Vorschlag:* CI baut neu und vergleicht, oder die Datei wird im CI erzeugt. Sobald der Kern im Spiel hängt (E1), ist das Pflicht.
@@ -121,7 +121,7 @@ Schweregrad: **hoch** = blockiert den nächsten großen Schritt oder täuscht de
 
 Die Punkte mit „nachgestellt“ oder „gemessen“ wurden mit Skripten außerhalb des Repos geprüft, die übrigen durch Lesen des Codes. Die Skripte sind keine Regressionstests; die entstehen mit der Behebung.
 
-**K14 Gespeichertes kann verloren gehen (hoch, nachgestellt).** Widerspricht R9.
+**K14 Gespeichertes kann verloren gehen (hoch, nachgestellt).** Widerspricht R9. *Stand 25.12.: behoben, siehe B9 bis B11.*
 - *Lesefehler:* Lässt sich ein gespeicherter Chunk nicht lesen, erzeugt `ChunkManager.submitGenJobs` ihn neu. Die nächste Änderung überschreibt den alten Stand (0 von 10 Blöcken übrig). Ein unbekanntes Chunk-Format nimmt denselben Weg; beim Formatwechsel in Schritt 2 träfe das jeden alten Chunk.
 - *Einsturz:* Fallende Blöcke sind aus dem Gitter entfernt und werden nicht gespeichert (29 von 29 nach dem Neuladen weg). Items in der Welt werden laut Code ebenfalls nicht gespeichert.
 - *Fehlender Schutz:* keine Sperre gegen zwei Tabs mit derselben Welt, kein `navigator.storage.persist()`, kein Export.
@@ -171,7 +171,7 @@ Die Punkte mit „nachgestellt“ oder „gemessen“ wurden mit Skripten außer
 - Das Konzept (11.1) verlangt früh eine kleine geschlossene Welt mit Gebirge, Fluss, Höhlen, Basis und Fernsicht. RICHTUNG baut Schicht für Schicht.
 - *Vorschlag:* Meilenstein „Kleine Welt“ nach Schritt 4, siehe Reihenfolge.
 
-**K25 Die Tests laufen teils gegen das Falsche oder gar nicht (mittel, nachgestellt).** Ergänzt K9 und K10.
+**K25 Die Tests laufen teils gegen das Falsche oder gar nicht (mittel, nachgestellt).** Ergänzt K9 und K10. *Stand 25.12.: behoben, siehe B12.*
 - `reuseExistingServer: true`: Belegt ein anderes Projekt Port 5173, prüft Playwright dessen App.
 - `cargo test` und `e2e/abnahme-1c.e2e.ts` laufen nicht in der CI.
 - *Vorschlag:* B12.
@@ -180,7 +180,7 @@ Die Punkte mit „nachgestellt“ oder „gemessen“ wurden mit Skripten außer
 
 ## Vorgeschlagene Reihenfolge
 
-Stand 25.12., vom Projektleiter bestätigt. Offen sind noch E7 (wartet auf die Messung in Punkt 2) und E8. Bereits erledigt: Schritt 0 (Kern im Worker, `e2e/kern.e2e.ts`), Schritt 1c bis auf die Reste in Punkt 2, Tag `Prototyp-01`.
+Stand 25.12., vom Projektleiter bestätigt. Offen ist noch E7 (wartet auf die Messung in Punkt 2). Punkt 1 ist erledigt. Bereits erledigt: Schritt 0 (Kern im Worker, `e2e/kern.e2e.ts`), Schritt 1c bis auf die Reste in Punkt 2, Tag `Prototyp-01`.
 
 | Nr. | Inhalt | Abnahme |
 | --- | --- | --- |
@@ -209,7 +209,7 @@ Stand 25.12., vom Projektleiter bestätigt. Offen sind noch E7 (wartet auf die M
 | E5 | Größe typischer Welten? | **Entschieden (25.12.), wie empfohlen.** Wunsch des Projektleiters: ein paar Millionen Blöcke (R6). Empfehlung: dabei bleiben und die Makrokarte in zwei Stufen rechnen (K22): grob für die ganze Welt, fein je Region. Der Kartenprototyp beginnt mit 65 536 Blöcken und muss danach 2²² bestehen. Dazu gehört die Frage nach schneller Fortbewegung (K6). |
 | E6 | Design-Note für Generator v7 mit Fenstern und Form-Kompatibilität vor Schritt 3? | **Entschieden (25.12.), wie empfohlen.** Ja, als Ergebnis des 2D-Kartenprototyps vor Schritt 2 (K4, K5, K22). Sie klärt auch, wie die feine Stufe an Regionsgrenzen zur groben passt. |
 | E7 | Fernsicht und Licht vorziehen? | **Offen.** Nach der Messung auf dem M2 entscheiden (K8, K15). |
-| E8 | Kommt `docs/minecraft-kritik-und-ideen.md` ins Repo? | **Offen.** Entscheidung des Projektleiters. |
+| E8 | Kommt `docs/minecraft-kritik-und-ideen.md` ins Repo? | **Entschieden (25.12.): ja.** Liegt im Repo, als Eingang ohne Verbindlichkeit (K13). |
 | E9 | Wo liegen die Weltdaten nach dem Rust-Umbau? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: in einer WASM-Instanz auf dem Hauptthread, die Worker bekommen wie heute Kopien. Kein geteilter Speicher, keine COOP/COEP-Header (K16). Blockiert 2a. |
 | E10 | Gilt ortsabhängige Schwerkraft auch für Statik und Wasser? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: nein, nur für Spieler, Kreaturen und Items. Statik und Wasser behalten ein festes „unten“ (K23). |
 | E11 | Woher kommt das Himmelslicht in Würfel-Chunks? | **Entschieden (25.12.), wie empfohlen.** Betrifft nur das Licht, nicht die Form der Welt: Die Chunks bleiben Würfel, ohne Maximalhöhe und mit beliebig vielen Ebenen übereinander. Empfehlung: Schatten von oben wirken nur über eine begrenzte Entfernung und verblassen. Dann hängt das Licht nur von nahen Würfeln ab, und unter hohen Inseln wird es nicht stockdunkel (K21). Blockiert 2a und 2c. |
@@ -234,12 +234,12 @@ Ziel: Nichts Neues, nur Korrektheit. B1 und B2 ändern die erzeugte Welt und bra
 | B6 | Hängender Worker | erledigt: Fehler gehen an alle offenen Aufträge, zweiter Versuch, danach Hauptthread |
 | B7 | Debug-Zugriff im Produktiv-Build | erledigt, siehe K9 zur Testabdeckung |
 | B8 | Zu schwaches Werkzeug ohne Rückmeldung | erledigt, Test in `tests/gameplay/tool-hint.test.ts` |
-| B9 | Lesefehler oder unbekanntes Format überschreibt gespeicherte Chunks (K14) | **offen**, zuerst: Chunk sperren und erneut lesen, nie neu erzeugen und speichern |
-| B10 | Fallende Blöcke und Items in der Welt werden nicht gespeichert (K14) | **offen** |
-| B11 | Kein Schutz vor zwei Tabs und vor Löschen durch den Browser, kein Export (K14) | **offen** |
-| B12 | Browsertests können eine fremde App prüfen; `cargo test` und Abnahme 1c fehlen in der CI (K25) | **offen** |
+| B9 | Lesefehler oder unbekanntes Format überschreibt gespeicherte Chunks (K14) | erledigt: dreimal lesen, sonst Chunk sperren (angezeigt, nie verändert oder gespeichert). `tests/persistence/unreadable.test.ts` |
+| B10 | Fallende Blöcke und Items in der Welt werden nicht gespeichert (K14) | erledigt: stehen im Spielstand (`loose`), auch Craftingraster und Mauszeiger. `tests/persistence/loose.test.ts` |
+| B11 | Kein Schutz vor zwei Tabs und vor Löschen durch den Browser, kein Export (K14) | erledigt: Web-Lock je Welt, `navigator.storage.persist()`, Export und Import im Menü „Welten“. `e2e/datenschutz.e2e.ts` |
+| B12 | Browsertests können eine fremde App prüfen; `cargo test` und Abnahme 1c fehlen in der CI (K25) | erledigt: Tests gegen den Build (Modus `e2e`) auf eigenem Port; CI mit Typecheck, `cargo test`, Abnahme 1c |
 
-Abnahme Phase 0: Die Math-Prüfung gilt für alle Generator-Dateien (K7, offen). Der Persistenz-Browsertest läuft ohne `test.fail`. Die Browsertests laufen in der Pipeline, aber gegen den Dev-Server (K9).
+Abnahme Phase 0: Die Math-Prüfung gilt für alle Generator-Dateien (K7, erledigt). Der Persistenz-Browsertest läuft ohne `test.fail`. Die Browsertests laufen in der Pipeline, aber gegen den Dev-Server (K9).
 
 **Offen bei D4:** Die Fernsicht (`FarTerrain`) nutzt immer die aktuelle Version. Sobald eine künftige Version Gelände ändert, passen Fernsicht und alte Chunks nicht mehr zusammen. Lösung dann: Fernsicht ebenfalls nach Version pro Stück.
 
@@ -314,7 +314,7 @@ Nicht eingeplant, aber die Roadmap hält die Türen offen:
 
 ## Kritische Abhängigkeiten
 
-- B9 (Lesefehler) vor jedem Formatwechsel, also vor 2a.
+- B9 (Lesefehler): erledigt, gilt auch für den Formatwechsel in 2a.
 - Messung auf dem M2 (K15) vor Schritt 2. Ohne sie ist „Bildrate wie heute“ nicht prüfbar.
 - E9 und E11 vor 2a, weil sie Datenmodell und Format bestimmen. E4 ist entschieden und fließt in 2a ein.
 - E5 (Weltgröße) vor dem Kartenprototyp, der Prototyp (E6) vor Schritt 2 und 3, mit Form-Kompatibilität (K5).

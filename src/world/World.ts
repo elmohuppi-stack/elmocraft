@@ -35,7 +35,12 @@ export interface DiskChunk {
   entities: Map<number, BlockEntity>;
   placed: Set<number>;
   states: Uint8Array | null;
+  /** Unbekannte Blöcke oder Items im Stand: erneutes Speichern würde sie verlieren. */
+  incomplete?: boolean;
 }
+
+/** So oft wird ein gespeicherter Chunk gelesen, bevor er gesperrt wird. */
+const READ_ATTEMPTS = 3;
 
 /** Reine Blockdaten-Sicht auf die geladenen Chunks. */
 export class World {
@@ -51,6 +56,8 @@ export class World {
   private inFlight = new Set<number>();
   private diskLoader: ((cx: number, cz: number) => Promise<DiskChunk | null>) | null = null;
   private commandListeners = new Set<CommandListener>();
+  /** Wird aufgerufen, wenn ein Chunk gesperrt wird, weil sein Stand nicht lesbar ist. */
+  onLocked: ((cx: number, cz: number) => void) | null = null;
   /** Welt-Index: Generatorversion je Chunk, sobald er zum ersten Mal erzeugt wurde (D4). */
   private generated = new Map<number, number>();
   /** Neue Einträge des Index, die noch nicht gespeichert sind. */
@@ -104,26 +111,43 @@ export class World {
 
   /**
    * Stellt einen früher veränderten Chunk wieder her: zuerst aus dem Speicher, sonst vom Datenträger.
-   * false, wenn es keinen Stand gibt oder das Lesen fehlschlägt; dann muss der Aufrufer neu erzeugen.
+   * false, wenn es nichts wiederherzustellen gibt; dann erzeugt der Aufrufer das Gelände neu.
+   * Lässt sich ein vorhandener Stand nicht lesen, wird der Chunk zusätzlich gesperrt (B9): das neu
+   * erzeugte Gelände darf den Stand nie überschreiben. Beim nächsten Laden wird erneut gelesen.
    */
   async restoreStored(c: Chunk): Promise<boolean> {
     if (this.takeSavedInto(c)) return true;
     const key = chunkKey(c.cx, c.cz);
     if (!this.onDisk.has(key) || !this.diskLoader) return false;
-    try {
-      const d = await this.diskLoader(c.cx, c.cz);
-      if (!d) return false;
-      c.blocks = d.blocks;
-      c.entities = d.entities;
-      c.placed = d.placed;
-      c.cellStates = d.states;
-      c.state = 'ready';
-      c.modified = true;
-      c.saveDirty = false; // der Stand auf dem Datenträger ist aktuell
-      return true;
-    } catch {
-      return false;
+    for (let attempt = 1; attempt <= READ_ATTEMPTS; attempt++) {
+      try {
+        const d = await this.diskLoader(c.cx, c.cz);
+        if (!d) return false;
+        c.blocks = d.blocks;
+        c.entities = d.entities;
+        c.placed = d.placed;
+        c.cellStates = d.states;
+        c.state = 'ready';
+        c.modified = true;
+        c.saveDirty = false; // der Stand auf dem Datenträger ist aktuell
+        if (d.incomplete) this.lock(c);
+        return true;
+      } catch (e) {
+        if (attempt === READ_ATTEMPTS) console.error(`Chunk ${c.cx},${c.cz} nicht lesbar`, e);
+      }
     }
+    this.lock(c);
+    return false;
+  }
+
+  private lock(c: Chunk): void {
+    c.locked = true;
+    this.onLocked?.(c.cx, c.cz);
+  }
+
+  /** Liegt die Stelle in einem gesperrten Chunk? */
+  isLocked(x: number, z: number): boolean {
+    return !!this.getChunk(Math.floor(wrapX(x) / CHUNK_SIZE), Math.floor(wrapZ(z) / CHUNK_SIZE))?.locked;
   }
 
   /** Nach erfolgreichem Schreiben: die Chunks liegen auf dem Datenträger und verlassen den Speicher. */
@@ -186,7 +210,7 @@ export class World {
   removeChunk(c: Chunk): void {
     const key = chunkKey(c.cx, c.cz);
     // Nur was noch nicht auf dem Datenträger steht, wandert in den Speicher; der Rest liegt schon dort
-    if (c.modified && c.blocks && (c.saveDirty || this.inFlight.has(key))) {
+    if (c.modified && !c.locked && c.blocks && (c.saveDirty || this.inFlight.has(key))) {
       this.saved.set(key, { cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, placed: c.placed, states: c.cellStates, dirty: c.saveDirty });
     }
     if (this.chunks.get(key) === c) this.chunks.delete(key);
@@ -199,7 +223,7 @@ export class World {
   collectDirty(): SaveRecord[] {
     const out: SaveRecord[] = [];
     for (const c of this.chunks.values()) {
-      if (!c.modified || !c.saveDirty || !c.blocks || c.state !== 'ready') continue;
+      if (c.locked || !c.modified || !c.saveDirty || !c.blocks || c.state !== 'ready') continue;
       out.push({ cx: c.cx, cz: c.cz, blocks: c.blocks, entities: c.entities, placed: c.placed, states: c.cellStates });
       c.saveDirty = false;
       this.inFlight.add(chunkKey(c.cx, c.cz));
@@ -231,7 +255,7 @@ export class World {
   /** Gibt es seit dem letzten Speichern Änderungen? Anders als `collectDirty` verändert das nichts. */
   hasDirty(): boolean {
     if (this.generatedPending.size > 0) return true;
-    for (const c of this.chunks.values()) if (c.modified && c.saveDirty && c.blocks && c.state === 'ready') return true;
+    for (const c of this.chunks.values()) if (!c.locked && c.modified && c.saveDirty && c.blocks && c.state === 'ready') return true;
     for (const e of this.saved.values()) if (e.dirty) return true;
     return false;
   }
@@ -273,7 +297,7 @@ export class World {
 
   /** Setzt oder löscht die Markierung „gesetzt“. Gameplay läuft über applyCommand, das macht es selbst. */
   markPlaced(x: number, y: number, z: number, on: boolean): void {
-    const loc = this.locate(x, y, z);
+    const loc = this.locateWritable(x, y, z);
     if (!loc) return;
     if (on) loc.chunk.placed.add(loc.index);
     else loc.chunk.placed.delete(loc.index);
@@ -287,7 +311,7 @@ export class World {
 
   /** Vorhandene Block-Entity zurückgeben oder eine neue derselben Art anlegen. */
   ensureEntity(x: number, y: number, z: number, kind: EntityKind): BlockEntity | undefined {
-    const loc = this.locate(x, y, z);
+    const loc = this.locateWritable(x, y, z);
     if (!loc) return undefined;
     let e = loc.chunk.entities.get(loc.index);
     if (!e) {
@@ -321,7 +345,7 @@ export class World {
         if (ok && cmd.entity) this.ensureEntity(cmd.x, cmd.y, cmd.z, cmd.entity);
         break;
       case 'setSlot': {
-        const e = this.entityAt(cmd.x, cmd.y, cmd.z);
+        const e = this.isLocked(cmd.x, cmd.z) ? undefined : this.entityAt(cmd.x, cmd.y, cmd.z);
         ok = !!e;
         if (e) {
           e.inv.set(cmd.slot, cmd.stack ? { ...cmd.stack } : null);
@@ -333,7 +357,7 @@ export class World {
         ok = !!this.ensureEntity(cmd.x, cmd.y, cmd.z, cmd.entity);
         break;
       case 'tickFurnace': {
-        const e = this.entityAt(cmd.x, cmd.y, cmd.z);
+        const e = this.isLocked(cmd.x, cmd.z) ? undefined : this.entityAt(cmd.x, cmd.y, cmd.z);
         ok = !!e && e.kind === 'furnace';
         if (e && ok) {
           stepFurnace(e, cmd.dt);
@@ -362,7 +386,7 @@ export class World {
 
   /** Setzt das Zustandsbyte einer Zelle. false, wenn die Stelle nicht geladen ist. */
   setCellState(x: number, y: number, z: number, value: number): boolean {
-    const loc = this.locate(x, y, z);
+    const loc = this.locateWritable(x, y, z);
     if (!loc) return false;
     const c = loc.chunk;
     const v = value & 0xff;
@@ -378,7 +402,7 @@ export class World {
   }
 
   setBlock(x: number, y: number, z: number, id: number, state = 0): boolean {
-    const loc = this.locate(x, y, z);
+    const loc = this.locateWritable(x, y, z);
     if (!loc) return false;
     const { chunk: c, index: i, lx, lz, cx, cz } = loc;
     // Ändert sich der Block, verschwindet eine Block-Entity an dieser Stelle
@@ -412,6 +436,12 @@ export class World {
     if (!c || !c.blocks) return null;
     const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE;
     return { chunk: c, index: (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx, lx, lz, cx, cz };
+  }
+
+  /** Wie `locate`, aber null für gesperrte Chunks. */
+  private locateWritable(x: number, y: number, z: number) {
+    const loc = this.locate(x, y, z);
+    return loc?.chunk.locked ? null : loc;
   }
 
   /** Nachbar an der Grenze: nur neu meshen. Sein Licht ändert sich erst, wenn die Grenze sich ändert. */

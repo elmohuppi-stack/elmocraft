@@ -68,7 +68,8 @@ const keyOf = (x: number, y: number, z: number) => `${x},${y},${z}`;
 
 function isLoaded(w: World, x: number, z: number): boolean {
   const c = w.chunks.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
-  return !!c && !!c.blocks;
+  // Gesperrte Chunks gelten wie ungeladene als Anker: dort kann nichts entfernt werden
+  return !!c && !!c.blocks && !c.locked;
 }
 
 /** Gebauter, tragender Block: Teil einer Gruppe, die geprüft wird. */

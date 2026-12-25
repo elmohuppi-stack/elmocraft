@@ -23,6 +23,11 @@ export class Chunk {
   dirty = true;
   /** Meshing-Job läuft gerade. */
   busy = false;
+  /**
+   * Gespeicherter Stand nicht oder nur teilweise lesbar (B9). Der Chunk wird angezeigt, aber nie
+   * verändert oder gespeichert, damit der Stand auf dem Datenträger erhalten bleibt.
+   */
+  locked = false;
   /** Vom Spieler verändert -> bevorzugt neu meshen. */
   urgent = false;
   private _modified = false;

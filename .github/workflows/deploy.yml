@@ -24,9 +24,19 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
       - name: Unit-Tests
         run: npm test
-      - name: Browsertests (Persistenz)
+      - name: Rust-Kern (gegen kern/golden.txt)
+        run: cargo test --manifest-path kern/Cargo.toml
+      - name: Ausgelieferter Build ohne Testzugriff
+        run: |
+          npm run build
+          ! grep -q "kernCheck" dist/assets/*.js
+      - name: Browsertests
+        env:
+          ABNAHME_S: 20
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e

@@ -1,5 +1,5 @@
 import type { SaveRecord } from '../world/World';
-import type { PlayerSave } from './SaveStore';
+import type { LooseState, PlayerSave } from './SaveStore';
 import { decodeChunk, encodeChunk, type SavedChunk } from './chunkCodec';
 
 /**
@@ -13,6 +13,9 @@ import { decodeChunk, encodeChunk, type SavedChunk } from './chunkCodec';
 
 const PREFIX = 'elmo.pending.';
 const PLAYER_PREFIX = 'elmo.pendingPlayer.';
+const LOOSE_PREFIX = 'elmo.pendingLoose.';
+/** Unlesbare Zwischenstände werden hierher gerettet, statt beim nächsten Speichern zu verschwinden. */
+const BROKEN_PREFIX = 'elmo.broken.';
 
 interface PendingChunk {
   cx: number;
@@ -25,7 +28,7 @@ interface PendingChunk {
   stateCells: number[];
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) {
     s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -33,7 +36,7 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-function fromBase64(b64: string): Uint8Array {
+export function fromBase64(b64: string): Uint8Array {
   const s = atob(b64);
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
@@ -90,17 +93,55 @@ export function readPending(worldId: string): { cx: number; cz: number; blocks: 
   let list: PendingChunk[];
   try {
     list = JSON.parse(raw);
-  } catch {
+    if (!Array.isArray(list)) throw new Error('keine Liste');
+  } catch (e) {
+    keepBroken(ls!, worldId, raw, e);
     return [];
   }
   const out: ReturnType<typeof readPending> = [];
+  let damaged = false;
   for (const p of list) {
-    const bytes = fromBase64(p.cells);
+    try {
+      const bytes = fromBase64(p.cells);
     const cells = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2).slice();
-    const d = decodeChunk({ format: p.format, palette: p.palette, cells, entities: p.entities, placed: p.placed, stateCells: p.stateCells });
-    if (d) out.push({ cx: p.cx, cz: p.cz, blocks: d.blocks, entities: d.entities, placed: d.placed, states: d.states });
+      const d = decodeChunk({ format: p.format, palette: p.palette, cells, entities: p.entities, placed: p.placed, stateCells: p.stateCells });
+      // Unvollständig lesbar: nicht einspielen, sonst überschriebe der Rest den gespeicherten Chunk
+      if (d && d.dropped === 0) out.push({ cx: p.cx, cz: p.cz, blocks: d.blocks, entities: d.entities, placed: d.placed, states: d.states });
+      else damaged = true;
+    } catch {
+      damaged = true;
+    }
   }
+  if (damaged) keepBroken(ls!, worldId, raw, 'Eintrag nicht lesbar');
   return out;
+}
+
+function keepBroken(ls: Storage, worldId: string, raw: string, reason: unknown): void {
+  console.warn('Zwischenstand nicht vollständig lesbar, wird aufbewahrt', reason);
+  try {
+    ls.setItem(`${BROKEN_PREFIX}${worldId}.${Date.now()}`, raw);
+  } catch (e) {
+    console.warn('Aufbewahren fehlgeschlagen', e);
+  }
+}
+
+/** Fallende Blöcke und Gegenstände synchron sichern. */
+export function writePendingLoose(worldId: string, loose: LooseState): void {
+  try {
+    storage()?.setItem(LOOSE_PREFIX + worldId, JSON.stringify(loose));
+  } catch (e) {
+    console.warn('Gegenstände konnten nicht zwischengespeichert werden', e);
+  }
+}
+
+export function readPendingLoose(worldId: string): LooseState | null {
+  const raw = storage()?.getItem(LOOSE_PREFIX + worldId);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as LooseState;
+  } catch {
+    return null;
+  }
 }
 
 /** Spielerstand synchron sichern (Position, Leben, Inventar). */
@@ -131,4 +172,5 @@ export function readPendingPlayer(worldId: string): PlayerSave | null {
 export function clearPending(worldId: string): void {
   storage()?.removeItem(PREFIX + worldId);
   storage()?.removeItem(PLAYER_PREFIX + worldId);
+  storage()?.removeItem(LOOSE_PREFIX + worldId);
 }
