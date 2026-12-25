@@ -31,7 +31,7 @@ Die meiste technische Sorgfalt gehört in die Voxel-Engine, nicht in die ersten 
 - Inventar inklusive Stapelung und Crafting funktionieren.
 - Geänderte Welten lassen sich speichern und laden.
 - Längerer Spieltest ohne ständig wachsenden Speicherverbrauch.
-- Auf dem Referenzsystem (MacBook Air M2) möglichst 60 FPS bei normaler Sichtweite, mindestens 30 FPS auf schwächerer Hardware.
+- Auf dem Referenzsystem (Linux-Rechner mit Intel Iris Xe) möglichst 60 FPS bei normaler Sichtweite, mindestens 30 FPS auf schwächerer Hardware.
 
 ## Sprints
 

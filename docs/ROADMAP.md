@@ -130,7 +130,7 @@ Die Punkte mit „nachgestellt“ oder „gemessen“ wurden mit Skripten außer
 **K15 Der Hauptthread ist schon ausgelastet, und „wie heute“ ist nicht definiert (hoch, gemessen).**
 - CPU-Zeit in Node auf dem Entwicklungsrechner (Median): Licht 9 ms je Chunk, bis zu 3 je Bild; Fernsicht 6 ms je Stück, bis zu 4 je Bild; Statik 11 ms bei 1000, 26 ms bei 4000 und 109 ms bei 16 000 verbundenen Blöcken, je gesetztem Block.
 - Schritt 2 verlangt „Bildrate wie heute“, aber einen Wert für heute gibt es nicht.
-- *Vorschlag:* Messung auf dem MacBook Air M2 mit festem Ablauf (Sichtweite 6 und 10, Laufen, Fliegen, Bauen), Ergebnis in IMPLEMENTATION.md. Erst dann Schritt 2.
+- *Vorschlag:* Messung auf dem MacBook Air M2 mit festem Ablauf (Sichtweite 6 und 10, Laufen, Fliegen, Bauen), Ergebnis in IMPLEMENTATION.md. Erst dann Schritt 2. *Stand 25.12.: auf dem Linux-Rechner gemessen (der M2 war nur vorübergehend da), siehe IMPLEMENTATION.md.*
 
 **K16 Offen ist, wem die Weltdaten nach dem Rust-Umbau gehören (hoch).**
 - Der Kern soll in den Workern laufen (R3). Kollision, Zielstrahl, Statik und Kreaturen brauchen Blöcke aber synchron auf dem Hauptthread. Geteilter Speicher bräuchte COOP und COEP; `deploy/nginx-container.conf` setzt sie nicht.
@@ -180,18 +180,18 @@ Die Punkte mit „nachgestellt“ oder „gemessen“ wurden mit Skripten außer
 
 ## Vorgeschlagene Reihenfolge
 
-Stand 25.12., vom Projektleiter bestätigt. Offen ist noch E7 (wartet auf die Messung in Punkt 2). Punkt 1 ist erledigt. Bereits erledigt: Schritt 0 (Kern im Worker, `e2e/kern.e2e.ts`), Schritt 1c bis auf die Reste in Punkt 2, Tag `Prototyp-01`.
+Stand 25.12., vom Projektleiter bestätigt. Offen ist noch E7 (die Messung dazu liegt vor). Punkt 1 ist erledigt. Bereits erledigt: Schritt 0 (Kern im Worker, `e2e/kern.e2e.ts`), Schritt 1c bis auf die Reste in Punkt 2, Tag `Prototyp-01`.
 
 | Nr. | Inhalt | Abnahme |
 | --- | --- | --- |
 | 1 | **Datenverlust beheben und Tests absichern:** B9 bis B12, dazu K7, K9, K10 | Ein Lesefehler oder unbekanntes Format überschreibt nie einen gespeicherten Chunk. Ein Einsturz übersteht das Neuladen. Browsertests laufen gegen den Build auf eigenem Port, `tsc` und `cargo test` in der CI. |
-| 2 | **Messen und Schritt 1c abschließen:** Messung auf dem M2 (K15), getrennte Zufallsfolgen und Abbau im Tick (K19). Danach E7 entscheiden. R5 (16³ gegen 32³) in TypeScript messen. | Bildzeit (Median, p95, Maximum) steht in IMPLEMENTATION.md. Liegt sie über 33 ms, kommen Licht und Fernsicht vor Schritt 2 in den Worker. |
+| 2 | **Messen und Schritt 1c abschließen:** Messung auf dem Messrechner (K15, erledigt am 25.12.), getrennte Zufallsfolgen und Abbau im Tick (K19). Danach E7 entscheiden. R5 (16³ gegen 32³) in TypeScript messen. | Bildzeit (Median, p95, Maximum) steht in IMPLEMENTATION.md. Liegt sie über 33 ms, kommen Licht und Fernsicht vor Schritt 2 in den Worker. |
 | 3 | **Entscheidungen E5, E6 und E9 bis E13:** getroffen (25.12.), RICHTUNG angeglichen. Offen: Doku-Hygiene (K11): README, PLAN, DECISIONS, FEATURE-IDEEN. | Veraltete Dokumente sind berichtigt oder verweisen auf die Quelle. |
 | 4 | **2D-Kartenprototyp** (K22): Kontinente, Gebirge, Flüsse, Klima als Bild, auf dem Torus. Ergebnis ist zugleich die Design-Note E6. | Flüsse enden im Meer oder in Seen, Leeseiten sind trocken, keine Naht am Weltrand und an Regionsgrenzen, auch bei 2²² Blöcken. Mehrere Seeds, vom Projektleiter angesehen. |
 | 5 | **Schritt 2a bis 2d** Würfel-Chunks: 2a Datenmodell und Speicher (mit Füllstand-Bits, Spielerhöhe, Zeitstempel je Region und Anomalie-Ablage nach E4), 2b Meshing, 2c Licht (E11), 2d Statik (K20) und Physik | Jeder Teilschritt ist spielbar. Bildzeit nicht schlechter als in Punkt 2 gemessen. |
 | 6 | **Schritt 3** Generator v7 aus dem Kartenprototyp, Rauschen nach K18, Generator ganz versioniert (K17) | Wie RICHTUNG, dazu der Naht-Test aus Schritt 1. |
 | 7 | **Schritt 4** Voxel-LOD | Wie RICHTUNG. |
-| 8 | **Meilenstein „Kleine Welt“** (K24): kleine geschlossene Welt mit Gebirge, Fluss, Höhlen, dauerhafter Basis und Fernsicht | Eine Stunde am Stück gespielt, mit echter Maus, auf dem M2. Danach wird über die Fortsetzung entschieden. |
+| 8 | **Meilenstein „Kleine Welt“** (K24): kleine geschlossene Welt mit Gebirge, Fluss, Höhlen, dauerhafter Basis und Fernsicht | Eine Stunde am Stück gespielt, mit echter Maus, auf dem Messrechner. Danach wird über die Fortsetzung entschieden. |
 | 9 | **Schritt 5 bis 8** nach RICHTUNG: Füllstand, Wasser, vertikale Welt, weitere Formen (E10, E12) | Jeweils nach RICHTUNG. |
 
 **Nachweise zu Schritt 1c:** `tests/world/abnahme-1c.test.ts` und `e2e/abnahme-1c.e2e.ts`. Messung vom 25.12. (drei Minuten, ein veränderter Block pro Sekunde): gehaltene Chunks steigen vor der Änderung auf 98, danach bleiben sie bei 0. Bildzeit in der Headless-Umgebung mit Software-GL: p95 133 ms, maximal 283 ms, nicht aussagekräftig für echte Hardware. Nicht begrenzt ist der Welt-Index: Er hält einen Eintrag je jemals erzeugtem Chunk im Speicher und wird beim Start ganz geladen (mit 2a lösen, Version je Region).
@@ -208,7 +208,7 @@ Stand 25.12., vom Projektleiter bestätigt. Offen ist noch E7 (wartet auf die Me
 | E4 | Persistenzmodell: Chunk-Ebene als Delta beibehalten, Zeitstempel je Region und Anomalie-Ablage reservieren? | **Entschieden (24.12.): ja**, wie empfohlen, mit Abgleich gegen Konzept 8.3 (K12). |
 | E5 | Größe typischer Welten? | **Entschieden (25.12.), wie empfohlen.** Wunsch des Projektleiters: ein paar Millionen Blöcke (R6). Empfehlung: dabei bleiben und die Makrokarte in zwei Stufen rechnen (K22): grob für die ganze Welt, fein je Region. Der Kartenprototyp beginnt mit 65 536 Blöcken und muss danach 2²² bestehen. Dazu gehört die Frage nach schneller Fortbewegung (K6). |
 | E6 | Design-Note für Generator v7 mit Fenstern und Form-Kompatibilität vor Schritt 3? | **Entschieden (25.12.), wie empfohlen.** Ja, als Ergebnis des 2D-Kartenprototyps vor Schritt 2 (K4, K5, K22). Sie klärt auch, wie die feine Stufe an Regionsgrenzen zur groben passt. |
-| E7 | Fernsicht und Licht vorziehen? | **Offen.** Nach der Messung auf dem M2 entscheiden (K8, K15). |
+| E7 | Fernsicht und Licht vorziehen? | **Offen.** Messung vom 25.12.: Sichtweite 6 im p95 bei 17 ms, Sichtweite 10 bei 33 ms mit Aussetzern bis 117 ms. Sprung zwischen 19.12. und 22.12., Ursache nicht eingegrenzt (K8, K15). |
 | E8 | Kommt `docs/minecraft-kritik-und-ideen.md` ins Repo? | **Entschieden (25.12.): ja.** Liegt im Repo, als Eingang ohne Verbindlichkeit (K13). |
 | E9 | Wo liegen die Weltdaten nach dem Rust-Umbau? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: in einer WASM-Instanz auf dem Hauptthread, die Worker bekommen wie heute Kopien. Kein geteilter Speicher, keine COOP/COEP-Header (K16). Blockiert 2a. |
 | E10 | Gilt ortsabhängige Schwerkraft auch für Statik und Wasser? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: nein, nur für Spieler, Kreaturen und Items. Statik und Wasser behalten ein festes „unten“ (K23). |
@@ -265,7 +265,7 @@ Abnahme Phase 0: Die Math-Prüfung gilt für alle Generator-Dateien (K7, erledig
 | Tests in der Pipeline | erledigt (8ba83e5, 85c8fa2). Offen: gegen Build statt Dev-Server (K9). |
 | Offener Branch `feat/tueren-icons` | erledigt: in `main` gemergt (PR #11). Der Branch auf `origin` kann nach Sichtung gelöscht werden. |
 | Browsertest mit echter Maus | offen |
-| Performance auf Referenzhardware | offen (MacBook Air M2). Zusätzlich K8. |
+| Performance auf Referenzhardware | gemessen am 25.12. auf dem Linux-Rechner: bei Sichtweite 10 nicht erfüllt. Zusätzlich K8. |
 | Balancing | offen (Hunger, Gegnerwerte, Tierspawn). Tag-Länge ist entschieden (D3). |
 | Friedlich-Schalter | erledigt (7db816a, PR #24) |
 | Gestaltung der Gegner (D1) | prüfen, Stand der Gegner siehe `src/entities/Hostiles.ts` |
@@ -315,7 +315,7 @@ Nicht eingeplant, aber die Roadmap hält die Türen offen:
 ## Kritische Abhängigkeiten
 
 - B9 (Lesefehler): erledigt, gilt auch für den Formatwechsel in 2a.
-- Messung auf dem M2 (K15) vor Schritt 2. Ohne sie ist „Bildrate wie heute“ nicht prüfbar.
+- Messung (K15) vor Schritt 2: liegt vom 25.12. vor, nach jedem Teilschritt mit `npm run messung` wiederholen.
 - E9 und E11 vor 2a, weil sie Datenmodell und Format bestimmen. E4 ist entschieden und fließt in 2a ein.
 - E5 (Weltgröße) vor dem Kartenprototyp, der Prototyp (E6) vor Schritt 2 und 3, mit Form-Kompatibilität (K5).
 - K17 und K18 vor Schritt 3.

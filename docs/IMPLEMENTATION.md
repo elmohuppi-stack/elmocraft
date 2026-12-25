@@ -191,12 +191,25 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 
 ## Performance (Messung)
 
-Gemessen in der eingebauten Browser-Ansicht (Chromium, kein echter Pointer Lock, kein Referenz-MacBook). Die Werte gelten also nur als Richtwert.
+Messrechner ist der Linux-Entwicklungsrechner (Intel Iris Xe, 8 Threads), nicht mehr das MacBook Air M2. Wiederholen mit `npm run messung -- 3 Prototyp-01,HEAD 6,10` (`scripts/messung.mjs`): Die Stände laufen abwechselnd, Läufe mit mehr als 15 % Fremdlast werden wiederholt.
 
-| Sichtweite | geladene Chunks | Bildrate | JS-Heap im Ruhezustand |
+Messung vom 25.12.2026: sechs Stände, je drei saubere Läufe, Headless-Chromium mit der echten Grafikkarte, 2456 × 1380 bei Faktor 1,25, Kreativmodus, Seed `messung`. Werte sind der Median der drei Läufe beim Fliegen (20 Blöcke/s) mit 60 Hz. 16,7 ms ist das Bestmögliche, 33 ms ein ausgelassenes Bild. „Rechenzeit“ ist die Zeit des Hauptthreads je Bild.
+
+| Stand | Sichtweite 6: p95 / Max / Rechenzeit | Sichtweite 10: p95 / Max / Rechenzeit | Laden bei 6 / 10 |
 | --- | --- | --- | --- |
-| 6 | 289 | 60 FPS (Anzeigetakt) | 70–72 MB, über ca. 50 s ohne Anstieg |
-| 10 | 529 | 60 FPS (Anzeigetakt) | 113–120 MB, schwankend durch GC |
+| 18.12. (`4291f77`) | 17 / 17 / 5 ms | 17 / 17 / 8 ms | 1,7 / 2,4 s |
+| 19.12. (`c4dd2cb`) | 17 / 17 / 6 ms | 17 / 17 / 9 ms | 1,7 / 2,5 s |
+| 22.12. (`963bd10`) | 17 / 67 / 10 ms | 33 / 117 / 24 ms | 2,6 / 4,2 s |
+| 24.12. (`3ea1460`) | 17 / 67 / 10 ms | 33 / 117 / 25 ms | 3,4 / 4,8 s |
+| `Prototyp-01` (`b84be4e`) | 17 / 83 / 10 ms | 33 / 117 / 24 ms | 3,2 / 4,8 s |
+| 25.12. (`aa8d0a7`) | 17 / 67 / 10 ms | 33 / 117 / 25 ms | 3,2 / 5,6 s |
+
+- Der Sprung liegt zwischen dem 19.12. und dem 22.12. Seitdem sind die Werte gleich geblieben. Welche Änderung ihn verursacht, ist nicht eingegrenzt.
+- Bei Sichtweite 6 (Standard) hält der heutige Stand in 95 % der Bilder 60 Hz, mit einzelnen Aussetzern bis 67 ms.
+- Bei Sichtweite 10 ist das p95 ein ausgelassenes Bild (33 ms), mit Aussetzern bis 117 ms. Das Kriterium „keine Bilder über 33 ms“ ist nicht erfüllt.
+- Grenzen: Die Stände erzeugen verschiedenes Gelände. Gemessen ist ohne Fenster und ohne echte Maus.
+
+### Langzeittest
 
 Beim Laden neuer Chunks sinkt die Bildrate kurzzeitig; sobald die Warteschlange leer ist, läuft das Spiel wieder mit dem Anzeigetakt. Langzeittest (`e2e/longrun.e2e.ts`, 10 Minuten, Spieler fliegt im Kreis um den Spawn, dadurch laden und entladen sich ständig Chunks): Nach einer Aufwärmphase von rund 40 s bleibt der Speicher flach. JS-Heap plus Typed-Array-Speicher schwankt zwischen 54 und 72 MB ohne Trend, die Chunk-Zahl bleibt bei 246 bis 255, die GPU-Geometrien schwanken zwischen 120 und 270. Keine Seitenfehler. Die Bildrate im Headless-Chromium mit SwiftShader lag bei etwa 48 pro Sekunde und ist nicht mit Referenzhardware vergleichbar. Ergebnisse werden in `test-results/longrun.json` geschrieben.
 
