@@ -21,7 +21,7 @@ Ursache: Das Rauschen lag auf einem regelmäßigen Gitter, bei nur drei Zellen j
 
 2²² Blöcke je Richtung. Die grobe Karte hat 1024 Zellen zu 4096 Blöcken, die feine Stufe (`karte/fein.ts`) rechnet jeden Punkt einzeln.
 
-## Design-Note E6 (Vorschlag, noch nicht angenommen)
+## Design-Note E6 (angenommen am 25.12.)
 
 Frage: Wie passt die feine Stufe an Regionsgrenzen zur groben (K4)?
 
@@ -41,7 +41,7 @@ Geprüft in `tests/karte/fein.test.ts`: gleicher Punkt unabhängig von der Reihe
 
 ## Offen
 
-- **Ansehen und beurteilen** (Projektleiter). `npm run karte -- eins,zwei,drei` schreibt je Welt die ganze Karte und drei Ausschnitte (`-region` 262 144, `-nah` 32 768, `-ganznah` 4096 Blöcke).
+- **Abgenommen am 25.12.**, mit den folgenden Mängeln als Arbeit für Generator v7. `npm run karte -- eins,zwei,drei` schreibt je Welt die ganze Karte und drei Ausschnitte (`-region` 262 144, `-nah` 32 768, `-ganznah` 4096 Blöcke).
 - **Höhen passen nicht zum Spiel:** Die Karte hat Berge bis etwa 3000 m, die Welt des Spiels ist 256 Blöcke hoch. Vor Generator v7 zu entscheiden.
 - **Wasserstufen:** Berühren sich zwei Gewässer mit verschiedenem Spiegel, gilt der tiefere. Im Testlauf bis 14 m, an unter 1 % der Stellen.
 - **Aussehen:** Talränder wirken wie Gräben, Bäche enden stumpf, das Innere großer Ebenen ist eintönig, Klimazonen sind nah betrachtet nur breite Farbflecken. Keine echte Erosion.
