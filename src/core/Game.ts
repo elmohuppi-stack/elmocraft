@@ -97,6 +97,8 @@ export class Game {
   private spawnTarget: [number, number] = [0, 0];
   /** Gespeicherte Stelle, an der das Spiel fortgesetzt wird (nur bis zum ersten Start). */
   private resumeTarget: [number, number] | null = null;
+  /** Gespeicherte Stelle samt Höhe; null bei älteren Speicherständen. */
+  private resumePos: [number, number, number] | null = null;
   private persistence: WorldPersistence | null = null;
   /** Bett, auf dem man nach dem Tod erscheint (null = am Spawnpunkt). */
   private bedSpawn: BedPos | null = null;
@@ -205,6 +207,7 @@ export class Game {
     const pl = this.player;
     return {
       x: pl.pos[0],
+      y: pl.pos[1],
       z: pl.pos[2],
       yaw: pl.yaw,
       pitch: pl.pitch,
@@ -252,7 +255,8 @@ export class Game {
     const pl = meta.player;
     if (pl) {
       this.resumeTarget = [Math.floor(pl.x), Math.floor(pl.z)];
-      this.player.pos = [pl.x, 90, pl.z];
+      this.resumePos = pl.y === undefined ? null : [pl.x, pl.y, pl.z];
+      this.player.pos = [pl.x, pl.y ?? 90, pl.z];
       this.player.snap();
       this.player.yaw = pl.yaw;
       this.player.pitch = pl.pitch;
@@ -535,7 +539,9 @@ export class Game {
     const [sx, sz] = this.resumeTarget ?? this.spawnTarget;
     if (!this.spawned && this.world.isLoadedAt(sx, sz)
         && this.world.getChunk(Math.floor(sx / 16), Math.floor(sz / 16))!.opaque) {
-      if (this.findSpawnSpot(p, sx, sz)) {
+      const resumed = this.resumePos !== null && p.resumeAt(this.world, ...this.resumePos);
+      this.resumePos = null;
+      if (resumed || this.findSpawnSpot(p, sx, sz)) {
         this.spawned = true;
         this.resumeTarget = null;
         this.fallPeak = p.pos[1];
