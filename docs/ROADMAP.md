@@ -20,7 +20,7 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 | --- | --- | --- |
 | 0 | Fehlerbehebung | Fast vollständig. Offen: Spielerstand beim Verlassen (B5). |
 | 1 | Entscheidungen und Doku | D1 bis D8 zum größten Teil entschieden. Doku teilweise veraltet, siehe „Ist-Stand“. |
-| 2 | Release „Prototyp 01“ | Tests laufen in der Pipeline. Offen: Git-Tag, Browsertest mit Maus, Messung, Balancing. |
+| 2 | Release `Prototyp-01` | Tests laufen in der Pipeline. Git-Tag `Prototyp-01` gesetzt (auf `main`, Commit `b84be4e`). Offen: Browsertest mit Maus, Messung, Balancing. |
 | 3 | Engine-Fundament | Durch RICHTUNG ersetzt. Fehlende Punkte kommen als Schritt 1c. |
 | 4 bis 7 | Bauen, lebendige Welt, Abenteuer, Koop | Ruhen, bis das Weltmodell steht (R1). |
 | Labor | RICHTUNG Schritte 0 bis 8 | Schritt 1c umgesetzt, Abnahme erfüllt bis auf die Bildzeit (Abnahme 25.12., siehe Schritt 6). Schritt 0 im Browser geprüft (Kern läuft im Worker, Probe gegen `kern/golden.txt`), Kern noch ohne Anbindung an Generator oder Meshing. Schritt 1 und 1b umgesetzt, Abnahme der Naht offen. 2 bis 8 offen. |
@@ -38,7 +38,7 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 - **DECISIONS.md:** Die Kopfzeile „Umgesetzt ist noch nichts“ ist falsch.
 - **Testzahlen:** Roadmap nennt 221, RICHTUNG 342. Per grep stehen 64 Testdateien mit etwa 315 `it(`-Blöcken im Repo (nicht ausgeführt).
 - **Autosave:** Code 2 s (`AUTOSAVE_SECONDS`), PLAN nennt 30 s.
-- **Git-Tag „Prototyp 01“:** noch nicht gesetzt (RICHTUNG R4 und Phase 2).
+- **Git-Tag `Prototyp-01`:** gesetzt auf `main`, Commit `b84be4e` (RICHTUNG R4 und Phase 2). Git erlaubt keine Leerzeichen im Tag-Namen.
 - **`window.game` nur im Dev-Server (B7):** umgesetzt, aber die Browsertests laufen selbst gegen den Dev-Server, siehe K9.
 
 ### Kritik
@@ -133,7 +133,7 @@ Die Reihenfolge verbindet die Befunde mit den Schritten von RICHTUNG. Sie ist ei
 6. **Schritt 1c (neu) Fundament:** feste Ticks mit Budget, zentrale Zufallsquelle, Command-Schicht vollständig, stabile Entity-IDs, Speicher begrenzen (Chunks nur bei Bedarf aus IndexedDB laden) (K2).
    **Abnahme 1c (25.12.):** `tests/world/abnahme-1c.test.ts` prüft vier Zusagen: gleiche Commands und Seed ergeben denselben Zustand; ein Bild holt höchstens 5 Ticks nach; Öfen werden nur aus der Command-Schicht getickt; der Speicher hält keine Chunks, die schon auf dem Datenträger liegen. `e2e/abnahme-1c.e2e.ts` läuft 60 Sekunden mit Blockänderungen und Speichern: nach jedem Speichern 0 Chunks im Speicher, keine Seitenfehler. **Offen:** Bildzeit. Gemessen in der Headless-Umgebung (Software-GL): p95 133 ms, max 283 ms. Die 33-ms-Grenze gilt nur auf Referenzhardware und ist hier nicht geprüft.
    *Stand 24.12. (Branch `feat/fundament-1c`):* umgesetzt: feste Ticks (20/s) für Tageszeit, Überleben, fallende Blöcke und Öfen; zentrale Zufallsquelle `worldRng` mit gespeichertem Zustand (Spielstand `rngState`), alle Simulations-Zufälle darauf umgestellt; stabile Entity-IDs für Tiere, Gegner, Items in der Welt und fallende Blöcke. Körper (Tiere, Gegner, Items) laufen im Tick, ihre Darstellung wird pro Bild zwischen den Ticks interpoliert (`VoxelBody.renderPos`, Naht des Torus eingeschlossen). Command-Schicht für Block-Entities: `ensureEntity`, `setSlot` und `tickFurnace` sind Commands. Klicks in Truhe und Ofen rechnen auf einer Kopie, die Unterschiede gehen als `setSlot`-Commands an die Welt. Speicher begrenzt: Beim Laden wird nur die Liste der veränderten Chunks gelesen. Ein Chunk wird beim Betreten aus IndexedDB geholt und beim Entladen verworfen, wenn sein Stand dort liegt. Nach dem Schreiben verlassen veränderte Chunks den Arbeitsspeicher. Chunks, die während des Schreibens entladen werden, bleiben bis zum Erfolg im Speicher. *Messung (25.12., drei Minuten, ein verändert Block pro Sekunde, Flug im Kreis):* auf `main` steigen die im Speicher gehaltenen Chunks auf 98 und wachsen weiter, auf dem Branch bleiben sie bei 0. Der JS-Heap liegt in beiden Fällen bei 7 bis 8 MB. Nicht gemessen: Stunden-Läufe. Die Spielerphysik läuft im Tick, die Kamera folgt der interpolierten Position (`renderPos`). Mausblick und Eingaben bleiben pro Bild. Kosmetik (Partikel, Geräusche, Musik) bleibt bei `Math.random`.
-7. **Tag „Prototyp 01“** auf dem dann aktuellen `main` setzen, bevor das Format wechselt (R4, Phase 2).
+7. **Tag `Prototyp-01`** auf dem dann aktuellen `main` setzen, bevor das Format wechselt (R4, Phase 2). *Erledigt (25.12.):* gesetzt auf `b84be4e`.
 8. **Schritt 2a bis 2d** Würfel-Chunks in Teilschritten, R5 vorher gemessen (K3).
 9. **Design-Note Generator v7** vor Schritt 3 (K4, K5, E6).
 10. **Schritt 3 bis 8** nach RICHTUNG, jeweils mit Abnahme.
@@ -187,11 +187,11 @@ Abnahme Phase 0: Die Math-Prüfung gilt für alle Generator-Dateien (K7, offen).
 | D5 | Blockzustand: Zustandsbits oder IDs | Stufen A bis C umgesetzt (Zustandsbyte, Tür, Treppe). Offen: Statik und Chunk-Format 2 (in RICHTUNG Schritt 5 und 2). |
 | D6 | Statik: offene Punkte | offen. Reichweiten sind noch nicht bestätigt. Sand und Kies erst in RICHTUNG Schritt 6 oder später. |
 | D7 | Welt-ID getrennt vom Seed | umgesetzt (22.12.), Migration über `topology` im Spielstand. |
-| D8 | Umfang des ersten Releases | offen. Mit „Prototyp 01“ als Labor-Stand ausliefern (R1). |
+| D8 | Umfang des ersten Releases | offen. Mit `Prototyp-01` als Labor-Stand ausliefern (R1). |
 
 **Doku-Punkte aus der alten Phase 1**, Stand: README (Status, Sichtweite, Steuerung), IMPLEMENTATION, PLAN (Sprint-Status), DECISIONS (Kopfzeile, D1 bis D8), FEATURE-IDEEN (Statusspalte). **Alle offen.** Siehe Befunde.
 
-### Phase 2: Release „Prototyp 01“
+### Phase 2: Release `Prototyp-01`
 
 | Aufgabe | Stand |
 | --- | --- |
@@ -202,7 +202,7 @@ Abnahme Phase 0: Die Math-Prüfung gilt für alle Generator-Dateien (K7, offen).
 | Balancing | offen (Hunger, Gegnerwerte, Tierspawn). Tag-Länge ist entschieden (D3). |
 | Friedlich-Schalter | erledigt (7db816a, PR #24) |
 | Gestaltung der Gegner (D1) | prüfen, Stand der Gegner siehe `src/entities/Hostiles.ts` |
-| Git-Tag „Prototyp 01“ | offen (siehe Reihenfolge, Punkt 7) |
+| Git-Tag `Prototyp-01` | gesetzt auf `b84be4e` (siehe Reihenfolge, Punkt 7) |
 
 Abnahme: Die Abnahmekriterien des MVP aus [PLAN.md](PLAN.md) sind auf Referenzhardware geprüft, und die Pipeline testet vor dem Deploy.
 
