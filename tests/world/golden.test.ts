@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GENERATOR_VERSION } from '../../src/core/Config';
 import { RELIEF_BY_VERSION } from '../../src/world/GeneratorVersions';
@@ -79,6 +80,23 @@ const GOLDEN: Record<number, Record<string, string>> = {
   },
 };
 
+/** Alle Quelldateien, aus denen der Generator Werte bezieht: der Importgraph ohne reine Typ-Importe. */
+function generatorSources(): string[] {
+  const root = resolve(__dirname, '../../src');
+  const seen = new Set<string>();
+  const visit = (file: string): void => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/^(?:import|export)\s+(?!type\b)[^'";]*?from\s+'(\.[^']+)'/gm)) {
+      const next = resolve(dirname(file), `${m[1]}.ts`);
+      if (existsSync(next)) visit(next);
+    }
+  };
+  for (const entry of ['world/TerrainGenerator.ts', 'world/GeneratorVersions.ts']) visit(resolve(root, entry));
+  return [...seen].map((f) => relative(root, f));
+}
+
 describe('Generator-Stabilität', () => {
   // Jede eingefrorene Version muss ihre Golden-Hashes weiter erzeugen (D4: alte Welten bleiben gleich)
   for (const v of Object.keys(RELIEF_BY_VERSION).map(Number)) {
@@ -98,8 +116,10 @@ describe('Generator-Stabilität', () => {
     // Math.sin/exp/pow/... können zwischen Browser-Engines minimal abweichen und würden Welten verändern.
     // Die eingefrorenen Fassungen (legacy/) sind ausgenommen: sie müssen genau so bleiben.
     const banned = /Math\.(sin|cos|tan|asin|acos|atan2?|exp|expm1|log\d*|log1p|pow|sinh|cosh|tanh|cbrt|hypot)\b|\*\*/;
-    for (const f of ['TerrainGenerator.ts', 'Noise.ts', 'WorldSeed.ts', 'Relief.ts', 'GeneratorVersions.ts']) {
-      const src = readFileSync(new URL(`../../src/world/${f}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const files = generatorSources().filter((f) => !f.includes('legacy/'));
+    for (const f of ['world/Noise.ts', 'world/Relief.ts', 'world/WorldSeed.ts', 'world/Torus.ts']) expect(files).toContain(f);
+    for (const f of files) {
+      const src = readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
       expect(src, `${f} enthält eine verbotene Math-Funktion`).not.toMatch(banned);
     }
   });

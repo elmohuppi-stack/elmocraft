@@ -1,6 +1,9 @@
 import { defineConfig } from '@playwright/test';
 
-// Browsertests gegen den Vite-Entwicklungsserver. WebGL läuft über SwiftShader (kein GPU-Zugriff nötig).
+// Browsertests gegen einen Produktions-Build (Modus e2e gibt den Tests Zugriff auf das Spiel).
+// Eigener Port und nie ein laufender Server: sonst prüft Playwright womöglich eine fremde App (B12).
+// WebGL läuft über SwiftShader (kein GPU-Zugriff nötig).
+const port = Number(process.env.ELMO_PORT ?? 4317);
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts', // Vitest sammelt nur *.test.ts und *.spec.ts, daher keine Doppelläufe
@@ -11,7 +14,7 @@ export default defineConfig({
   reporter: [['list']],
   outputDir: 'test-results',
   use: {
-    baseURL: 'http://localhost:5173/',
+    baseURL: `http://localhost:${port}/`,
     viewport: { width: 1280, height: 720 },
     launchOptions: {
       args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
@@ -20,9 +23,9 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: 'npx vite --port 5173 --strictPort',
-    url: 'http://localhost:5173/',
-    reuseExistingServer: true,
-    timeout: 60_000,
+    command: `npx vite build --mode e2e --outDir dist-e2e && npx vite preview --outDir dist-e2e --port ${port} --strictPort`,
+    url: `http://localhost:${port}/`,
+    reuseExistingServer: false,
+    timeout: 120_000,
   },
 });

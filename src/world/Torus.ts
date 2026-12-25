@@ -62,7 +62,7 @@ function shortestTo(from: number, to: number, size: number): number {
 }
 
 /** Umfang der Standardwelt in Blöcken je Richtung: 2²² (R6). */
-export const WORLD_BLOCKS = 2 ** 22;
+export const WORLD_BLOCKS = 1 << 22;
 
 /**
  * Die Welt, die gerade gespielt wird. Eine Seite lädt genau eine Welt, deshalb genügt eine

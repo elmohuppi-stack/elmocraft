@@ -35,10 +35,11 @@ const menu = $('menu');
 const newSize = parseWorldSize(params.get('size'));
 if (newSize) configureWorld(new Torus(newSize.sizeX, newSize.sizeZ));
 const game = new Game(canvas, worldId, seed, rd);
-// Nur im Entwicklungsserver: Zugriff aus der Browser-Konsole zum Testen
-if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
-// Schritt 0 (RICHTUNG): Probe des Rust-Kerns im Worker, nur im Dev-Server (siehe e2e/kern.e2e.ts).
-if (import.meta.env.DEV) {
+// Nur im Entwicklungsserver und im Test-Build (`vite build --mode e2e`): Zugriff zum Testen, nie im ausgelieferten Build
+const testAccess = import.meta.env.DEV || import.meta.env.MODE === 'e2e';
+if (testAccess) (window as unknown as { game: Game }).game = game;
+// Schritt 0 (RICHTUNG): Probe des Rust-Kerns im Worker, nur für Tests (siehe e2e/kern.e2e.ts).
+if (testAccess) {
   runKernCheck()
     .then((r) => { (window as unknown as { kernCheck: unknown }).kernCheck = r; })
     .catch((err) => { (window as unknown as { kernCheck: unknown }).kernCheck = { error: String(err) }; });
