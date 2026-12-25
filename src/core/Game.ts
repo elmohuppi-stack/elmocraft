@@ -153,6 +153,9 @@ export class Game {
       onClose: (pos) => this.onScreenClosed(pos),
       creative: () => this.gameMode === 'creative',
       lock: () => this.input.lock(),
+      commit: (pos, changes) => {
+        for (const c of changes) this.world.applyCommand({ kind: 'setSlot', x: pos.x, y: pos.y, z: pos.z, slot: c.slot, stack: c.stack });
+      },
     });
 
     this.spawnTarget = this.findLandNear();
@@ -266,7 +269,8 @@ export class Game {
   private openStation(id: number, x: number, y: number, z: number) {
     const kind = stationFor(id);
     if (!kind) return;
-    const entity = kind === 'workbench' ? null : this.world.ensureEntity(x, y, z, kind) ?? null;
+    if (kind !== 'workbench') this.world.applyCommand({ kind: 'ensureEntity', x, y, z, entity: kind });
+    const entity = kind === 'workbench' ? null : this.world.entityAt(x, y, z) ?? null;
     this.screens.open(kind, entity, { x, y, z });
   }
 
