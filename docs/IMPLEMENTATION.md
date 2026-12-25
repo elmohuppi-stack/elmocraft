@@ -102,6 +102,9 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 
 ## Abbau (`gameplay/Mining.ts`)
 
+- Der Fortschritt läuft im festen Takt (`InteractionSystem.tick`, 20 je Sekunde). Das Bild bestimmt nur das Ziel; ein Klick zwischen zwei Ticks zählt noch. Schlagen und Platzieren laufen weiter je Bild.
+- Zufall: eine eigene Folge je System (`animals`, `hostiles`, `mining`, `loot` in `core/Random.ts`), jede wird mitgespeichert. Alte Stände leiten die Folgen aus der früheren gemeinsamen ab. Tier-Spawns hängen weiter davon ab, welche Chunks geladen sind, verschieben aber nur noch die Folge der Tiere.
+
 - Abbauzeit = Härte ÷ Werkzeuggeschwindigkeit (Hand 1, Holz 2, Stein 4, Eisen 6). Nur die passende Werkzeugart beschleunigt.
 - Drops hängen an der Mindeststufe: Kohleerz braucht Holzspitzhacke, Eisenerz und Ofen brauchen Steinspitzhacke. Ohne passendes Werkzeug fällt nichts.
 - Jeder Abbau mit Werkzeug kostet eine Haltbarkeit, bei 0 verschwindet das Werkzeug.

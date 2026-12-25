@@ -49,6 +49,11 @@ export class InteractionSystem {
   private breakKey = '';
   private progress = 0;
   private need = 0;
+  /** Block, den der Spieler gerade abbauen will. Der Fortschritt läuft in `tick`. */
+  private dig: [number, number, number] | null = null;
+  /** `dig` hat noch keinen Tick gesehen, und ob die Taste schon wieder los ist (kurzer Klick). */
+  private digFresh = false;
+  private digReleased = false;
 
   constructor(
     private world: World,
@@ -140,8 +145,13 @@ export class InteractionSystem {
       return;
     }
 
-    if (input.buttons.has(0)) this.mine(dt, t.x, t.y, t.z);
-    else this.resetBreak();
+    if (input.buttons.has(0)) {
+      if (!this.dig) this.digFresh = true;
+      this.dig = [t.x, t.y, t.z];
+      this.digReleased = false;
+    } else if (this.digFresh) {
+      this.digReleased = true; // losgelassen, bevor ein Tick kam: dieser Klick zählt noch
+    } else this.resetBreak();
 
     if (input.buttons.has(1)) {
       this.pick(this.world.getBlock(t.x, t.y, t.z));
@@ -169,6 +179,21 @@ export class InteractionSystem {
     }
   }
 
+  /** Ein fester Tick: der Abbau läuft damit unabhängig von der Bildrate (K19). */
+  tick(dt: number): void {
+    if (!this.dig) return;
+    this.digFresh = false;
+    this.mine(dt, ...this.dig);
+    if (this.digReleased) this.resetBreak();
+  }
+
+  /** Keine Eingabe möglich (Menü, Inventar): nicht weiter abbauen. Der Fortschritt bleibt. */
+  release(): void {
+    this.dig = null;
+    this.digFresh = false;
+    this.digReleased = false;
+  }
+
   /**
    * Schaden des nächsten Schlags: die Waffe in der Hand oder die bloße Hand. Eine Waffe nutzt sich
    * dabei ab und zerbricht bei null Haltbarkeit (nicht im Kreativmodus).
@@ -192,10 +217,12 @@ export class InteractionSystem {
   private resetBreak(): void {
     this.breakKey = '';
     this.progress = 0;
+    this.release();
   }
 
   private mine(dt: number, x: number, y: number, z: number): void {
     const id = this.world.getBlock(x, y, z);
+    if (id === BlockType.AIR) return this.resetBreak(); // zwischen Bild und Tick verschwunden
     const key = `${x},${y},${z}`;
     if (key !== this.breakKey) {
       this.breakKey = key;
@@ -209,7 +236,8 @@ export class InteractionSystem {
     this.need = breakTime(id, this.toolProps());
     if (!Number.isFinite(this.need)) return;
     this.progress += dt;
-    if (this.progress >= this.need) this.breakBlock(x, y, z, id);
+    // Kleine Toleranz: 0,05 s mehrfach addiert liegt sonst knapp unter der Abbauzeit
+    if (this.progress >= this.need - 1e-9) this.breakBlock(x, y, z, id);
   }
 
   private breakBlock(x: number, y: number, z: number, id: number): void {

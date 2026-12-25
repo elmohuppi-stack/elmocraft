@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Rng } from '../../src/core/Random';
+import { Rng, RNG_STREAMS, seedStreams, streamStates, worldRandom } from '../../src/core/Random';
 
 describe('Zentrale Zufallsquelle (Phase 1c)', () => {
   it('liefert bei gleichem Startzustand dieselbe Folge', () => {
@@ -35,5 +35,37 @@ describe('Zentrale Zufallsquelle (Phase 1c)', () => {
       seen.add(v);
     }
     expect([...seen].sort()).toEqual([2, 3, 4, 5]);
+  });
+});
+
+describe('Getrennte Zufallsfolgen (K19)', () => {
+  const draw = (r: Rng) => [r.next(), r.next(), r.next()];
+
+  it('Würfe eines Systems verschieben die anderen Folgen nicht', () => {
+    seedStreams(5);
+    const expected = draw(worldRandom.mining);
+    seedStreams(5);
+    for (let i = 0; i < 100; i++) worldRandom.animals.next();
+    expect(draw(worldRandom.mining)).toEqual(expected);
+  });
+
+  it('jedes System hat eine eigene Folge', () => {
+    seedStreams(5);
+    const first = RNG_STREAMS.map((n) => worldRandom[n].next());
+    expect(new Set(first).size).toBe(RNG_STREAMS.length);
+  });
+
+  it('gespeicherte Zustände laufen weiter, eine fehlende Folge kommt aus dem Grundwert', () => {
+    seedStreams(9);
+    worldRandom.hostiles.next();
+    const saved = streamStates();
+    const expected = draw(worldRandom.hostiles);
+    seedStreams(9, saved);
+    expect(draw(worldRandom.hostiles)).toEqual(expected);
+    delete saved.loot;
+    seedStreams(9, saved);
+    const fromBase = streamStates().loot;
+    seedStreams(9);
+    expect(fromBase).toBe(streamStates().loot);
   });
 });

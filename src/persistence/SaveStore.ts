@@ -1,3 +1,4 @@
+import type { RngStates } from '../core/Random';
 import type { ItemStack } from '../items/Items';
 import { parseGameMode, type GameMode } from '../core/GameMode';
 import type { SavedChunk } from './chunkCodec';
@@ -53,8 +54,10 @@ export interface WorldMeta {
   savedAt: number;
   dayTime: number;
   player: PlayerSave | null;
-  /** Zustand der Zufallsquelle der Welt (Phase 1c). Fehlt in älteren Ständen: dann aus dem Seed. */
+  /** Nur in alten Ständen: die frühere gemeinsame Zufallsfolge. Dient als Grundwert für die getrennten. */
   rngState?: number;
+  /** Zustand der Zufallsfolgen je System (K19). */
+  rngStates?: RngStates;
   /** Fallende Blöcke und liegende Gegenstände; fehlt in älteren Ständen. */
   loose?: LooseState;
   /** Spielmodus der Welt; fehlt bei älteren Speicherständen (dann Überleben). */

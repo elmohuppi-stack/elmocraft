@@ -1,7 +1,7 @@
 import { configureWorld, Torus, WORLD_BLOCKS, world } from '../world/Torus';
 import type { GameMode } from '../core/GameMode';
 import type { SaveRecord, World } from '../world/World';
-import { worldRng } from '../core/Random';
+import { seedStreams, streamStates } from '../core/Random';
 import { seedToNumber } from '../world/WorldSeed';
 import { decodeChunk, encodeChunk } from './chunkCodec';
 import { clearPending, readPending, readPendingLoose, readPendingPlayer, writePending, writePendingLoose, writePendingPlayer } from './PendingStore';
@@ -52,8 +52,8 @@ export class WorldPersistence {
     ]);
     // Gespeicherte Welt: ihr Umfang. Neue Welt: die Größe, die beim Start gewählt wurde (Standard: 2²²)
     if (meta) configureWorld(meta.topology ? new Torus(meta.topology.sizeX, meta.topology.sizeZ) : new Torus(WORLD_BLOCKS, WORLD_BLOCKS));
-    // Zufallsfolge der Welt: gespeicherter Zustand, sonst aus dem Seed (Phase 1c)
-    worldRng.state = meta?.rngState ?? seedToNumber(this.identity.seed);
+    // Zufallsfolgen der Welt: gespeicherter Zustand, sonst aus dem Seed (Phase 1c, K19)
+    seedStreams(meta?.rngState ?? seedToNumber(this.identity.seed), meta?.rngStates);
     this.world.loadGenerated(generated);
     this.world.markOnDisk(keys);
     // Zwischenspeicher vom Verlassen der Seite ist neuer als die Datenbank: einspielen und erneut sichern
@@ -110,7 +110,7 @@ export class WorldPersistence {
       player,
       gameMode,
       topology: { sizeX: world().sizeX, sizeZ: world().sizeZ },
-      rngState: worldRng.state,
+      rngStates: streamStates(),
       ...(loose && { loose }),
     };
     try {
