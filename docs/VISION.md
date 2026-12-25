@@ -48,7 +48,7 @@ Wir bauen **keine Minecraft-Kopie mit möglichst vielen Funktionen**. Zuerst ent
 | Grafik | Stilisiertes Voxel / Low Poly |
 | Technik | TypeScript, Three.js, WebGL 2, Vite |
 | Plattform | Desktop-Browser |
-| Welt | Prozedural, seed-basiert, geschlossen. Form (Torus, später Kleinsche Flasche oder projektive Ebene), Größe und Seitenverhältnis stehen je Welt fest. 1 Block = 1 m (siehe [RICHTUNG.md](RICHTUNG.md), R2, R6 bis R8) |
+| Welt | Prozedural, seed-basiert, geschlossen. Form (Torus, später auch Kleinsche Flasche), Größe und Seitenverhältnis stehen je Welt fest. 1 Block = 1 m (siehe [RICHTUNG.md](RICHTUNG.md), R2, R6 bis R8) |
 | Modus | Singleplayer zuerst, Koop im Browser als späterer Ausbau (siehe [FEATURE-IDEEN.md](FEATURE-IDEEN.md), F20) |
 | Speicherung | Lokal im Browser (IndexedDB) |
 | Monetarisierung | Keine |

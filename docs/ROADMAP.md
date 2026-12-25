@@ -1,6 +1,6 @@
 # Roadmap: Fehlerbehebung und Weiterentwicklung
 
-Stand: 24.12.2026, Code auf `main` (3ea1460, PR #35). Ersetzt die Fassung vom 20.12.2026. Grundlage ist eine Durchsicht von Code, Workflows und Doku sowie das Weltkonzept (22.12.). Die Tests wurden in dieser Durchsicht nicht neu ausgeführt; die Aussagen zum Stand stammen aus Code und Git-Verlauf.
+Stand: 25.12.2026, Code auf `main` (f15eece, PR #44). Ersetzt die Fassung vom 24.12.2026. Grundlage ist eine zweite Durchsicht von Code, Doku und Weltkonzept, diesmal mit ausgeführten Tests und Messungen: 411 Unit-Tests, Typecheck, Build und 9 Browsertests (Persistenz, Kern) laufen durch. Bildzeiten auf Referenzhardware sind weiterhin nicht gemessen.
 
 > **Hinweis:** Die Richtung steht in [RICHTUNG.md](RICHTUNG.md) (Labor, Rust-Kern, Torus, Schritte 0 bis 8). Diese Roadmap legt die **Reihenfolge** fest und führt die **Befunde** auf, die vor dem Umbau zu klären sind. Die Phasen 3 bis 7 der alten Fassung sind durch RICHTUNG ersetzt, siehe Abschnitt „Phase 3“.
 
@@ -10,20 +10,21 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 
 1. **Fehler vor Features.** Was die Welt sichtbar falsch erzeugt oder Fortschritt blockiert, kommt zuerst.
 2. **Formatänderungen bündeln.** Generatorversion und Chunk-Format ändern sich möglichst selten. *Stand 24.12.:* Die RICHTUNG-Schritte ändern das Format in Schritt 2, 3 und 5. Dank R4 („neu anfangen“) gibt es keine Migration, aber jeder Wechsel verwirft den Stand. Siehe K11.
-3. **Fundament vor Systemen.** Wasser, Landwirtschaft und Koop brauchen feste Ticks, eine zentrale Zufallsquelle und eine vollständige Command-Schicht. Diese stehen heute in keinem Schritt von RICHTUNG. Siehe K2 und Schritt 1c.
+3. **Fundament vor Systemen.** Wasser, Landwirtschaft und Koop brauchen feste Ticks, eine zentrale Zufallsquelle und eine vollständige Command-Schicht. Umgesetzt mit Schritt 1c, mit Lücken beim Determinismus (K19).
 4. **Doku folgt dem Code im selben PR.**
 5. **Abnahme vor Status (neu).** Ein Schritt gilt erst als umgesetzt, wenn seine Abnahme erfüllt ist. Wird eine Abnahme verschoben, bleibt der Schritt „teilweise“, und die Abnahme steht weiter da. Siehe K1.
+6. **Risiko vor Reihenfolge (neu 25.12.).** Was das Projekt kippen kann (Leistung, Generator, Ort der Weltdaten), wird mit einem kleinen Versuch geprüft, bevor darauf gebaut wird. Siehe K15, K16, K22.
 
 ## Übersicht
 
-| Bereich | Inhalt | Stand 24.12.2026 |
+| Bereich | Inhalt | Stand 25.12.2026 |
 | --- | --- | --- |
-| 0 | Fehlerbehebung | Fast vollständig. Offen: Spielerstand beim Verlassen (B5). |
+| 0 | Fehlerbehebung | B1 bis B8 erledigt. Neu: B9 bis B12, darunter zwei Wege zu Datenverlust (K14). |
 | 1 | Entscheidungen und Doku | D1 bis D8 zum größten Teil entschieden. Doku teilweise veraltet, siehe „Ist-Stand“. |
-| 2 | Release `Prototyp-01` | Tests laufen in der Pipeline. Git-Tag `Prototyp-01` gesetzt (auf `main`, Commit `b84be4e`). Offen: Browsertest mit Maus, Messung, Balancing. |
+| 2 | Release `Prototyp-01` | Tests laufen in der Pipeline. Git-Tag `Prototyp-01` gesetzt (auf `main`, Commit `b84be4e`). Offen: Browsertest mit Maus, Messung, Balancing. Der Tag markiert den Stand, nicht die Abnahme der Phase. |
 | 3 | Engine-Fundament | Durch RICHTUNG ersetzt. Fehlende Punkte kommen als Schritt 1c. |
 | 4 bis 7 | Bauen, lebendige Welt, Abenteuer, Koop | Ruhen, bis das Weltmodell steht (R1). |
-| Labor | RICHTUNG Schritte 0 bis 8 | Schritt 1c umgesetzt, Abnahme erfüllt bis auf die Bildzeit (Abnahme 25.12., siehe Schritt 6). Schritt 0 im Browser geprüft (Kern läuft im Worker, Probe gegen `kern/golden.txt`), Kern noch ohne Anbindung an Generator oder Meshing. Schritt 1 und 1b umgesetzt, Abnahme der Naht offen. 2 bis 8 offen. |
+| Labor | RICHTUNG Schritte 0 bis 8 | Schritt 1c **teilweise**: Abnahme erfüllt bis auf die Bildzeit, Determinismus lückenhaft (K19). Schritt 0 im Browser geprüft (Kern läuft im Worker, Probe gegen `kern/golden.txt`), Kern noch ohne Anbindung an Generator oder Meshing. Schritt 1 und 1b umgesetzt, Abnahme der Naht offen. 2 bis 8 offen. |
 
 ---
 
@@ -36,7 +37,7 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 - **Sichtweite:** Code und Roadmap: 4 bis 12. Die README sagt 2 bis 12.
 - **README:** „Noch nicht enthalten: Speichern, Gegner, Menüs“ stimmt nicht mehr. Persistenz (Sprint 7), Hauptmenü und Gegner (Sprint 9) sind da.
 - **DECISIONS.md:** Die Kopfzeile „Umgesetzt ist noch nichts“ ist falsch.
-- **Testzahlen:** Roadmap nennt 221, RICHTUNG 342. Per grep stehen 64 Testdateien mit etwa 315 `it(`-Blöcken im Repo (nicht ausgeführt).
+- **Testzahlen:** RICHTUNG nennt 331 und 342. Ausgeführt am 25.12.: 411 Tests in 71 Dateien, alle grün.
 - **Autosave:** Code 2 s (`AUTOSAVE_SECONDS`), PLAN nennt 30 s.
 - **Git-Tag `Prototyp-01`:** gesetzt auf `main`, Commit `b84be4e` (RICHTUNG R4 und Phase 2). Git erlaubt keine Leerzeichen im Tag-Namen.
 - **`window.game` nur im Dev-Server (B7):** umgesetzt, aber die Browsertests laufen selbst gegen den Dev-Server, siehe K9.
@@ -45,13 +46,13 @@ Die Roadmap ersetzt nicht [PLAN.md](PLAN.md) und [FEATURE-IDEEN.md](FEATURE-IDEE
 
 Schweregrad: **hoch** = blockiert den nächsten großen Schritt oder täuscht den Fortschritt vor. **mittel** = wird später teuer oder ist ein Risiko. **niedrig** = Hygiene.
 
-**K1 Abnahmen wurden verschoben statt erfüllt (hoch).**
+**K1 Abnahmen wurden verschoben statt erfüllt (hoch).** *Stand 25.12.: Schritt 0 ist im Browser geprüft. Die Naht aus Schritt 1 bleibt offen.*
 - *Schritt 0:* Die Abnahme „dieselben Werte im Browser“ ist nicht erfüllt. `kern/` wird aus `src/` nicht importiert, nur aus den Tests. Die `.wasm` in `public/kern/` wird vom Spiel nicht geladen. RICHTUNG sagt aber „läuft im Browser als WebAssembly in den bestehenden Workern“.
 - *Schritt 1:* Die Abnahme „ohne Naht und ohne Zittern“ wurde gestrichen, weil die Naht sichtbar ist. Der Test wandert in Schritt 3.
 - *Folge:* „umgesetzt“ überschätzt den Stand. Die Abnahme ist der Maßstab, deshalb gilt Leitlinie 5.
 - *Vorschlag:* Schritt 0 auf „teilweise“, Schritt 1 auf „teilweise, Naht offen“. Die Abnahmen bleiben stehen.
 
-**K2 Das Fundament fehlt in der Schrittliste (hoch).**
+**K2 Das Fundament fehlt in der Schrittliste (hoch).** *Stand 25.12.: als Schritt 1c umgesetzt, Rest siehe K19.*
 - Schritt 6 (Wasser) verlangt „feste Ticks mit Budget“. Koop braucht eine zentrale Zufallsquelle, eine vollständige Command-Schicht und stabile Entity-IDs. Diese Punkte stehen nur im alten Phase 3, die RICHTUNG ersetzt, und in keinem RICHTUNG-Schritt.
 - Heute: 31 Aufrufe von `Math.random` in 9 Dateien (u. a. `Game.ts`, `Hostiles.ts`, `Animals.ts`, `Mining.ts`). `World.saved` hält alle geänderten Chunks im Arbeitsspeicher, beim Start wird alles geladen.
 - *Folge:* Wasser und Koop haben kein Fundament. Der Umbau in Rust (Schritt 2) würde die Commands nachträglich bauen müssen.
@@ -83,7 +84,7 @@ Schweregrad: **hoch** = blockiert den nächsten großen Schritt oder täuscht de
 - Ab Schritt 2 wird der Kern in Rust geschrieben. Das Verbot für `sin`, `cos`, `powf` und Ähnliches gilt dort ebenfalls, und es gibt dafür keinen Test.
 - *Vorschlag:* Prüfung aus dem Importgraphen; ab Schritt 2 eine Prüfung im Kern (`kern/src`).
 
-**K8 Die Fernsicht läuft auf dem Hauptthread (mittel).**
+**K8 Die Fernsicht läuft auf dem Hauptthread (mittel).** *Stand 25.12.: CPU-Zeit gemessen, das Licht ist genauso teuer, siehe K15.*
 - `FarTerrain.ts` (Zeile 190) ruft `columnInfo` direkt auf. Die Roadmap nennt über 1000 Aufrufe je Stück. Die Verlagerung in den Worker steht erst in RICHTUNG Schritt 4.
 - Ob das die Bildrate heute kostet, ist nicht gemessen. Das Abnahmekriterium „keine Frames über 33 ms bei Sichtweite 10“ ist nicht geprüft.
 - *Vorschlag:* erst messen (E7). Zeigt die Messung über 33 ms, wird die Verlagerung vorgezogen.
@@ -116,27 +117,84 @@ Schweregrad: **hoch** = blockiert den nächsten großen Schritt oder täuscht de
 
 ---
 
+## Befunde vom 25.12.2026
+
+Die Punkte mit „nachgestellt“ oder „gemessen“ wurden mit Skripten außerhalb des Repos geprüft, die übrigen durch Lesen des Codes. Die Skripte sind keine Regressionstests; die entstehen mit der Behebung.
+
+**K14 Gespeichertes kann verloren gehen (hoch, nachgestellt).** Widerspricht R9.
+- *Lesefehler:* Lässt sich ein gespeicherter Chunk nicht lesen, erzeugt `ChunkManager.submitGenJobs` ihn neu. Die nächste Änderung überschreibt den alten Stand (0 von 10 Blöcken übrig). Ein unbekanntes Chunk-Format nimmt denselben Weg; beim Formatwechsel in Schritt 2 träfe das jeden alten Chunk.
+- *Einsturz:* Fallende Blöcke sind aus dem Gitter entfernt und werden nicht gespeichert (29 von 29 nach dem Neuladen weg). Items in der Welt werden laut Code ebenfalls nicht gespeichert.
+- *Fehlender Schutz:* keine Sperre gegen zwei Tabs mit derselben Welt, kein `navigator.storage.persist()`, kein Export.
+- *Vorschlag:* B9 bis B11, vor allem anderen.
+
+**K15 Der Hauptthread ist schon ausgelastet, und „wie heute“ ist nicht definiert (hoch, gemessen).**
+- CPU-Zeit in Node auf dem Entwicklungsrechner (Median): Licht 9 ms je Chunk, bis zu 3 je Bild; Fernsicht 6 ms je Stück, bis zu 4 je Bild; Statik 11 ms bei 1000, 26 ms bei 4000 und 109 ms bei 16 000 verbundenen Blöcken, je gesetztem Block.
+- Schritt 2 verlangt „Bildrate wie heute“, aber einen Wert für heute gibt es nicht.
+- *Vorschlag:* Messung auf dem MacBook Air M2 mit festem Ablauf (Sichtweite 6 und 10, Laufen, Fliegen, Bauen), Ergebnis in IMPLEMENTATION.md. Erst dann Schritt 2.
+
+**K16 Offen ist, wem die Weltdaten nach dem Rust-Umbau gehören (hoch).**
+- Der Kern soll in den Workern laufen (R3). Kollision, Zielstrahl, Statik und Kreaturen brauchen Blöcke aber synchron auf dem Hauptthread. Geteilter Speicher bräuchte COOP und COEP; `deploy/nginx-container.conf` setzt sie nicht.
+- *Vorschlag:* E9.
+
+**K17 Alte Generatorversionen sind nur teilweise eingefroren (mittel, vor v7 hoch).**
+- `RELIEF_BY_VERSION` versioniert nur das Relief. Höhlen, Erze, Bäume, Biome und `Noise.ts` gelten für alle Versionen. Der Golden-Test bemerkt eine Änderung, verhindert aber nicht, dass sie alte Welten trifft.
+- *Vorschlag:* ab v7 den ganzen Generator je Version führen.
+
+**K18 Das Rauschen im Rust-Kern reicht für Schritt 3 nicht (mittel, gemessen).**
+- `noise` kennt nur 256 Stufen je Zelle. Bei Zellen von 4096 Blöcken entstehen bis zu 160 Blöcke breite Ebenen ohne Gefälle, auf denen die Hydrologie keine Fließrichtung findet. 3D-Rauschen fehlt, und der Umfang gilt für beide Richtungen gemeinsam.
+- *Vorschlag:* feinere Festkommazahl, 3D, Umfang X und Z getrennt; neue Golden-Werte. Vor Schritt 3.
+
+**K19 Schritt 1c ist nur teilweise deterministisch (mittel).**
+- Alle Systeme ziehen aus einer Zufallsfolge. Der Abbau läuft pro Bild, und Tier-Spawns hängen davon ab, welche Chunks schon geladen sind. Die Folge hängt damit an Bildrate und Ladezeit.
+- Tiere, Gegner, Inventar und Tageszeit laufen nicht über Commands. Die Abnahme prüft nur Blöcke und Öfen.
+- *Vorschlag:* getrennte Zufallsfolgen je System, Abbau in den Tick. Die vollständige Command-Schicht für Kreaturen und Inventar erst mit Koop.
+
+**K20 Die Statik hat eine Lücke und lässt sich kaum beschleunigen (mittel, nachgestellt).**
+- Über `STABILITY_LIMIT` (16 384) hält alles: 17 000 frei schwebende Blöcke fallen nicht, 16 000 schon. Ungeladene Nachbarn gelten als Anker und werden beim Laden nicht nachgeprüft.
+- *Vorschlag:* in 2d inkrementell rechnen (nur betroffene Werte), dann entfällt die Grenze.
+
+**K21 Würfel-Chunks brauchen Festlegungen, die im Format landen (mittel).**
+- *Himmelslicht:* Ein Würfel weiß nicht, ob über ihm etwas liegt, besonders wenn der Chunk darüber nicht geladen ist (E11).
+- *Spielerhöhe:* `PlayerSave` speichert nur X und Z. Wer in einer Höhle speichert, startet an der Oberfläche.
+- *Füllstand:* Er kommt laut RICHTUNG erst in Schritt 5 und würde das Format erneut ändern. Die Bits gehören schon in 2a reserviert (Leitlinie 2).
+
+**K22 Das größte Risiko wird zuletzt geprüft (hoch).**
+- Ob Kontinente, Flüsse und Klima überzeugen, zeigt sich erst in Schritt 3, nach dem ganzen Umbau. Eine Makrokarte ist 2D und braucht keine Würfel-Chunks.
+- Die Weltgröße entscheidet dabei über die Bauart (K4, K6). Rund 4,2 Millionen Makrozellen (2048²) lassen sich in einem Stück rechnen, ohne Fenster und ohne Naht. Bei 65 536 Blöcken Umfang sind das Zellen von 32 Blöcken, fein genug für Flüsse. Bei 2²² Blöcken sind es Zellen von 2048 Blöcken: genug für Kontinente, Gebirgszüge und Hauptströme, aber Täler und Nebenflüsse brauchen eine zweite, feinere Stufe je Region, die sich an die grobe hält.
+- *Vorschlag:* 2D-Kartenprototyp vor Schritt 2, zuerst einstufig und klein, dann zweistufig mit 2²² Blöcken (E5).
+
+**K23 Schwerkraft nach Ort kommt nach Statik und Wasser (mittel).**
+- Statik (2d) und Wasser (Schritt 6) setzen ein festes „unten“ voraus, Schritt 7 hebt es auf (R11).
+- *Vorschlag:* E10.
+
+**K24 Es fehlt ein spielbares Zwischenziel (mittel).**
+- Das Konzept (11.1) verlangt früh eine kleine geschlossene Welt mit Gebirge, Fluss, Höhlen, Basis und Fernsicht. RICHTUNG baut Schicht für Schicht.
+- *Vorschlag:* Meilenstein „Kleine Welt“ nach Schritt 4, siehe Reihenfolge.
+
+**K25 Die Tests laufen teils gegen das Falsche oder gar nicht (mittel, nachgestellt).** Ergänzt K9 und K10.
+- `reuseExistingServer: true`: Belegt ein anderes Projekt Port 5173, prüft Playwright dessen App.
+- `cargo test` und `e2e/abnahme-1c.e2e.ts` laufen nicht in der CI.
+- *Vorschlag:* B12.
+
+---
+
 ## Vorgeschlagene Reihenfolge
 
-Die Reihenfolge verbindet die Befunde mit den Schritten von RICHTUNG. Sie ist ein Vorschlag, noch nicht beschlossen.
+Stand 25.12., vom Projektleiter bestätigt. Offen sind noch E7 (wartet auf die Messung in Punkt 2) und E8. Bereits erledigt: Schritt 0 (Kern im Worker, `e2e/kern.e2e.ts`), Schritt 1c bis auf die Reste in Punkt 2, Tag `Prototyp-01`.
 
-**Vor dem Code (Doku und Entscheidungen):**
+| Nr. | Inhalt | Abnahme |
+| --- | --- | --- |
+| 1 | **Datenverlust beheben und Tests absichern:** B9 bis B12, dazu K7, K9, K10 | Ein Lesefehler oder unbekanntes Format überschreibt nie einen gespeicherten Chunk. Ein Einsturz übersteht das Neuladen. Browsertests laufen gegen den Build auf eigenem Port, `tsc` und `cargo test` in der CI. |
+| 2 | **Messen und Schritt 1c abschließen:** Messung auf dem M2 (K15), getrennte Zufallsfolgen und Abbau im Tick (K19). Danach E7 entscheiden. R5 (16³ gegen 32³) in TypeScript messen. | Bildzeit (Median, p95, Maximum) steht in IMPLEMENTATION.md. Liegt sie über 33 ms, kommen Licht und Fernsicht vor Schritt 2 in den Worker. |
+| 3 | **Entscheidungen E5, E6 und E9 bis E13:** getroffen (25.12.), RICHTUNG angeglichen. Offen: Doku-Hygiene (K11): README, PLAN, DECISIONS, FEATURE-IDEEN. | Veraltete Dokumente sind berichtigt oder verweisen auf die Quelle. |
+| 4 | **2D-Kartenprototyp** (K22): Kontinente, Gebirge, Flüsse, Klima als Bild, auf dem Torus. Ergebnis ist zugleich die Design-Note E6. | Flüsse enden im Meer oder in Seen, Leeseiten sind trocken, keine Naht am Weltrand und an Regionsgrenzen, auch bei 2²² Blöcken. Mehrere Seeds, vom Projektleiter angesehen. |
+| 5 | **Schritt 2a bis 2d** Würfel-Chunks: 2a Datenmodell und Speicher (mit Füllstand-Bits, Spielerhöhe, Zeitstempel je Region und Anomalie-Ablage nach E4), 2b Meshing, 2c Licht (E11), 2d Statik (K20) und Physik | Jeder Teilschritt ist spielbar. Bildzeit nicht schlechter als in Punkt 2 gemessen. |
+| 6 | **Schritt 3** Generator v7 aus dem Kartenprototyp, Rauschen nach K18, Generator ganz versioniert (K17) | Wie RICHTUNG, dazu der Naht-Test aus Schritt 1. |
+| 7 | **Schritt 4** Voxel-LOD | Wie RICHTUNG. |
+| 8 | **Meilenstein „Kleine Welt“** (K24): kleine geschlossene Welt mit Gebirge, Fluss, Höhlen, dauerhafter Basis und Fernsicht | Eine Stunde am Stück gespielt, mit echter Maus, auf dem M2. Danach wird über die Fortsetzung entschieden. |
+| 9 | **Schritt 5 bis 8** nach RICHTUNG: Füllstand, Wasser, vertikale Welt, weitere Formen (E10, E12) | Jeweils nach RICHTUNG. |
 
-1. Diese Roadmap, RICHTUNG, PLAN, DECISIONS, FEATURE-IDEEN und README angleichen. Veraltete Dokumente bekommen einen Kopfhinweis mit Verweis auf die Quelle.
-2. Entscheidungen E1 bis E8 treffen. E1 bis E4 blockieren alles Weitere.
-
-**Dann im Code:**
-
-3. **Schritt 0 abschließen:** erledigt (E1, Branch `feat/kern-im-worker`): Kern im Worker geladen, Browser-Probe gegen Golden-Werte (`e2e/kern.e2e.ts`). Offen: CI-Prüfung der `.wasm` (K10).
-4. **Schritt 1 Abnahme:** Naht-Test, soweit ohne periodisches Gelände möglich, und Messung der Fernsicht (K8).
-5. **Testinfrastruktur (K7, K9):** Browsertests gegen den Build, `tsc` im Testjob, Math-Prüfung aus dem Importgraphen.
-6. **Schritt 1c (neu) Fundament:** feste Ticks mit Budget, zentrale Zufallsquelle, Command-Schicht vollständig, stabile Entity-IDs, Speicher begrenzen (Chunks nur bei Bedarf aus IndexedDB laden) (K2).
-   **Abnahme 1c (25.12.):** `tests/world/abnahme-1c.test.ts` prüft vier Zusagen: gleiche Commands und Seed ergeben denselben Zustand; ein Bild holt höchstens 5 Ticks nach; Öfen werden nur aus der Command-Schicht getickt; der Speicher hält keine Chunks, die schon auf dem Datenträger liegen. `e2e/abnahme-1c.e2e.ts` läuft 60 Sekunden mit Blockänderungen und Speichern: nach jedem Speichern 0 Chunks im Speicher, keine Seitenfehler. **Offen:** Bildzeit. Gemessen in der Headless-Umgebung (Software-GL): p95 133 ms, max 283 ms. Die 33-ms-Grenze gilt nur auf Referenzhardware und ist hier nicht geprüft.
-   *Stand 24.12. (Branch `feat/fundament-1c`):* umgesetzt: feste Ticks (20/s) für Tageszeit, Überleben, fallende Blöcke und Öfen; zentrale Zufallsquelle `worldRng` mit gespeichertem Zustand (Spielstand `rngState`), alle Simulations-Zufälle darauf umgestellt; stabile Entity-IDs für Tiere, Gegner, Items in der Welt und fallende Blöcke. Körper (Tiere, Gegner, Items) laufen im Tick, ihre Darstellung wird pro Bild zwischen den Ticks interpoliert (`VoxelBody.renderPos`, Naht des Torus eingeschlossen). Command-Schicht für Block-Entities: `ensureEntity`, `setSlot` und `tickFurnace` sind Commands. Klicks in Truhe und Ofen rechnen auf einer Kopie, die Unterschiede gehen als `setSlot`-Commands an die Welt. Speicher begrenzt: Beim Laden wird nur die Liste der veränderten Chunks gelesen. Ein Chunk wird beim Betreten aus IndexedDB geholt und beim Entladen verworfen, wenn sein Stand dort liegt. Nach dem Schreiben verlassen veränderte Chunks den Arbeitsspeicher. Chunks, die während des Schreibens entladen werden, bleiben bis zum Erfolg im Speicher. *Messung (25.12., drei Minuten, ein verändert Block pro Sekunde, Flug im Kreis):* auf `main` steigen die im Speicher gehaltenen Chunks auf 98 und wachsen weiter, auf dem Branch bleiben sie bei 0. Der JS-Heap liegt in beiden Fällen bei 7 bis 8 MB. Nicht gemessen: Stunden-Läufe. Die Spielerphysik läuft im Tick, die Kamera folgt der interpolierten Position (`renderPos`). Mausblick und Eingaben bleiben pro Bild. Kosmetik (Partikel, Geräusche, Musik) bleibt bei `Math.random`.
-7. **Tag `Prototyp-01`** auf dem dann aktuellen `main` setzen, bevor das Format wechselt (R4, Phase 2). *Erledigt (25.12.):* gesetzt auf `b84be4e`.
-8. **Schritt 2a bis 2d** Würfel-Chunks in Teilschritten, R5 vorher gemessen (K3).
-9. **Design-Note Generator v7** vor Schritt 3 (K4, K5, E6).
-10. **Schritt 3 bis 8** nach RICHTUNG, jeweils mit Abnahme.
+**Nachweise zu Schritt 1c:** `tests/world/abnahme-1c.test.ts` und `e2e/abnahme-1c.e2e.ts`. Messung vom 25.12. (drei Minuten, ein veränderter Block pro Sekunde): gehaltene Chunks steigen vor der Änderung auf 98, danach bleiben sie bei 0. Bildzeit in der Headless-Umgebung mit Software-GL: p95 133 ms, maximal 283 ms, nicht aussagekräftig für echte Hardware. Nicht begrenzt ist der Welt-Index: Er hält einen Eintrag je jemals erzeugtem Chunk im Speicher und wird beim Start ganz geladen (mit 2a lösen, Version je Region).
 
 ---
 
@@ -148,10 +206,15 @@ Die Reihenfolge verbindet die Befunde mit den Schritten von RICHTUNG. Sie ist ei
 | E2 | Schritt 1c (Ticks, Zufall, Commands, Entity-IDs, Speicher) vor Schritt 2 einfügen? | **Entschieden (24.12.): ja**, wie empfohlen (K2). |
 | E3 | Schritt 2 in Teilschritte 2a bis 2d zerlegen? | **Entschieden (24.12.): ja**, wie empfohlen (K3). |
 | E4 | Persistenzmodell: Chunk-Ebene als Delta beibehalten, Zeitstempel je Region und Anomalie-Ablage reservieren? | **Entschieden (24.12.): ja**, wie empfohlen, mit Abgleich gegen Konzept 8.3 (K12). |
-| E5 | Richtwert für die Größe typischer Welten und Fortbewegung? | 20 000 bis 200 000 Blöcke je Richtung als Startwert (K6). |
-| E6 | Design-Note für Generator v7 mit Fenstern und Form-Kompatibilität vor Schritt 3? | Ja, vor Schritt 3 schreiben (K4, K5). |
-| E7 | Fernsicht vorziehen? | Erst messen, dann entscheiden (K8). |
-| E8 | Kommt `docs/minecraft-kritik-und-ideen.md` ins Repo? | Entscheidung des Projektleiters. |
+| E5 | Größe typischer Welten? | **Entschieden (25.12.), wie empfohlen.** Wunsch des Projektleiters: ein paar Millionen Blöcke (R6). Empfehlung: dabei bleiben und die Makrokarte in zwei Stufen rechnen (K22): grob für die ganze Welt, fein je Region. Der Kartenprototyp beginnt mit 65 536 Blöcken und muss danach 2²² bestehen. Dazu gehört die Frage nach schneller Fortbewegung (K6). |
+| E6 | Design-Note für Generator v7 mit Fenstern und Form-Kompatibilität vor Schritt 3? | **Entschieden (25.12.), wie empfohlen.** Ja, als Ergebnis des 2D-Kartenprototyps vor Schritt 2 (K4, K5, K22). Sie klärt auch, wie die feine Stufe an Regionsgrenzen zur groben passt. |
+| E7 | Fernsicht und Licht vorziehen? | **Offen.** Nach der Messung auf dem M2 entscheiden (K8, K15). |
+| E8 | Kommt `docs/minecraft-kritik-und-ideen.md` ins Repo? | **Offen.** Entscheidung des Projektleiters. |
+| E9 | Wo liegen die Weltdaten nach dem Rust-Umbau? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: in einer WASM-Instanz auf dem Hauptthread, die Worker bekommen wie heute Kopien. Kein geteilter Speicher, keine COOP/COEP-Header (K16). Blockiert 2a. |
+| E10 | Gilt ortsabhängige Schwerkraft auch für Statik und Wasser? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: nein, nur für Spieler, Kreaturen und Items. Statik und Wasser behalten ein festes „unten“ (K23). |
+| E11 | Woher kommt das Himmelslicht in Würfel-Chunks? | **Entschieden (25.12.), wie empfohlen.** Betrifft nur das Licht, nicht die Form der Welt: Die Chunks bleiben Würfel, ohne Maximalhöhe und mit beliebig vielen Ebenen übereinander. Empfehlung: Schatten von oben wirken nur über eine begrenzte Entfernung und verblassen. Dann hängt das Licht nur von nahen Würfeln ab, und unter hohen Inseln wird es nicht stockdunkel (K21). Blockiert 2a und 2c. |
+| E12 | Projektive Ebene streichen? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: ja. Sie lässt sich nicht überall flach bauen und kostet viel für wenig Spielwirkung. Torus und Kleinsche Flasche bleiben. Ändert R2. |
+| E13 | Meilenstein „Kleine Welt“ vor Schritt 5 bis 8? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: ja (K24). |
 
 ---
 
@@ -167,10 +230,14 @@ Ziel: Nichts Neues, nur Korrektheit. B1 und B2 ändern die erzeugte Welt und bra
 | B2 | Verbotene Math-Funktionen im Generator | erledigt: Potenzen und Wurzel ohne `Math.pow`/`Math.hypot`. Die eingefrorene Version 5 (`src/world/legacy/ReliefV5.ts`) bleibt absichtlich unverändert. Prüfumfang siehe K7. |
 | B3 | Nur Eichenholz ergibt Bretter | erledigt, Test in `tests/crafting/wood-types.test.ts` |
 | B4 | Fallende Blöcke gehen verloren | erledigt, Test in `tests/entities/falling-blocks.test.ts` |
-| B5 | Speichern beim Verlassen geht verloren | **teilweise:** Blöcke werden beim Verlassen synchron in `localStorage` gesichert (`PendingStore.ts`). **Offen:** Spielerstand (Position, Inventar) wird nur im 2-s-Autosave gesichert. |
+| B5 | Speichern beim Verlassen geht verloren | erledigt: Blöcke und Spielerstand werden beim Verlassen synchron in `localStorage` gesichert (`PendingStore.ts`), Browsertest in `e2e/persistence.e2e.ts` |
 | B6 | Hängender Worker | erledigt: Fehler gehen an alle offenen Aufträge, zweiter Versuch, danach Hauptthread |
 | B7 | Debug-Zugriff im Produktiv-Build | erledigt, siehe K9 zur Testabdeckung |
 | B8 | Zu schwaches Werkzeug ohne Rückmeldung | erledigt, Test in `tests/gameplay/tool-hint.test.ts` |
+| B9 | Lesefehler oder unbekanntes Format überschreibt gespeicherte Chunks (K14) | **offen**, zuerst: Chunk sperren und erneut lesen, nie neu erzeugen und speichern |
+| B10 | Fallende Blöcke und Items in der Welt werden nicht gespeichert (K14) | **offen** |
+| B11 | Kein Schutz vor zwei Tabs und vor Löschen durch den Browser, kein Export (K14) | **offen** |
+| B12 | Browsertests können eine fremde App prüfen; `cargo test` und Abnahme 1c fehlen in der CI (K25) | **offen** |
 
 Abnahme Phase 0: Die Math-Prüfung gilt für alle Generator-Dateien (K7, offen). Der Persistenz-Browsertest läuft ohne `test.fail`. Die Browsertests laufen in der Pipeline, aber gegen den Dev-Server (K9).
 
@@ -202,7 +269,7 @@ Abnahme Phase 0: Die Math-Prüfung gilt für alle Generator-Dateien (K7, offen).
 | Balancing | offen (Hunger, Gegnerwerte, Tierspawn). Tag-Länge ist entschieden (D3). |
 | Friedlich-Schalter | erledigt (7db816a, PR #24) |
 | Gestaltung der Gegner (D1) | prüfen, Stand der Gegner siehe `src/entities/Hostiles.ts` |
-| Git-Tag `Prototyp-01` | gesetzt auf `b84be4e` (siehe Reihenfolge, Punkt 7) |
+| Git-Tag `Prototyp-01` | gesetzt auf `b84be4e` (25.12.) |
 
 Abnahme: Die Abnahmekriterien des MVP aus [PLAN.md](PLAN.md) sind auf Referenzhardware geprüft, und die Pipeline testet vor dem Deploy.
 
@@ -247,9 +314,11 @@ Nicht eingeplant, aber die Roadmap hält die Türen offen:
 
 ## Kritische Abhängigkeiten
 
-- E1 (Kern verdrahtet) vor Schritt 2. Ohne Browser-Lauf fehlt die Vergleichsbasis.
-- Schritt 1c (Ticks, Zufall, Commands) vor Schritt 2 und vor Wasser (Schritt 6) und Koop.
-- Design-Note Generator v7 (E6) vor Schritt 3, mit Form-Kompatibilität (K5).
-- Persistenzmodell (E4) vor Schritt 2, weil das Format dort wechselt.
-- Richtwert für Welt-Größe (E5) vor der Abnahme von Schritt 1b.
+- B9 (Lesefehler) vor jedem Formatwechsel, also vor 2a.
+- Messung auf dem M2 (K15) vor Schritt 2. Ohne sie ist „Bildrate wie heute“ nicht prüfbar.
+- E9 und E11 vor 2a, weil sie Datenmodell und Format bestimmen. E4 ist entschieden und fließt in 2a ein.
+- E5 (Weltgröße) vor dem Kartenprototyp, der Prototyp (E6) vor Schritt 2 und 3, mit Form-Kompatibilität (K5).
+- K17 und K18 vor Schritt 3.
+- E10 (Schwerkraft) vor 2d und Schritt 6.
+- Schritt 1c vor Wasser (Schritt 6) und Koop; der Rest aus K19 spätestens vor Koop.
 - Fernsicht im Worker (K8) spätestens vor Schritt 4, oder früher, wenn die Messung es zeigt.
