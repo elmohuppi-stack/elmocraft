@@ -5,6 +5,9 @@ import { BlockType } from '../blocks/BlockTypes';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import type { World } from '../world/World';
 import { nextEntityId } from './EntityIds';
+import { blockKey } from '../blocks/BlockRegistry';
+import { blockIdForKey } from '../persistence/chunkCodec';
+import type { SavedFalling } from '../persistence/SaveStore';
 
 /** Sekunden, die ein Block braucht, um eine Zelle tiefer zu fallen. */
 export const FALL_STEP = 0.07;
@@ -75,6 +78,18 @@ export class FallingBlocks {
         }
       }
       this.placeMesh(f);
+    }
+  }
+
+  /** Stand zum Speichern (B10). */
+  snapshot(): SavedFalling[] {
+    return this.items.map((f) => ({ block: blockKey(f.blockId), x: f.x, y: f.y, z: f.z }));
+  }
+
+  restore(saved: SavedFalling[]): void {
+    for (const s of saved) {
+      const id = blockIdForKey(s.block);
+      if (id !== undefined) this.spawn(id, s.x, s.y, s.z);
     }
   }
 

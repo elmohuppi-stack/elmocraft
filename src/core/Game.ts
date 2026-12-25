@@ -177,6 +177,7 @@ export class Game {
   async enablePersistence(store: SaveStore, requested: GameMode = 'survival', name = this.worldId): Promise<WorldMeta | null> {
     const p = new WorldPersistence(this.world, store, this.worldId, GENERATOR_VERSION, { seed: this.seed, name });
     this.persistence = p;
+    p.looseProvider = () => ({ falling: this.falling.snapshot(), drops: this.drops.snapshot() });
     const meta = await p.load();
     this.setGameMode(meta ? parseGameMode(meta.gameMode) : requested);
     if (meta) this.applyMeta(meta);
@@ -213,9 +214,15 @@ export class Game {
   private autosaveTick(): void {
     if (!this.persistence || !this.spawned) return;
     const player = this.playerSnapshot();
-    const signature = JSON.stringify(player);
+    const signature = this.saveSignature(player);
     if (signature === this.savedSignature && !this.world.hasDirty()) return;
     void this.save();
+  }
+
+  /** Ändert sich, sobald Spieler, fallende Blöcke oder Gegenstände sich ändern (ohne deren Alter). */
+  private saveSignature(player: PlayerSave): string {
+    const drops = this.drops.snapshot().map((d) => [d.stack, d.x, d.y, d.z]);
+    return JSON.stringify([player, this.falling.snapshot(), drops]);
   }
 
   /** Speichert veränderte Chunks, Block-Entities, Inventar und Spielerstand. Fehler werden gemeldet, das Spiel läuft weiter. */
@@ -223,7 +230,7 @@ export class Game {
     // Vor dem ersten Spawn ist die Position noch nicht sinnvoll: nichts überschreiben
     if (!this.persistence || !this.spawned) return Promise.resolve();
     const player = this.playerSnapshot();
-    this.savedSignature = JSON.stringify(player);
+    this.savedSignature = this.saveSignature(player);
     return this.persistence.save(player, this.day.time, this.gameMode).catch(() => this.hud.notify('Speichern fehlgeschlagen'));
   }
 
@@ -255,6 +262,8 @@ export class Game {
       });
     }
     this.day.time = meta.dayTime;
+    this.falling.restore(meta.loose?.falling ?? []);
+    this.drops.restore(meta.loose?.drops ?? []);
     if (meta.generatorVersion !== GENERATOR_VERSION) {
       this.hud.notify('Welt aus einer älteren Generatorversion: neue Bereiche entstehen mit dem aktuellen Generator');
     }

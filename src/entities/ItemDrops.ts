@@ -9,11 +9,12 @@ import { hasItem, item, type ItemStack } from '../items/Items';
 import type { World } from '../world/World';
 import { nextEntityId } from './EntityIds';
 import { TICK_S } from '../core/Ticks';
+import type { SavedDrop } from '../persistence/SaveStore';
 
 /**
  * Gegenstände in der Welt: abgebaute Blöcke lassen Items fallen, die sich drehen und beim Darüberlaufen
  * aufgesammelt werden. Sie fallen mit Schwerkraft und Kollision. Nach `DROP_LIFETIME` Sekunden verschwinden
- * sie. Gegenstände werden nicht gespeichert.
+ * sie. Gegenstände werden mit der Welt gespeichert.
  */
 export const DROP_LIFETIME = 120;
 const SIZE = 0.25;
@@ -113,6 +114,19 @@ export class ItemDrops {
       const t = d.age + alpha * TICK_S;
       d.mesh.position.set(localX(x), y + SIZE / 2 + 0.05 * Math.sin(t * 3), localZ(z));
       d.mesh.rotation.y = t * 2;
+    }
+  }
+
+  /** Stand zum Speichern (B10). */
+  snapshot(): SavedDrop[] {
+    return this.list.map((d) => ({ stack: { ...d.stack }, x: d.body.pos[0], y: d.body.pos[1], z: d.body.pos[2], age: d.age }));
+  }
+
+  restore(saved: SavedDrop[]): void {
+    for (const s of saved) {
+      const before = this.list.length;
+      this.spawn(s.stack, s.x, s.y, s.z);
+      if (this.list.length > before) this.list[before].age = s.age;
     }
   }
 
