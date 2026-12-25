@@ -199,15 +199,17 @@ Messung vom 25.12.2026: sechs Stände, je drei saubere Läufe, Headless-Chromium
 | --- | --- | --- | --- |
 | 18.12. (`4291f77`) | 17 / 17 / 5 ms | 17 / 17 / 8 ms | 1,7 / 2,4 s |
 | 19.12. (`c4dd2cb`) | 17 / 17 / 6 ms | 17 / 17 / 9 ms | 1,7 / 2,5 s |
-| 22.12. (`963bd10`) | 17 / 67 / 10 ms | 33 / 117 / 24 ms | 2,6 / 4,2 s |
-| 24.12. (`3ea1460`) | 17 / 67 / 10 ms | 33 / 117 / 25 ms | 3,4 / 4,8 s |
-| `Prototyp-01` (`b84be4e`) | 17 / 83 / 10 ms | 33 / 117 / 24 ms | 3,2 / 4,8 s |
-| 25.12. (`aa8d0a7`) | 17 / 67 / 10 ms | 33 / 117 / 25 ms | 3,2 / 5,6 s |
+| 22.12. (`963bd10`) | 17 / 67 / 10 ms | 17 / 67 / 13 ms | 2,6 / 4,2 s |
+| `Prototyp-01` (`b84be4e`) | 17 / 83 / 10 ms | 17 / 83 / 14 ms | 3,2 / 4,8 s |
+| 25.12. (`aa8d0a7`) | 17 / 67 / 10 ms | 17 / 83 / 14 ms | 3,2 / 4,9 s |
 
-- Der Sprung liegt zwischen dem 19.12. und dem 22.12. Seitdem sind die Werte gleich geblieben. Welche Änderung ihn verursacht, ist nicht eingegrenzt.
-- Bei Sichtweite 6 (Standard) hält der heutige Stand in 95 % der Bilder 60 Hz, mit einzelnen Aussetzern bis 67 ms.
-- Bei Sichtweite 10 ist das p95 ein ausgelassenes Bild (33 ms), mit Aussetzern bis 117 ms. Das Kriterium „keine Bilder über 33 ms“ ist nicht erfüllt.
+- Alle Stände halten im p95 60 Hz. Die neueren haben einzelne Aussetzer bis 83 ms, das Kriterium „keine Bilder über 33 ms“ ist damit nicht erfüllt.
+- Eine erste Messreihe zeigte bei Sichtweite 10 für die Stände ab 22.12. rund 24 ms Rechenzeit und ein p95 von 33 ms. Die Nachmessung konnte das nicht wiederholen, die Ursache ist ungeklärt. Mit 14 von 16,7 ms ist wenig Luft, unter anderen Bedingungen kann es ruckeln.
 - Grenzen: Die Stände erzeugen verschiedenes Gelände. Gemessen ist ohne Fenster und ohne echte Maus.
+
+**Eingrenzung des Sprungs** (Fliegen, Sichtweite 10, acht Zwischenstände, je drei Läufe): Bis PR 10 sind es 9 ms und 2,5 s Laden. PR 12 („Höhe und Fernsicht“) bringt 13,4 ms und 3,4 s, PR 13 („Geländetypen“) 14 ms und 4,2 s. Danach bleibt es gleich.
+
+**Profil des Hauptthreads:** Die Lichtberechnung (`flood` und `computeLight` in `world/Lighting.ts`) braucht beim Fliegen rund 5 ms je Bild vor PR 12 und 8 ms heute, das ist mehr als die Hälfte der Rechenzeit. PR 12 hat die Welthöhe von 128 auf 256 Blöcke verdoppelt. Die Fernsicht fällt im Profil nicht auf.
 
 ### Langzeittest
 

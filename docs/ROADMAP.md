@@ -208,7 +208,7 @@ Stand 25.12., vom Projektleiter bestätigt. Offen ist noch E7 (die Messung dazu 
 | E4 | Persistenzmodell: Chunk-Ebene als Delta beibehalten, Zeitstempel je Region und Anomalie-Ablage reservieren? | **Entschieden (24.12.): ja**, wie empfohlen, mit Abgleich gegen Konzept 8.3 (K12). |
 | E5 | Größe typischer Welten? | **Entschieden (25.12.), wie empfohlen.** Wunsch des Projektleiters: ein paar Millionen Blöcke (R6). Empfehlung: dabei bleiben und die Makrokarte in zwei Stufen rechnen (K22): grob für die ganze Welt, fein je Region. Der Kartenprototyp beginnt mit 65 536 Blöcken und muss danach 2²² bestehen. Dazu gehört die Frage nach schneller Fortbewegung (K6). |
 | E6 | Design-Note für Generator v7 mit Fenstern und Form-Kompatibilität vor Schritt 3? | **Entschieden (25.12.), wie empfohlen.** Ja, als Ergebnis des 2D-Kartenprototyps vor Schritt 2 (K4, K5, K22). Sie klärt auch, wie die feine Stufe an Regionsgrenzen zur groben passt. |
-| E7 | Fernsicht und Licht vorziehen? | **Offen.** Messung vom 25.12.: Sichtweite 6 im p95 bei 17 ms, Sichtweite 10 bei 33 ms mit Aussetzern bis 117 ms. Sprung zwischen 19.12. und 22.12., Ursache nicht eingegrenzt (K8, K15). |
+| E7 | Fernsicht und Licht vorziehen? | **Offen.** Messung vom 25.12.: p95 hält 60 Hz, Aussetzer bis 83 ms. Die Lichtberechnung ist mehr als die Hälfte der Rechenzeit, die Fernsicht fällt nicht auf (IMPLEMENTATION.md, K8, K15). |
 | E8 | Kommt `docs/minecraft-kritik-und-ideen.md` ins Repo? | **Entschieden (25.12.): ja.** Liegt im Repo, als Eingang ohne Verbindlichkeit (K13). |
 | E9 | Wo liegen die Weltdaten nach dem Rust-Umbau? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: in einer WASM-Instanz auf dem Hauptthread, die Worker bekommen wie heute Kopien. Kein geteilter Speicher, keine COOP/COEP-Header (K16). Blockiert 2a. |
 | E10 | Gilt ortsabhängige Schwerkraft auch für Statik und Wasser? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: nein, nur für Spieler, Kreaturen und Items. Statik und Wasser behalten ein festes „unten“ (K23). |
@@ -265,7 +265,7 @@ Abnahme Phase 0: Die Math-Prüfung gilt für alle Generator-Dateien (K7, erledig
 | Tests in der Pipeline | erledigt (8ba83e5, 85c8fa2). Offen: gegen Build statt Dev-Server (K9). |
 | Offener Branch `feat/tueren-icons` | erledigt: in `main` gemergt (PR #11). Der Branch auf `origin` kann nach Sichtung gelöscht werden. |
 | Browsertest mit echter Maus | offen |
-| Performance auf Referenzhardware | gemessen am 25.12. auf dem Linux-Rechner: bei Sichtweite 10 nicht erfüllt. Zusätzlich K8. |
+| Performance auf Referenzhardware | gemessen am 25.12. auf dem Linux-Rechner: p95 hält 60 Hz, einzelne Bilder über 33 ms. Größter Posten ist das Licht. |
 | Balancing | offen (Hunger, Gegnerwerte, Tierspawn). Tag-Länge ist entschieden (D3). |
 | Friedlich-Schalter | erledigt (7db816a, PR #24) |
 | Gestaltung der Gegner (D1) | prüfen, Stand der Gegner siehe `src/entities/Hostiles.ts` |
