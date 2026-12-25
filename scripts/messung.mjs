@@ -1,5 +1,5 @@
 // Bildzeit-Messung: mehrere Stände (Git-Refs) abwechselnd auf diesem Rechner, mit echter Grafikkarte.
-//   npm run messung -- [Runden] [Ref,Ref,...] [Sichtweiten]
+//   npm run messung -- [Runden] [Ref,Ref,...] [Sichtweiten] [60,frei]
 //   npm run messung -- 3 Prototyp-01,HEAD 6,10
 // Jeder Stand wird aus Git ausgepackt und gebaut. Gemessen wird Stehen, Bauen und Fliegen, je einmal mit
 // 60 Hz und ohne Bildratenbegrenzung. Läufe mit mehr als 15 % Fremdlast werden wiederholt.
@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const [rounds = '3', versions = 'HEAD', rds = '6,10'] = process.argv.slice(2);
+const [rounds = '3', versions = 'HEAD', rds = '6,10', takte = '60,frei'] = process.argv.slice(2);
+const modes = takte.split(',').map((t) => t === 'frei');
 const S = mkdtempSync(join(tmpdir(), 'elmo-messung-'));
 const out = 'laeufe.jsonl';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -105,13 +106,13 @@ async function run(name, rd, round, frei) {
   await browser.close();
   appendFileSync(`${S}/${out}`, JSON.stringify(res) + '\n');
   console.log('fremd', res.foreign, res.foreign > LIMIT ? 'GESTOERT' : 'ok');
-  return res.foreign;
   console.log(name, rd, round, frei ? 'frei' : 'vsync', 'ruhe', quiet, 'laden', loadMs, ...['stehen', 'bauen', 'fliegen'].map((k) => `${k} ${res[k].med.toFixed(1)}/${res[k].p95.toFixed(1)}/${res[k].max.toFixed(0)} cpu ${res[k].cpu.toFixed(1)}`), errors[0] ?? '');
+  return res.foreign;
 }
 try {
   for (let round = 1; round <= Number(rounds); round++) {
     const order = round % 2 ? names : [...names].reverse();
-    for (const name of order) for (const rd of rds.split(',')) for (const frei of [false, true]) {
+    for (const name of order) for (const rd of rds.split(',')) for (const frei of modes) {
     for (let attempt = 0; attempt < 6; attempt++) {
       const r = await run(name, Number(rd), round, frei).catch((e) => console.log(name, rd, 'FEHLER', e.message.split('\n')[0]));
       if (r !== undefined && r <= LIMIT) break;
