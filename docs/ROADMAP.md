@@ -203,7 +203,7 @@ Stand 25.12., vom Projektleiter bestätigt. E7 ist am 25.12. mit „noch nicht�
 3. Speicherformat 2 in Würfeln, mit Zeitstempel je Region und Anomalie-Ablage (E4). Alte Spielstände werden nicht umgewandelt (R4). Erledigt am 25.12.
 4. Würfelwelt als zweiter, zuschaltbarer Weg (`?cubes=1`), das Spiel bleibt bis zum Umschalten unverändert. Der ursprüngliche Zuschnitt (nur die Welt im Speicher umstellen) hätte viel Wegwerf-Code ohne sichtbaren Nutzen erzeugt. Stufe 1, ansehen und fliegen ohne Höhengrenze, erledigt am 25.12.
 
-Danach in der Würfelwelt, in dieser Reihenfolge: Licht (2c), Bauen und Abbauen, Speichern (Format 2), Statik und Laufen (2d). Kann sie alles, wird sie der normale Weg und der Säulen-Code fällt weg. Bis dahin kommen keine neuen Funktionen ins alte Spiel.
+Stufe 2, Licht (2c) samt Meshing (2b) in Rust, erledigt am 26.12. Danach in der Würfelwelt, in dieser Reihenfolge: Bauen und Abbauen, Speichern (Format 2), Statik und Laufen (2d). Kann sie alles, wird sie der normale Weg und der Säulen-Code fällt weg. Bis dahin kommen keine neuen Funktionen ins alte Spiel.
 
 **Nachweise zu Schritt 1c:** `tests/world/abnahme-1c.test.ts` und `e2e/abnahme-1c.e2e.ts`. Messung vom 25.12. (drei Minuten, ein veränderter Block pro Sekunde): gehaltene Chunks steigen vor der Änderung auf 98, danach bleiben sie bei 0. Bildzeit in der Headless-Umgebung mit Software-GL: p95 133 ms, maximal 283 ms, nicht aussagekräftig für echte Hardware. Nicht begrenzt ist der Welt-Index: Er hält einen Eintrag je jemals erzeugtem Chunk im Speicher und wird beim Start ganz geladen (mit 2a lösen, Version je Region).
 

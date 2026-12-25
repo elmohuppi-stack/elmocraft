@@ -2,6 +2,7 @@
 //! Der Aufrufer holt sich mit `kern_alloc` einen Puffer und gibt ihn mit `kern_free` zurück.
 
 use crate::cube::{Cube, CELLS};
+use crate::view::{Blocks, View};
 
 #[no_mangle]
 pub extern "C" fn kern_alloc(len: usize) -> *mut u8 {
@@ -87,4 +88,45 @@ pub unsafe extern "C" fn kern_cube_decode(ptr: *const u8, len: usize) -> *mut Cu
         Ok(c) => Box::into_raw(Box::new(c)),
         Err(_) => std::ptr::null_mut(),
     }
+}
+
+#[no_mangle]
+pub extern "C" fn kern_view_new() -> *mut View {
+    Box::into_raw(Box::new(View::new()))
+}
+
+/// Nachbarwürfel aus seiner Kodierung. 0, wenn die Daten nicht lesbar sind.
+///
+/// # Safety
+/// `view` stammt aus `kern_view_new`, `ptr` zeigt auf `len` lesbare Bytes.
+#[no_mangle]
+pub unsafe extern "C" fn kern_view_cube(view: *mut View, dx: i32, dy: i32, dz: i32, ptr: *const u8, len: usize) -> u32 {
+    match Cube::decode(std::slice::from_raw_parts(ptr, len)) {
+        Ok(c) => {
+            (*view).set_cube(dx, dy, dz, &c);
+            1
+        }
+        Err(_) => 0,
+    }
+}
+
+/// # Safety
+/// `view` ist gültig, `ptr` zeigt auf 1024 lesbare Bytes.
+#[no_mangle]
+pub unsafe extern "C" fn kern_view_floor(view: *mut View, dx: i32, level: i32, dz: i32, ptr: *const u8) {
+    (*view).set_floor(dx, level, dz, std::slice::from_raw_parts(ptr, 1024));
+}
+
+/// Berechnet Licht und Flächen und gibt die Ansicht frei. Die ersten vier Bytes des Ergebnisses sind
+/// die Länge, freizugeben mit `kern_free(ptr, Länge + 4)`.
+///
+/// # Safety
+/// `view` ist gültig und wird danach nicht mehr benutzt, `table` zeigt auf `len` lesbare Bytes.
+#[no_mangle]
+pub unsafe extern "C" fn kern_view_mesh(view: *mut View, table: *const u8, len: usize) -> *mut u8 {
+    let view = Box::from_raw(view);
+    let data = view.mesh(&Blocks(std::slice::from_raw_parts(table, len)));
+    let mut out = (data.len() as u32).to_le_bytes().to_vec();
+    out.extend_from_slice(&data);
+    Box::into_raw(out.into_boxed_slice()) as *mut u8
 }

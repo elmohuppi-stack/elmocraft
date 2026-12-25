@@ -1,20 +1,23 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { CubeGenerator } from '../../src/cubes/generate';
-import { meshCube, NEIGHBORS, padCube } from '../../src/cubes/mesher';
-import { CUBE_CELLS, cubeIndex } from '../../src/kern/cube';
+import { cubeIndex, instantiateCubes, CUBE_CELLS } from '../../src/kern/cube';
+import { cubeSlot, floorOf, instantiateView, type Surroundings } from '../../src/kern/view';
 import { TerrainGenerator } from '../../src/world/TerrainGenerator';
 
 const gen = new CubeGenerator('test');
-const filled = (id: number) => new Uint32Array(CUBE_CELLS).fill(id);
-/** Summe der Flächeninhalte aller Vierecke. */
-function area(position: Float32Array): number {
-  let sum = 0;
-  for (let q = 0; q < position.length; q += 12) {
-    const side = (a: number, b: number) => Math.hypot(position[b] - position[a], position[b + 1] - position[a + 1], position[b + 2] - position[a + 2]);
-    sum += side(q, q + 3) * side(q + 3, q + 6);
-  }
-  return sum;
+const wasm = readFileSync(new URL('../../public/kern/elmo_kern.wasm', import.meta.url));
+const cubes = await instantiateCubes(wasm);
+const view = await instantiateView(wasm);
+
+/** Umgebung, in der nur der mittlere Würfel die Zellen `own` hat, alles andere ist Luft. */
+function alone(own: Uint32Array): Surroundings {
+  const encode = (cells: Uint32Array) => cubes.fromCells(cells).encode();
+  const air = encode(new Uint32Array(CUBE_CELLS));
+  const around = { cubes: Array.from({ length: 27 }, () => air), floors: Array.from({ length: 18 }, () => new Uint8Array(1024).fill(255)) };
+  around.cubes[cubeSlot(0, 0, 0)] = encode(own);
+  return around;
 }
 
 describe('Würfelwelt', () => {
@@ -34,16 +37,27 @@ describe('Würfelwelt', () => {
     expect(gen.cube(0, 0, 0).includes(BlockType.BEDROCK)).toBe(false);
   });
 
-  it('ein einzelner voller Würfel in Luft hat sechs große Flächen', () => {
-    const { opaque } = meshCube(padCube(filled(BlockType.STONE), NEIGHBORS.map(() => filled(0))));
-    expect(opaque!.index.length).toBe(6 * 6);
-    expect(area(opaque!.position)).toBe(6 * 32 * 32);
+  it('merkt sich je Säule die unterste undurchsichtige Schicht', () => {
+    const cells = new Uint32Array(CUBE_CELLS);
+    cells[cubeIndex(3, 9, 4)] = cells[cubeIndex(3, 20, 4)] = BlockType.STONE;
+    const floor = floorOf(cells);
+    expect(floor[4 * 32 + 3]).toBe(9);
+    expect(floor[0]).toBe(255);
   });
 
-  it('erzeugt an einer Würfelgrenze jede Fläche nur einmal', () => {
-    // Der Nachbar ist voll, der eigene Würfel leer: dessen Flächen gehören dem Nachbarn
-    const around = NEIGHBORS.map(() => filled(BlockType.STONE));
-    expect(meshCube(padCube(filled(0), around)).opaque).toBeNull();
-    expect(meshCube(padCube(filled(BlockType.STONE), around)).opaque).toBeNull();
+  it('der Kern liefert Flächen mit Licht: oben hell, unten dunkler', () => {
+    const cells = new Uint32Array(CUBE_CELLS);
+    for (let z = 0; z < 32; z++) for (let x = 0; x < 32; x++) cells[cubeIndex(x, 16, z)] = BlockType.STONE;
+    const { opaque, transparent } = view(alone(cells));
+    expect(transparent).toBeNull();
+    const skyAt = (y: number) => {
+      const found: number[] = [];
+      for (let i = 0; i < opaque!.light.length; i++) if (opaque!.position[i * 3 + 1] === y) found.push(opaque!.light[i] >> 4);
+      return Math.max(...found);
+    };
+    expect(skyAt(17)).toBe(15); // Oberseite der Platte
+    expect(opaque!.index.length % 6).toBe(0);
+    // Unter der Mitte kommt nur Licht vom Rand an
+    expect(Math.min(...opaque!.light)).toBeLessThan(15 << 4);
   });
 });

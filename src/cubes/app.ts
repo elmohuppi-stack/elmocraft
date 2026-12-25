@@ -1,16 +1,15 @@
 /**
- * Die Würfelwelt (`?cubes=1`), Stufe 1: ansehen und darin herumfliegen. Noch ohne Licht, Bauen, Speichern
- * und Kollision. Läuft neben dem Spiel und berührt keine gespeicherte Welt.
+ * Die Würfelwelt (`?cubes=1`), Stufe 2: ansehen und darin herumfliegen, mit Licht. Noch ohne Bauen,
+ * Speichern und Kollision. Läuft neben dem Spiel und berührt keine gespeicherte Welt.
  */
 import { BufferAttribute, BufferGeometry, Color, Mesh, PerspectiveCamera, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
-import { IS_OPAQUE } from '../blocks/BlockRegistry';
-import { CUBE_SIZE, instantiateCubes, type Cube } from '../kern/cube';
+import { CUBE_SIZE, instantiateCubes } from '../kern/cube';
+import { cubeSlot, floorSlot, type Surroundings } from '../kern/view';
 import type { ChunkMeshData, MeshArrays } from '../meshing/GreedyMesher';
 import { createChunkMaterials } from '../world/ChunkMaterials';
 import { deltaX, deltaZ, WORLD_BLOCKS, wrapX, wrapZ } from '../world/Torus';
 import { ISLAND_HIGH, ISLAND_LOW, TERRAIN_CUBES } from './generate';
-import { NEIGHBORS, padCube } from './mesher';
-import type { CubeRequest } from './worker';
+import type { CubeRequest, Generated } from './worker';
 
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') ?? 'voxel';
@@ -22,28 +21,32 @@ const S = CUBE_SIZE;
 
 interface Entry {
   cx: number; cy: number; cz: number;
-  cube: Cube | null;
-  /** Nur Luft bzw. nur ein undurchsichtiger Block: dann muss oft nichts gemeshed werden. */
-  empty: boolean;
-  solid: boolean;
+  /** null, solange der Würfel noch erzeugt wird. */
+  cube: Generated | null;
   meshed: boolean;
-  busy: boolean;
   meshes: Mesh[];
 }
 
-const factory = await (async () => {
-  const res = await fetch(new URL('kern/elmo_kern.wasm', document.baseURI));
-  if (!res.ok) throw new Error(`Weltkern nicht geladen (${res.status})`);
-  return instantiateCubes(await res.arrayBuffer());
-})();
+const res = await fetch(new URL('kern/elmo_kern.wasm', document.baseURI));
+if (!res.ok) throw new Error(`Weltkern nicht geladen (${res.status})`);
+const wasm = await res.arrayBuffer();
+
+/** Hoch in der Luft gibt es nichts zu rechnen: alle diese Würfel sind derselbe leere. */
+const air: Generated = await instantiateCubes(wasm).then((k) => {
+  const cube = k.create(0);
+  const data = cube.encode();
+  cube.free();
+  return { data, floor: new Uint8Array(1024).fill(255), empty: true, solid: false };
+});
 
 // Worker: Aufträge der Reihe nach verteilen
 const workers = Array.from({ length: Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)) }, () => {
   const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-  w.postMessage({ type: 'init', seed, sizeX: WORLD_BLOCKS, sizeZ: WORLD_BLOCKS } satisfies CubeRequest);
+  w.postMessage({ type: 'init', wasm, seed, sizeX: WORLD_BLOCKS, sizeZ: WORLD_BLOCKS } satisfies CubeRequest);
   return w;
 });
-const waiting = new Map<number, (data: { cells: Uint32Array; mesh: ChunkMeshData }) => void>();
+type Reply = { cube: Generated; mesh: ChunkMeshData };
+const waiting = new Map<number, (data: Reply) => void>();
 let jobId = 0, running = 0;
 for (const w of workers) {
   w.onmessage = (e) => {
@@ -55,12 +58,12 @@ for (const w of workers) {
   w.onerror = (e) => console.error('Würfel-Worker', e.message);
 }
 const free = () => workers.length * 3 - running;
-function submit(job: Extract<CubeRequest, { id: number }>, transfer: Transferable[], done: (d: { cells: Uint32Array; mesh: ChunkMeshData }) => void) {
+function submit(job: Extract<CubeRequest, { id: number }>, done: (d: Reply) => void) {
   waiting.set(job.id, done);
   running++;
   // Alle Würfel einer Säule an denselben Worker, damit er deren Gelände nur einmal berechnet
   const slot = job.type === 'gen' ? job.cx * 3 + job.cz : job.id;
-  workers[slot % workers.length].postMessage(job, transfer);
+  workers[slot % workers.length].postMessage(job);
 }
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -91,7 +94,12 @@ resize();
 
 const player = { x: 8, y: Number(params.get('y')) || 100, z: 8, yaw: 0, pitch: -0.3, speed: 30 };
 const keys = new Set<string>();
-window.addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space') e.preventDefault(); });
+let lamp = false;
+window.addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (e.code === 'Space') e.preventDefault();
+  if (e.code === 'KeyL' && !e.repeat) materials.setLamp((lamp = !lamp) ? 1 : 0);
+});
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 canvas.addEventListener('click', () => { void canvas.requestPointerLock(); });
@@ -122,7 +130,8 @@ let center = '';
 function recenter(pcx: number, pcy: number, pcz: number) {
   wanted = [];
   const keep = new Set<string>();
-  for (let dy = -RY - 1; dy <= RY + 1; dy++) for (let dz = -R - 1; dz <= R + 1; dz++) for (let dx = -R - 1; dx <= R + 1; dx++) {
+  // Nach oben zwei Ebenen mehr: von dort kommen die Schatten
+  for (let dy = -RY - 1; dy <= RY + 3; dy++) for (let dz = -R - 1; dz <= R + 1; dz++) for (let dx = -R - 1; dx <= R + 1; dx++) {
     const cx = wrapCube(pcx + dx), cy = pcy + dy, cz = wrapCube(pcz + dz);
     const inner = Math.abs(dx) <= R && Math.abs(dz) <= R && Math.abs(dy) <= RY;
     wanted.push({ cx, cy, cz, inner, d: dx * dx + dz * dz + 2 * dy * dy });
@@ -132,8 +141,6 @@ function recenter(pcx: number, pcy: number, pcz: number) {
   for (const [key, e] of entries) {
     if (keep.has(key)) continue;
     drop(e);
-    e.cube?.free();
-    e.cube = null;
     entries.delete(key);
   }
 }
@@ -163,32 +170,38 @@ function toMesh(a: MeshArrays, transparent: boolean): Mesh {
 
 function generate(cx: number, cy: number, cz: number) {
   const key = keyOf(cx, cy, cz);
-  const e: Entry = { cx, cy, cz, cube: null, empty: false, solid: false, meshed: false, busy: false, meshes: [] };
+  const e: Entry = { cx, cy, cz, cube: null, meshed: false, meshes: [] };
   entries.set(key, e);
-  // Hoch in der Luft gibt es nichts zu rechnen
   if (cy >= TERRAIN_CUBES && ((cy + 1) * S <= ISLAND_LOW || cy * S >= ISLAND_HIGH)) {
-    e.empty = true;
-    e.cube = factory.create(0);
+    e.cube = air;
     return;
   }
-  submit({ type: 'gen', id: jobId++, cx, cy, cz }, [], ({ cells }) => {
-    if (entries.get(key) !== e) return; // inzwischen entladen
-    const uniform = cells.every((v) => v === cells[0]);
-    e.empty = uniform && cells[0] === 0;
-    e.solid = uniform && IS_OPAQUE[cells[0] & 0xffff] === 1;
-    e.cube = factory.fromCells(cells);
+  submit({ type: 'gen', id: jobId++, cx, cy, cz }, ({ cube }) => {
+    if (entries.get(key) === e) e.cube = cube; // sonst inzwischen entladen
   });
 }
 
+const at = (e: Entry, dx: number, dy: number, dz: number) => entries.get(keyOf(wrapCube(e.cx + dx), e.cy + dy, wrapCube(e.cz + dz)))?.cube;
+
+/**
+ * Flächen und Licht eines Würfels berechnen, sobald seine Umgebung da ist: alle 26 Nachbarn und für die
+ * Schatten die beiden Ebenen darüber.
+ */
 function mesh(e: Entry) {
-  const around = NEIGHBORS.map(([dx, dy, dz]) => entries.get(keyOf(wrapCube(e.cx + dx), e.cy + dy, wrapCube(e.cz + dz))));
-  if (around.some((n) => !n?.cube)) return;
+  const around: Surroundings = { cubes: [], floors: [] };
+  let empty = e.cube!.empty, solid = e.cube!.solid;
+  for (let dy = -1; dy <= 3; dy++) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const c = at(e, dx, dy, dz);
+    if (!c) return;
+    if (dy <= 1) {
+      around.cubes[cubeSlot(dx, dy, dz)] = c.data;
+      // Nur volle Würfel an den sechs Seiten verdecken alles
+      if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) === 1) solid &&= c.solid;
+    } else around.floors[floorSlot(dx, dy - 2, dz)] = c.floor;
+  }
   e.meshed = true;
-  if (e.empty || (e.solid && around.every((n) => n!.solid))) return;
-  const padded = padCube(e.cube!.cells(), around.map((n) => n!.cube!.cells()));
-  e.busy = true;
-  submit({ type: 'mesh', id: jobId++, padded }, [padded.buffer], ({ mesh: data }) => {
-    e.busy = false;
+  if (empty || solid) return;
+  submit({ type: 'mesh', id: jobId++, around }, ({ mesh: data }) => {
     if (entries.get(keyOf(e.cx, e.cy, e.cz)) !== e) return;
     drop(e);
     if (data.opaque) e.meshes.push(toMesh(data.opaque, false));
@@ -242,11 +255,11 @@ function frame(now: number) {
   const t2 = performance.now();
   renderer.render(scene, camera);
   cost.stream = t1 - t0; cost.place = t2 - t1; cost.render = performance.now() - t2;
-  hud.textContent = `Würfelwelt (Probe: noch ohne Licht, Bauen und Speichern)
+  hud.textContent = `Würfelwelt (Probe: noch ohne Bauen und Speichern)
 x ${Math.floor(player.x)}  y ${Math.floor(player.y)}  z ${Math.floor(player.z)}
 Würfel ${entries.size} geladen, ${shown} sichtbar${missing || running ? ', lädt …' : ''}
 ${Math.round(fps)} Bilder/s · Tempo ${Math.round(player.speed)}
-Klick: Maus fangen · WASD, Leertaste hoch, Umschalt runter · Mausrad: Tempo`;
+Klick: Maus fangen · WASD, Leertaste hoch, Umschalt runter · Mausrad: Tempo · L: Lampe`;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

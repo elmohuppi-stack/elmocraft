@@ -9,6 +9,7 @@
 
 pub mod cube;
 mod ffi;
+pub mod view;
 
 /// Mischt einen 64-Bit-Wert (Finalizer aus SplitMix64).
 fn mix(mut z: u64) -> u64 {

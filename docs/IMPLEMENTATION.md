@@ -173,13 +173,14 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 
 ## Würfelwelt (`cubes/`, im Aufbau)
 
-`?cubes=1` startet statt des Spiels eine eigene kleine Anwendung (Weiche in `src/entry.ts`). Stufe 1: ansehen und fliegen, ohne Licht, Bauen, Speichern und Kollision; nur volle Blöcke (keine Fackeln, Stufen, Treppen).
+`?cubes=1` startet statt des Spiels eine eigene kleine Anwendung (Weiche in `src/entry.ts`). Stufe 2: ansehen und fliegen mit Licht, ohne Bauen, Speichern und Kollision; nur volle Blöcke (keine Fackeln, Stufen, Treppen).
 
 - `generate.ts`: y 0 bis 255 ist das Gelände des heutigen Generators, darunter Fels mit Höhlen, bei 288 bis 383 schwebende Inseln. Tiefe und Inseln sind nur eine Probe bis Generator v7.
-- `mesher.ts` und `worker.ts`: Greedy-Meshing je Würfel 32³ mit einem Rand aus den sechs Nachbarn, keine doppelten Flächen an den Grenzen.
-- `app.ts`: Würfel im WASM-Kern auf dem Haupt-Thread (E9), Laden von innen nach außen, Sichtweite 5 Würfel waagrecht, 6 senkrecht.
+- `kern/src/view.rs` (Rust, R3), Anbindung `src/kern/view.ts`, läuft in `worker.ts`: Licht und Greedy-Meshing je Würfel aus allen 26 Nachbarn. Gerechnet wird mit 16 Blöcken Rand; Licht reicht höchstens 15 Schritte, deshalb passen die Grenzen ohne Nachrechnen zusammen.
+- Himmelslicht (E11): Ein Hindernis bis 48 Blöcke darüber wirft vollen Schatten, ab 64 keinen mehr, dazwischen verblasst er. Dafür wird je Würfel die unterste undurchsichtige Schicht gemerkt und bis drei Würfel nach oben geschaut. Wasser und Glas schwächen wie im Spiel.
+- `app.ts`: Würfel kodiert auf dem Haupt-Thread (mit dem Bauen werden daraus Würfel im Kern, E9), Laden von innen nach außen, Sichtweite 5 Würfel waagrecht, 6 senkrecht. Taste L: Lampe am Betrachter.
 
-Messung am 25.12. (Messrechner, 1280 × 800, Entwicklungsserver): 60 Bilder/s; 8 s Flug ohne Bild über 16,8 ms; die ersten 100 Würfel nach 2,5 s sichtbar, alles (2535 Würfel) nach 11 s. Mit dem Spiel nicht direkt vergleichbar, weil das Licht noch fehlt.
+Messung am 25.12. (Messrechner, 1280 × 800, Entwicklungsserver): 60 Bilder/s; 8 s Flug ohne Bild über 16,8 ms; die ersten 100 Würfel nach 2,5 s sichtbar, alles (2535 Würfel) nach 11 s. Mit Licht (Stufe 2) ebenso: 60 Bilder/s, Flug ohne Bild über 16,8 ms, erste 100 nach 3,7 s, alles (2873 Würfel) nach 10,5 s.
 
 ## Licht je Würfel (R5, 25.12.)
 

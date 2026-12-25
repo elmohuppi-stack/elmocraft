@@ -1,0 +1,104 @@
+/**
+ * Licht und Flächen eines Würfels aus dem Rust-Kern (kern/src/view.rs). Läuft im Worker.
+ */
+import { BLOCK_COUNT, FACE_LAYER, IS_BOXED, IS_CROSS, IS_OPAQUE, LIGHT_EMIT } from '../blocks/BlockRegistry';
+import type { ChunkMeshData, MeshArrays } from '../meshing/GreedyMesher';
+
+interface ViewExports {
+  memory: WebAssembly.Memory;
+  kern_alloc(len: number): number;
+  kern_free(ptr: number, len: number): void;
+  kern_view_new(): number;
+  kern_view_cube(view: number, dx: number, dy: number, dz: number, ptr: number, len: number): number;
+  kern_view_floor(view: number, dx: number, level: number, dz: number, ptr: number): void;
+  kern_view_mesh(view: number, table: number, len: number): number;
+}
+
+/** Umgebung eines Würfels: 27 kodierte Würfel (Reihenfolge y, z, x) und 18 Böden darüber (Ebene, z, x). */
+export interface Surroundings {
+  cubes: Uint8Array[];
+  floors: Uint8Array[];
+}
+
+export const cubeSlot = (dx: number, dy: number, dz: number): number => ((dy + 1) * 3 + dz + 1) * 3 + dx + 1;
+export const floorSlot = (dx: number, level: number, dz: number): number => (level * 3 + dz + 1) * 3 + dx + 1;
+
+/** Unterste undurchsichtige Schicht je (x, z) eines Würfels; 255 = keine. */
+export function floorOf(cells: Uint32Array): Uint8Array {
+  const out = new Uint8Array(1024).fill(255);
+  for (let y = 31; y >= 0; y--) for (let i = 0; i < 1024; i++) {
+    if (IS_OPAQUE[cells[y * 1024 + i] & 0xffff]) out[i] = y;
+  }
+  return out;
+}
+
+/** Eigenschaften je Block in der Form, die der Kern erwartet. */
+function blockTable(): Uint8Array {
+  const t = new Uint8Array(BLOCK_COUNT * 5);
+  for (let id = 0; id < BLOCK_COUNT; id++) {
+    t[id * 5] = (IS_OPAQUE[id] ? 1 : 0) | (IS_CROSS[id] || IS_BOXED[id] ? 2 : 0);
+    t[id * 5 + 1] = LIGHT_EMIT[id];
+    for (let f = 0; f < 3; f++) t[id * 5 + 2 + f] = FACE_LAYER[id * 3 + f];
+  }
+  return t;
+}
+
+/** Macht aus den Vierecken des Kerns (je acht Bytes) die Felder für die Grafikkarte. */
+function toArrays(quads: Uint8Array): MeshArrays | null {
+  const n = quads.length / 8;
+  if (n === 0) return null;
+  const position = new Float32Array(n * 12), uv = new Float32Array(n * 8), layer = new Float32Array(n * 4);
+  const shade = new Float32Array(n * 4), light = new Float32Array(n * 4), index = new Uint32Array(n * 6);
+  for (let q = 0; q < n; q++) {
+    const [axis, i, j, k, w, h, tile, l] = quads.subarray(q * 8, q * 8 + 8);
+    const d = axis & 3, positive = (axis & 4) !== 0, u = (d + 1) % 3, v = (d + 2) % 3;
+    const s = d === 1 ? (positive ? 1 : 0.55) : d === 0 ? 0.8 : 0.68;
+    for (let c = 0; c < 4; c++) {
+      const a = c === 1 || c === 2 ? w : 0, b = c >= 2 ? h : 0;
+      const at = q * 4 + c;
+      position[at * 3 + d] = i;
+      position[at * 3 + u] = j + a;
+      position[at * 3 + v] = k + b;
+      uv[at * 2] = d === 2 ? a : b;
+      uv[at * 2 + 1] = d === 2 ? b : a;
+      layer[at] = tile; shade[at] = s; light[at] = l;
+    }
+    const base = q * 4;
+    index.set(positive ? [base, base + 1, base + 2, base, base + 2, base + 3] : [base, base + 2, base + 1, base, base + 3, base + 2], q * 6);
+  }
+  return { position, uv, layer, shade, light, index };
+}
+
+export async function instantiateView(bytes: BufferSource): Promise<(around: Surroundings) => ChunkMeshData> {
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  const k = instance.exports as unknown as ViewExports;
+  const table = blockTable();
+  /** Kopiert Daten in den Kern, ruft `use` auf und gibt den Puffer zurück. */
+  const lend = <T>(data: Uint8Array, use: (ptr: number) => T): T => {
+    const ptr = k.kern_alloc(data.length);
+    new Uint8Array(k.memory.buffer).set(data, ptr);
+    const result = use(ptr);
+    k.kern_free(ptr, data.length);
+    return result;
+  };
+  return ({ cubes, floors }) => {
+    const view = k.kern_view_new();
+    for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const data = cubes[cubeSlot(dx, dy, dz)];
+      if (!lend(data, (ptr) => k.kern_view_cube(view, dx, dy, dz, ptr, data.length))) throw new Error('Würfel nicht lesbar');
+    }
+    for (let level = 0; level < 2; level++) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      lend(floors[floorSlot(dx, level, dz)], (ptr) => k.kern_view_floor(view, dx, level, dz, ptr));
+    }
+    const out = lend(table, (ptr) => k.kern_view_mesh(view, ptr, table.length));
+    const len = new DataView(k.memory.buffer).getUint32(out, true);
+    const data = new Uint8Array(k.memory.buffer.slice(out + 4, out + 4 + len));
+    k.kern_free(out, len + 4);
+    const head = new DataView(data.buffer);
+    const opaque = head.getUint32(0, true), transparent = head.getUint32(4, true);
+    return {
+      opaque: toArrays(data.subarray(8, 8 + opaque * 8)),
+      transparent: toArrays(data.subarray(8 + opaque * 8, 8 + (opaque + transparent) * 8)),
+    };
+  };
+}
