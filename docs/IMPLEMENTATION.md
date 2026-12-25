@@ -73,6 +73,8 @@ Noch nicht umgesetzt: Blumen, Pilze, Kristalle, Lava, Seen unter der Erde, Struk
 - Fackeln (`cross`) erzeugen keine Würfelflächen, sondern zwei gekreuzte Flächen im transparenten Durchlauf (doppelseitig, Alpha-Test).
 - Der Mesher ist eine reine Funktion, läuft im Worker und ist ohne Browser testbar.
 
+Bekannt: An Chunk-Grenzen erzeugt `meshChunk` die Fläche eines Nachbarblocks mit, die der Nachbar selbst auch erzeugt. Diese Flächen liegen also doppelt (gefunden am 25.12. bei der R5-Messung, noch nicht behoben).
+
 ## Worker
 
 `WorkerPool` startet 2–4 Worker (`hardwareConcurrency − 2`), je höchstens 2 Aufträge gleichzeitig. `WorldWorker` bearbeitet zwei Nachrichtentypen, `gen` (Blockdaten) und `mesh` (Geometrie). Ergebnisse gehen als Transferables zurück, ohne Kopie.
@@ -225,6 +227,23 @@ Nachgemessen im Spiel (25.12., Energiemodus „Ausgeglichen“, je drei Läufe, 
 | mit der Änderung (`0e87484`) | 4,7 ms (33) | 6,3 ms (33) | 2,3 / 3,3 s |
 
 Die Rechenzeit sinkt um rund 20 %, beim Stehen und Bauen mit Sichtweite 10 um rund 25 %. Die Ladezeit bleibt fast gleich. Alle Stände halten im p95 60 Hz. Die absoluten Werte liegen deutlich unter denen der Messung oben (dort 14 statt 8 ms für denselben Code bei Sichtweite 10), warum, ist ungeklärt. Vergleichbar sind deshalb nur Werte aus derselben Messreihe.
+
+### Chunk-Größe (R5, 25.12.)
+
+Wiederholen mit `npm run r5` (`scripts/r5.mjs`, `scripts/r5/main.ts`). Gleiches erzeugtes Gelände (Seed `messung`, Höhe 0 bis 255) und gleiches Licht, einmal als Würfel mit 16³, einmal mit 32³, dazu die heutigen Säulen. Drei Runden, Median, TypeScript im Browser mit der echten Grafikkarte, 2456 × 1380 bei Faktor 1,25. Die zwei Werte je Zelle gelten für 192 und 320 Blöcke Kantenlänge (entspricht etwa Sichtweite 6 und 10).
+
+| | 16³ | 32³ | Säulen (heute) |
+| --- | --- | --- | --- |
+| Draw Calls (Median beim Drehen) | 316 / 1024 | 61 / 173 | 144 / 322 |
+| Hauptthread je Bild fürs Zeichnen | 2,3 / 5,6 ms | 0,4 / 1,5 ms | 0,9 / 2,1 ms |
+| Bildzeit mit Warten auf die Grafikkarte | 14,6 / 16,7 ms | 10,3 / 16,2 ms | 13,0 / 18,0 ms |
+| Meshing der ganzen Fläche | 507 / 1518 ms | 453 / 1377 ms | 1342 / 3747 ms |
+| Ein Stück neu meshen (Median) | 0,4 ms | 2,6 ms | 9,3 ms |
+| Block- und Lichtdaten (gleichförmige Stücke ohne Speicher) | 11 / 30 MB | 13 / 37 MB | 27 / 75 MB |
+| Geometrie | 31 / 90 MB | 31 / 88 MB | 32 / 93 MB |
+
+- **Empfehlung: 32³.** Rund ein Fünftel der Draw Calls, weniger Arbeit auf dem Hauptthread, und der Chunk-Schlüssel passt in eine JavaScript-Zahl (RICHTUNG.md). Dafür dauert das Neu-Meshen nach einer Änderung länger (im Worker unkritisch) und die Daten brauchen rund ein Fünftel mehr Speicher. Die Entscheidung ist offen.
+- **Nicht gemessen:** Licht je Würfel (die Regel aus E11 ist noch nicht gebaut; ein 32er-Würfel hat achtmal so viele Zellen), Rust statt TypeScript, Gelände mit Höhlen und schwebenden Inseln, Verdeckung.
 
 ### Langzeittest
 
