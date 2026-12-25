@@ -49,6 +49,17 @@ describe('B10: Bewegliches übersteht das Neuladen', () => {
     expect(b.drops.snapshot()).toEqual(a.drops.snapshot());
   });
 
+  it('eine sofort verlassene neue Welt behält das Bewegliche', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const store = new MemorySaveStore();
+    const a = session(store);
+    a.drops.spawn(makeStack('voxel:coal', 1), 1, 70, 1);
+    a.persistence.backupSync(PLAYER); // noch nie gespeichert
+    const b = session(store);
+    expect(await b.persistence.load()).toBeNull();
+    expect(b.persistence.orphanedLoose!.drops).toEqual(a.drops.snapshot());
+  });
+
   it('Zwischenspeicher während eines laufenden Schreibens enthält dessen Chunks und bleibt erhalten', async () => {
     vi.stubGlobal('localStorage', memoryStorage());
     const inner = new MemorySaveStore();

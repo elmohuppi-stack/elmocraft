@@ -50,6 +50,17 @@ const nothing: Accept = () => false;
  * Rezepte und Schmelzvorgänge kommen aus der Logik, dieser Controller zeigt sie nur an.
  */
 export class ScreenController {
+  /** Stapel, die gerade weder im Inventar noch in der Welt liegen: Craftingraster und Mauszeiger (B10). */
+  heldStacks(): ItemStack[] {
+    const out: ItemStack[] = [];
+    for (let i = 0; i < (this.grid?.size ?? 0); i++) {
+      const s = this.grid!.get(i);
+      if (s) out.push({ ...s });
+    }
+    if (this.opts.cursor.stack) out.push({ ...this.opts.cursor.stack });
+    return out;
+  }
+
   private root = document.getElementById('screen')!;
   private body = document.getElementById('sbody')!;
   private title = document.getElementById('stitle')!;

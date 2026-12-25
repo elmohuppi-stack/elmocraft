@@ -17,6 +17,8 @@ export class WorldPersistence {
   private queue: Promise<void> = Promise.resolve();
   /** Liefert fallende Blöcke und Gegenstände. Wird im selben Moment gelesen wie die Chunks, damit beides zusammenpasst. */
   looseProvider: (() => LooseState) | null = null;
+  /** Zwischengespeichertes Bewegliches einer Welt, die noch keine Metadaten hat (sofort wieder verlassen). */
+  orphanedLoose: LooseState | null = null;
   /** Chunks, die gerade geschrieben werden. Der Zwischenspeicher muss sie enthalten, falls das Schreiben abbricht. */
   private writing: SaveRecord[] = [];
   /** Zählt die Zwischenspeicherungen: ein älterer Schreibvorgang darf einen neueren Zwischenstand nicht löschen. */
@@ -60,7 +62,10 @@ export class WorldPersistence {
     const pendingPlayer = readPendingPlayer(this.worldId);
     const pendingLoose = readPendingLoose(this.worldId);
     // Ohne gespeicherte Metadaten bleibt die Welt neu, damit der gewählte Modus gilt.
-    if (!meta) return meta;
+    if (!meta) {
+      this.orphanedLoose = pendingLoose;
+      return null;
+    }
     return { ...meta, ...(pendingPlayer && { player: pendingPlayer }), ...(pendingLoose && { loose: pendingLoose }) };
   }
 

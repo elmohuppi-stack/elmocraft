@@ -23,7 +23,7 @@ import { ItemDrops } from '../entities/ItemDrops';
 import { BreakParticles } from '../entities/Particles';
 import { tileAverageColor } from '../blocks/TextureAtlas';
 import { WorldPersistence } from '../persistence/WorldPersistence';
-import type { PlayerSave, SaveStore, WorldMeta } from '../persistence/SaveStore';
+import type { LooseState, PlayerSave, SaveStore, WorldMeta } from '../persistence/SaveStore';
 import { WorkerPool } from '../meshing/WorkerPool';
 import { adjustFlySpeed, Player } from '../player/Player';
 import { HUD } from '../ui/HUD';
@@ -177,10 +177,16 @@ export class Game {
   async enablePersistence(store: SaveStore, requested: GameMode = 'survival', name = this.worldId): Promise<WorldMeta | null> {
     const p = new WorldPersistence(this.world, store, this.worldId, GENERATOR_VERSION, { seed: this.seed, name });
     this.persistence = p;
-    p.looseProvider = () => ({ falling: this.falling.snapshot(), drops: this.drops.snapshot() });
+    p.looseProvider = () => {
+      // Was im Craftingraster oder am Mauszeiger hängt, liegt nach dem Neuladen beim Spieler
+      const [x, y, z] = this.player.pos;
+      const held = this.screens.heldStacks().map((stack) => ({ stack, x, y: y + 1, z, age: 0 }));
+      return { falling: this.falling.snapshot(), drops: [...this.drops.snapshot(), ...held] };
+    };
     const meta = await p.load();
     this.setGameMode(meta ? parseGameMode(meta.gameMode) : requested);
     if (meta) this.applyMeta(meta);
+    else if (p.orphanedLoose) this.restoreLoose(p.orphanedLoose);
     setInterval(() => this.autosaveTick(), AUTOSAVE_SECONDS * 1000);
     const leave = () => {
       // Synchron sichern, bevor die Seite verschwindet; IndexedDB-Schreibvorgänge brechen dabei ab
@@ -262,11 +268,15 @@ export class Game {
       });
     }
     this.day.time = meta.dayTime;
-    this.falling.restore(meta.loose?.falling ?? []);
-    this.drops.restore(meta.loose?.drops ?? []);
+    if (meta.loose) this.restoreLoose(meta.loose);
     if (meta.generatorVersion !== GENERATOR_VERSION) {
       this.hud.notify('Welt aus einer älteren Generatorversion: neue Bereiche entstehen mit dem aktuellen Generator');
     }
+  }
+
+  private restoreLoose(loose: LooseState): void {
+    this.falling.restore(loose.falling);
+    this.drops.restore(loose.drops);
   }
 
   setViewDistance(r: number) {
