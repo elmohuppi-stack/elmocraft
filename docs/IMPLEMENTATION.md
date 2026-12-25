@@ -171,6 +171,16 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - Synthetisch über Web Audio: Abbau, Platzieren, Essen, Treffer, Schaden, Tod eines Tieres. Ohne Web Audio bleibt das Spiel stumm, läuft aber weiter.
 - Musik und Effekte nutzen einen gemeinsamen Audiokontext (`audio/audioContext.ts`).
 
+## Würfelwelt (`cubes/`, im Aufbau)
+
+`?cubes=1` startet statt des Spiels eine eigene kleine Anwendung (Weiche in `src/entry.ts`). Stufe 1: ansehen und fliegen, ohne Licht, Bauen, Speichern und Kollision; nur volle Blöcke (keine Fackeln, Stufen, Treppen).
+
+- `generate.ts`: y 0 bis 255 ist das Gelände des heutigen Generators, darunter Fels mit Höhlen, bei 288 bis 383 schwebende Inseln. Tiefe und Inseln sind nur eine Probe bis Generator v7.
+- `mesher.ts` und `worker.ts`: Greedy-Meshing je Würfel 32³ mit einem Rand aus den sechs Nachbarn, keine doppelten Flächen an den Grenzen.
+- `app.ts`: Würfel im WASM-Kern auf dem Haupt-Thread (E9), Laden von innen nach außen, Sichtweite 5 Würfel waagrecht, 6 senkrecht.
+
+Messung am 25.12. (Messrechner, 1280 × 800, Entwicklungsserver): 60 Bilder/s; 8 s Flug ohne Bild über 16,8 ms; die ersten 100 Würfel nach 2,5 s sichtbar, alles (2535 Würfel) nach 11 s. Mit dem Spiel nicht direkt vergleichbar, weil das Licht noch fehlt.
+
 ## Licht je Würfel (R5, 25.12.)
 
 Einmalig mit einer Versuchsfassung in Node gemessen: Himmelslicht von oben und Ausbreitung in sechs Richtungen, ohne Licht aus Nachbarwürfeln, nur Würfel mit gemischtem Inhalt.

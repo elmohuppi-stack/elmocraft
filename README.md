@@ -48,6 +48,10 @@ URL-Parameter:
 | F3 | Debug-Anzeige |
 | ESC | Pause / Maus freigeben |
 
+## Würfelwelt (im Aufbau)
+
+Mit `?cubes=1` an der Adresse lässt sich die künftige Welt aus Würfeln ohne Höhengrenze ansehen: Klick fängt die Maus, WASD fliegt, Leertaste und Umschalt für hoch und runter, das Mausrad ändert das Tempo. Noch ohne Licht, Bauen und Speichern.
+
 ## Spielstände
 
 Welten liegen im Browser (IndexedDB). Im Menü unter „Welten“ lässt sich jede Welt als Datei exportieren und wieder importieren. Eine Welt kann nur in einem Tab gleichzeitig offen sein.
