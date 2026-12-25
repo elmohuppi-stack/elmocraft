@@ -1,8 +1,10 @@
-# Entscheidungsvorlage vor Sprint 5
+# Entscheidungen
+
+Die ersten Abschnitte sind die Vorlage vor Sprint 5 im Wortlaut (Ausgangslage und offene Fragen von damals). Was gilt, steht unter „Beschlossen“ und in den Abschnitten danach. Die Fragen D1 bis D8 stehen mit Stand in der [ROADMAP.md](ROADMAP.md), E1 bis E13 ebenfalls.
 
 Drei Entscheidungen aus dem Plan-Review (L1, L4, L5) beeinflussen Datenformat, Mesh-Format und Umfang des MVP. Sie sollten fallen, bevor Sprint 5 beginnt, weil spätere Änderungen Chunk-Daten, Mesher und Speicherformat gleichzeitig betreffen. Jede Entscheidung hat Optionen, eine Empfehlung und offene Fragen.
 
-Stand: beschlossen am 18.12.2026 (Empfehlungen übernommen, siehe Abschnitt „Beschlossen" am Ende). Umgesetzt ist noch nichts.
+Stand: beschlossen am 18.12.2026 (Empfehlungen übernommen, siehe Abschnitt „Beschlossen" am Ende). Stand 25.12.2026: L1 (Stufe 1), L4 und L5 sind umgesetzt. Gegner kamen später dazu (Sprint 9).
 
 ## Übersicht
 

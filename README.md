@@ -1,26 +1,31 @@
 # elmocraft
 
-Ein eigenständiges 3D-Sandbox-Spiel für den Browser: prozedural generierte Voxel-Welt, First-Person, abbauen und bauen. Gebaut mit TypeScript, Three.js und einer eigenen Voxel-Engine.
+Ein eigenständiges 3D-Sandbox-Spiel für den Browser: prozedural erzeugte Voxel-Welt, First-Person, abbauen, bauen, überleben. Gebaut mit TypeScript, Three.js und einer eigenen Voxel-Engine.
 
-**Status:** Prototype 01 – Voxel Engine (spielbarer technischer Prototyp, noch kein Survival-Gameplay).
+**Spielen:** https://games.elmarhepp.de/games/voxel/
+
+**Status:** spielbarer Prototyp mit Survival-Inhalten. Er dient als Labor für das Weltmodell ([Richtung](docs/RICHTUNG.md)); neue Spielinhalte ruhen, bis dieses steht.
 
 ## Schnellstart
 
 ```bash
 npm install
-npm run dev      # Entwicklungsserver auf http://localhost:5173
-npm test         # Unit-Tests (Vitest)
-npm run build    # Typecheck + Produktions-Build
+npm run dev        # Entwicklungsserver auf http://localhost:5173
+npm test           # Unit-Tests (Vitest)
+npm run typecheck
+npm run test:e2e   # Browsertests (Playwright)
+npm run build      # Typecheck + Produktions-Build
 ```
 
-Voraussetzung: Node 20.19+ oder 22.12+ und ein Desktop-Browser mit WebGL 2.
+Voraussetzung: Node 20.19+ oder 22.12+ und ein Desktop-Browser mit WebGL 2. Messungen: `npm run messung` (Bildzeiten über mehrere Stände) und `npm run r5` (Chunk-Größe).
 
 URL-Parameter:
 
 | Parameter | Bedeutung | Beispiel |
 | --- | --- | --- |
 | `seed` | Welt-Seed (beliebiger Text) | `?seed=hallo` |
-| `rd` | Sichtweite in Chunks (2–12, Standard 6) | `?rd=4` |
+| `rd` | Sichtweite in Chunks (4–12, Standard 6) | `?rd=8` |
+| `mode` | Modus einer neuen Welt: `survival` (Standard) oder `creative` | `?mode=creative` |
 
 ## Steuerung
 
@@ -31,50 +36,56 @@ URL-Parameter:
 | Space | Springen (im Wasser: schwimmen) |
 | Shift | Rennen |
 | C | Schleichen (Strg ist bewusst nicht belegt: Strg+W schließt den Browser-Tab, Strg+Klick ist auf dem Mac ein Rechtsklick) |
-| Linke Maustaste (halten) | Block abbauen (Dauer hängt von Härte und Werkzeug ab); auf ein Tier geklickt: schlagen |
-| Rechte Maustaste mit Essen in der Hand | essen (stillt den Hunger, Gesundheit heilt bei vollem Magen) |
-| Rechte Maustaste | Block platzieren; auf Werkbank, Ofen oder Truhe öffnet den Bildschirm |
+| Linke Maustaste (halten) | Block abbauen (Dauer hängt von Härte und Werkzeug ab); Tiere und Gegner schlagen |
+| Rechte Maustaste | Block platzieren; Werkbank, Ofen, Truhe und Tür öffnen; Bett benutzen; mit Essen in der Hand: essen |
 | Mittlere Maustaste | Block aus dem Inventar in die Hotbar holen |
 | E | Inventar öffnen oder schließen |
-| 1–9 / Mausrad | Hotbar-Slot wählen |
+| Q | Gegenstand fallen lassen |
+| 1–9 / Mausrad | Hotbar-Slot wählen (im Flugmodus regelt das Rad die Fluggeschwindigkeit) |
 | G | Flugmodus (Space hoch, C runter) |
-| M | Hintergrundmusik an oder aus (die Wahl bleibt im Browser gespeichert; auch im Startmenü als Schalter) |
-| ESC | Pause / Maus freigeben (Browser-Vorgabe; danach zum Weiterspielen ins Fenster klicken) |
+| M | Hintergrundmusik an oder aus |
+| H | Tastenübersicht |
+| F3 | Debug-Anzeige |
+| ESC | Pause / Maus freigeben |
 
-## Spielstände sichern
+## Spielstände
 
 Welten liegen im Browser (IndexedDB). Im Menü unter „Welten“ lässt sich jede Welt als Datei exportieren und wieder importieren. Eine Welt kann nur in einem Tab gleichzeitig offen sein.
 
+## Stand
+
+Enthalten: seed-basierte Welt mit 5 Biomen, Höhlen, Erzen und Bäumen, Fernsicht, Voxel-Licht, Tag und Nacht, Gesundheit und Hunger, Tiere und Nachtgegner, Inventar, Rezepte, Werkbank, Ofen, Truhe, Werkzeuge, Schwerter, Rüstung, Bett, Türen, Treppen und Stufen, Bau-Statik, Speichern, Hauptmenü mit Einstellungen (auch „Friedlich“).
+
+Noch nicht enthalten: fließendes Wasser, Landwirtschaft, Strukturen, Wetter, Koop, Smooth Lighting und Ambient Occlusion.
+
 ## Dokumentation
 
-- [Vision und Spielidee](docs/VISION.md) – was das Spiel sein soll und warum
-- [Projektplan](docs/PLAN.md) – MVP-Umfang, Sprints, Risiken, nächste Schritte
-- [Roadmap](docs/ROADMAP.md) – Reihenfolge für Fehlerbehebung und Weiterentwicklung
-- [Umsetzung](docs/IMPLEMENTATION.md) – Architektur und technische Entscheidungen des Prototyps
+- [Roadmap](docs/ROADMAP.md) – **maßgeblich** für Reihenfolge und offene Punkte
 - [Richtung](docs/RICHTUNG.md) – wohin das Projekt geht: Weltsimulation, Labor, Torus, Plattform
-- [Entscheidungsvorlage](docs/DECISIONS.md) – offene Entscheidungen vor Sprint 5 (Licht, Item-Modell, Gegner)
+- [Vision](docs/VISION.md) – was das Spiel sein soll und warum
+- [Umsetzung](docs/IMPLEMENTATION.md) – Architektur, Technik, Messungen
+- [Entscheidungen](docs/DECISIONS.md) – getroffene Entscheidungen mit Begründung
+- [Feature-Ideen](docs/FEATURE-IDEEN.md) – Sammlung mit Stand je Idee
+- [Projektplan](docs/PLAN.md) – der ursprüngliche Plan bis zum MVP (historisch)
 
 ## Projektstruktur
 
 ```
 src/
-  core/       Game, Config
-  engine/     InputManager
-  world/      World, Chunk, ChunkManager, TerrainGenerator, Noise, Materialien
-  meshing/    GreedyMesher, WorkerPool
-  blocks/     BlockTypes, BlockRegistry, TextureAtlas (prozedurale Kacheln)
-  player/     Player (Physik, Kollision)
-  gameplay/   Raycast (DDA), InteractionSystem
-  workers/    WorldWorker (Terrain + Meshing)
-  ui/         HUD, Hotbar, Bildschirme (Inventar, Werkbank, Ofen, Truhe)
-  items/      Item-Registry mit String-Schlüsseln, Werkzeuge, Brennstoff
-  inventory/  ItemContainer (Stapel, Klick-Logik)
-  crafting/   Rezepte als Daten, Schmelzen
-tests/        Vitest: Terrain-Determinismus, Mesher, Raycast, Inventar, Rezepte, Abbau, Ofen
+  core/         Game, Config, Einstellungen, Ticks, Zufall
+  engine/       Eingabe, Kollisionskörper
+  world/        World, Chunks, Generator, Licht, Statik, Torus, Fernsicht
+  meshing/      GreedyMesher, WorkerPool
+  workers/      WorldWorker (Gelände und Meshing)
+  blocks/       Blocktypen und Texturen
+  player/       Spielerphysik
+  gameplay/     Raycast, Interaktion, Abbau, Überleben
+  entities/     Tiere, Gegner, Items, fallende Blöcke, Partikel
+  items/ inventory/ crafting/   Gegenstände, Stapel, Rezepte
+  persistence/  Speichern, Export und Import
+  audio/        Geräusche und Musik
+  ui/           HUD und Bildschirme
+kern/           Rust-Kern (WebAssembly)
+tests/, e2e/    Unit- und Browsertests
+scripts/        Messungen
 ```
-
-## Aktueller Stand
-
-Enthalten: Chunk-Streaming, seed-basierte Welt mit 5 Biomen, Höhlen, Erzen und Bäumen, Greedy Meshing in Web Workers, Voxel-Licht (Himmel und Blöcke, Fackeln als Lichtquelle), Tag und Nacht, Gesundheit und Hunger mit Fallschaden, Schwein und Schaf als Nahrungsquelle, Spielerphysik, Abbauen mit Fortschritt und Drops, Platzieren, Inventar mit 36 Plätzen, Rezepte an Inventar und Werkbank, Werkzeuge mit Haltbarkeit, Ofen zum Schmelzen, Truhe, Soundeffekte, ruhige Hintergrundmusik (abschaltbar), HUD mit Performance-Anzeige.
-
-Noch nicht enthalten: Speichern (IndexedDB, damit auch Inventar und Truhen erhalten bleiben), Gegner, Menüs, Smooth Lighting und Ambient Occlusion.

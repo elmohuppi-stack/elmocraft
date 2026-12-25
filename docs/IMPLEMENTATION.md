@@ -25,7 +25,7 @@ Items, Rezepte und Blockdaten liegen in `src/items`, `src/crafting` und `src/blo
 
 ## Konstanten (`src/core/Config.ts`)
 
-Chunk 16 × 16 × 128, Meeresspiegel Y = 42, Standard-Sichtweite 6 Chunks, Generatorversion 1.
+Chunk 16 × 16 × 256, Meeresspiegel Y = 42, Standard-Sichtweite 6 Chunks, Generatorversion 6.
 
 ## Blöcke
 
@@ -65,7 +65,7 @@ Noch nicht umgesetzt: Blumen, Pilze, Kristalle, Lava, Seen unter der Erde, Struk
 
 ## Meshing (`GreedyMesher`)
 
-- Eingabe: Blockdaten mit 1 Block Rand in X/Z aus den Nachbar-Chunks (18 × 128 × 18), damit Chunk-Grenzen korrekt sind. In Y gilt unter der Welt „keine Fläche", über der Welt Luft.
+- Eingabe: Blockdaten mit 1 Block Rand in X/Z aus den Nachbar-Chunks (18 × 256 × 18), damit Chunk-Grenzen korrekt sind. In Y gilt unter der Welt „keine Fläche", über der Welt Luft.
 - Pro Achse und Schicht wird eine Maske aus Block-ID und Richtung gebildet und rechteckig zusammengefasst. Flächen verdeckter Seiten entstehen nicht.
 - Zwei Durchläufe: **opak** und **transparent** (Wasser, Glas), je mit eigener Geometrie. Das transparente Material ist doppelseitig, schreibt keine Tiefe und wird danach gerendert.
 - Vertex-Attribute: Position, UV in Blockeinheiten, Texturlayer, Schattierung pro Seite (oben 1.0, Seiten 0.8/0.68, unten 0.55) und das Licht der angrenzenden Zelle. Ambient Occlusion gibt es noch nicht.
@@ -257,7 +257,7 @@ Umsetzung der Features F1 bis F3 aus [FEATURE-IDEEN.md](FEATURE-IDEEN.md).
 - **Schwert und Kampf (F2):** Holz-, Stein- und Eisenschwert (Schaden 4, 5, 7; Haltbarkeit wie die Werkzeuge). Ein Schlag mit dem Schwert nutzt es ab. Gegner und Tiere reagieren gleich: Rückstoß und rotes Aufblinken beim Gegner. Der Spieler blinkt rot, wenn er Schaden nimmt (HUD-Schleier).
 - **Bett (F3):** Rezept an der Werkbank aus drei Wolle und drei Brettern. Wolle fällt beim Schaf (1 bis 2 Stück) zusätzlich zum Fleisch. Rechtsklick auf das Bett setzt den Respawnpunkt. Nachts (Tageslicht unter 0,5) und ohne Gegner im Umkreis von 24 Blöcken springt die Zeit zum Morgen. Nach dem Tod erscheint man auf dem Bett, wenn es noch steht und sein Chunk geladen ist; sonst am Spawnpunkt. Die Bettposition wird im Spielerstand gespeichert.
 
-Entscheidungen: Gegner-Schaden und Werte sind Vorschläge zum Ausprobieren, nicht balanciert. Das Bett ist ein voller Würfel mit eigener Textur, keine halbe Höhe wie in Minecraft (Nicht-Würfel-Geometrie folgt mit F11). Der Friedlich-Schalter aus F1 fehlt noch.
+Entscheidungen: Gegner-Schaden und Werte sind Vorschläge zum Ausprobieren, nicht balanciert. Das Bett ist ein voller Würfel mit eigener Textur, keine halbe Höhe wie in Minecraft (Nicht-Würfel-Geometrie folgt mit F11). Der Friedlich-Schalter aus F1 ist inzwischen da (Einstellungen).
 
 ## Sprint 10: Fortschritt (`gameplay/Armor.ts`, `entities/ItemDrops.ts`, `entities/Particles.ts`)
 
@@ -267,7 +267,7 @@ Umsetzung der Features F4, F5 und F14 aus [FEATURE-IDEEN.md](FEATURE-IDEEN.md). 
 - **Rüstung (F5):** Helm, Brustpanzer, Beinschienen und Stiefel aus Eisen und Kristall, an der Werkbank. Vier eigene Plätze links im Inventar, jeder nimmt nur sein Teil an. Schutz: je Punkt 4 Prozent weniger Schaden, höchstens 80 Prozent. Volle Eisenrüstung 15 Punkte (60 Prozent), volle Kristallrüstung 20 Punkte (80 Prozent). Rüstung wird mit dem Spielerstand gespeichert. Rüstung hat keine Haltbarkeit.
 - **Items in der Welt und Partikel (F14):** Abgebaute Blöcke lassen Items fallen. Sie drehen sich, fallen mit Schwerkraft und werden beim Darüberlaufen aufgesammelt, wenn Platz im Inventar ist. Bleibt ein Teil übrig, liegt der Rest weiter. Nach 120 Sekunden verschwinden sie. Mit Q lässt man das Item aus der gewählten Hotbar-Zelle fallen. Beim Abbau fliegen Bruchstücke in der Farbe des Blocks auf. Im Kreativmodus gehen Drops direkt ins Inventar, wie bisher. Tierdrops bleiben direkt im Inventar.
 
-Entscheidungen: Gold hat vorerst keine Verwendung außer als Barren; eine Verwendung folgt zusammen mit dem Kompass (F13). Gegenstände in der Welt werden nicht gespeichert, und wer den Chunk verlässt, friert sie ein, bis er zurückkommt. Bruchstücke fallen ohne Kollision.
+Entscheidungen: Gold hat vorerst keine Verwendung außer als Barren; eine Verwendung folgt zusammen mit dem Kompass (F13). Gegenstände in der Welt werden seit dem 25.12. mitgespeichert; wer den Chunk verlässt, friert sie ein, bis er zurückkommt. Bruchstücke fallen ohne Kollision.
 
 **Fehlerbehebung aus Sprint 9:** Die Haltbarkeitsanzeige im Slot las die Haltbarkeit aus den Werkzeugen. Bei Schwertern gab es dort einen Laufzeitfehler, der den Render-Loop bei jedem Frame abbrach. Jetzt holt `maxDurability` den Wert für Werkzeuge und Waffen.
 
@@ -294,7 +294,7 @@ Ausgeführt mit `npm test`.
 
 - Start: `npm run test:e2e` (startet den Vite-Dev-Server selbst). Die Dateien heißen `*.e2e.ts`, damit Vitest sie nicht einsammelt.
 - Läuft mit Chromium und SwiftShader (WebGL ohne GPU). Echte Mausbedienung mit Pointer Lock wird nicht getestet.
-- `persistence.e2e.ts` prüft: Startseite ohne Fehler, Neustart mit verändertem Block und Spielerstand, Welt im Menü als „aktiv“, Autosave nach 30 s, Öffnen und Löschen aus der Liste (aktive Welt nicht löschbar), neuer Seed über das Formular, Sichtweite aus den Einstellungen.
+- `persistence.e2e.ts` prüft: Startseite ohne Fehler, Neustart mit verändertem Block und Spielerstand, Welt im Menü als „aktiv“, Autosave (alle 2 s), Öffnen und Löschen aus der Liste (aktive Welt nicht löschbar), neuer Seed über das Formular, Sichtweite aus den Einstellungen.
 - **Bekannter Fehler:** Verlässt man die Seite, ohne dass der Autosave gerade lief, gehen Änderungen seit dem letzten Speichern verloren. Ein manuell ausgelöstes `pagehide` speichert dagegen korrekt, daher liegt es am Entladen: der Schreibvorgang kommt nicht an. Der Test ist als `test.fail` markiert und wird rot, sobald der Fehler behoben ist. Die Markierung muss dann entfernt werden.
 - `longrun.e2e.ts`: Langzeittest (siehe unten).
 
@@ -308,4 +308,4 @@ Ausgeführt mit `npm test`.
 
 **Offener Fehler:** Verlässt man die Seite zwischen zwei Autosaves, gehen die Änderungen dieser Zeit verloren. Der Test dazu ist als `test.fail` markiert (siehe Abschnitt Browsertests).
 
-**Bekannte Vereinfachungen:** Der Speicher lädt beim Start alle veränderten Chunks in den Arbeitsspeicher. Wasser ist statisch (kein Fließen); Blätter sind opak; Start mit leerem Inventar in einer neuen Welt; keine Item-Objekte in der Welt, Drops landen direkt im Inventar; Ofen zeigt an allen vier Seiten die Vorderseite; Blätter liefern keine Äpfel (kommen mit Survival in Sprint 6b); Weltgrenzen nur nach oben und unten; Meshing neu bei jeder Änderung des ganzen Chunks. Licht Stufe 1: kein Smooth Lighting, Licht ist pro Fläche konstant; an Chunk-Grenzen kann es um einige Stufen abweichen, weil Nachbarn erst im nächsten Berechnungsschritt nachziehen; Licht wird nicht gespeichert. Fackeln stehen mittig in der Zelle und sind noch nicht dreidimensional.
+**Bekannte Vereinfachungen (Stand 25.12.):** Wasser ist statisch (kein Fließen); Blätter sind opak; Start mit leerem Inventar in einer neuen Welt; Meshing neu bei jeder Änderung des ganzen Chunks. Licht Stufe 1: kein Smooth Lighting, Licht ist pro Fläche konstant; an Chunk-Grenzen kann es kurz um einige Stufen abweichen, weil Nachbarn erst im nächsten Berechnungsschritt nachziehen; Licht wird nicht gespeichert. Fackeln stehen als gekreuzte Flächen mittig in der Zelle.
