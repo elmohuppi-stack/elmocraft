@@ -180,13 +180,13 @@ Die Punkte mit „nachgestellt“ oder „gemessen“ wurden mit Skripten außer
 
 ## Vorgeschlagene Reihenfolge
 
-Stand 25.12. Die Reihenfolge ist ein Vorschlag. Die Punkte 3 bis 9 hängen an den offenen Entscheidungen E5, E6 und E9 bis E13. Bereits erledigt: Schritt 0 (Kern im Worker, `e2e/kern.e2e.ts`), Schritt 1c bis auf die Reste in Punkt 2, Tag `Prototyp-01`.
+Stand 25.12., vom Projektleiter bestätigt. Offen sind noch E7 (wartet auf die Messung in Punkt 2) und E8. Bereits erledigt: Schritt 0 (Kern im Worker, `e2e/kern.e2e.ts`), Schritt 1c bis auf die Reste in Punkt 2, Tag `Prototyp-01`.
 
 | Nr. | Inhalt | Abnahme |
 | --- | --- | --- |
 | 1 | **Datenverlust beheben und Tests absichern:** B9 bis B12, dazu K7, K9, K10 | Ein Lesefehler oder unbekanntes Format überschreibt nie einen gespeicherten Chunk. Ein Einsturz übersteht das Neuladen. Browsertests laufen gegen den Build auf eigenem Port, `tsc` und `cargo test` in der CI. |
 | 2 | **Messen und Schritt 1c abschließen:** Messung auf dem M2 (K15), getrennte Zufallsfolgen und Abbau im Tick (K19). Danach E7 entscheiden. R5 (16³ gegen 32³) in TypeScript messen. | Bildzeit (Median, p95, Maximum) steht in IMPLEMENTATION.md. Liegt sie über 33 ms, kommen Licht und Fernsicht vor Schritt 2 in den Worker. |
-| 3 | **Entscheidungen E5 und E9 bis E13**, danach RICHTUNG angleichen. Doku-Hygiene (K11): README, PLAN, DECISIONS, FEATURE-IDEEN. | Keine offene Entscheidung, die das Format aus 2a berührt. |
+| 3 | **Entscheidungen E5, E6 und E9 bis E13:** getroffen (25.12.), RICHTUNG angeglichen. Offen: Doku-Hygiene (K11): README, PLAN, DECISIONS, FEATURE-IDEEN. | Veraltete Dokumente sind berichtigt oder verweisen auf die Quelle. |
 | 4 | **2D-Kartenprototyp** (K22): Kontinente, Gebirge, Flüsse, Klima als Bild, auf dem Torus. Ergebnis ist zugleich die Design-Note E6. | Flüsse enden im Meer oder in Seen, Leeseiten sind trocken, keine Naht am Weltrand und an Regionsgrenzen, auch bei 2²² Blöcken. Mehrere Seeds, vom Projektleiter angesehen. |
 | 5 | **Schritt 2a bis 2d** Würfel-Chunks: 2a Datenmodell und Speicher (mit Füllstand-Bits, Spielerhöhe, Zeitstempel je Region und Anomalie-Ablage nach E4), 2b Meshing, 2c Licht (E11), 2d Statik (K20) und Physik | Jeder Teilschritt ist spielbar. Bildzeit nicht schlechter als in Punkt 2 gemessen. |
 | 6 | **Schritt 3** Generator v7 aus dem Kartenprototyp, Rauschen nach K18, Generator ganz versioniert (K17) | Wie RICHTUNG, dazu der Naht-Test aus Schritt 1. |
@@ -206,15 +206,15 @@ Stand 25.12. Die Reihenfolge ist ein Vorschlag. Die Punkte 3 bis 9 hängen an de
 | E2 | Schritt 1c (Ticks, Zufall, Commands, Entity-IDs, Speicher) vor Schritt 2 einfügen? | **Entschieden (24.12.): ja**, wie empfohlen (K2). |
 | E3 | Schritt 2 in Teilschritte 2a bis 2d zerlegen? | **Entschieden (24.12.): ja**, wie empfohlen (K3). |
 | E4 | Persistenzmodell: Chunk-Ebene als Delta beibehalten, Zeitstempel je Region und Anomalie-Ablage reservieren? | **Entschieden (24.12.): ja**, wie empfohlen, mit Abgleich gegen Konzept 8.3 (K12). |
-| E5 | Größe typischer Welten? | **Offen.** Wunsch des Projektleiters: ein paar Millionen Blöcke (R6). Empfehlung: dabei bleiben und die Makrokarte in zwei Stufen rechnen (K22): grob für die ganze Welt, fein je Region. Der Kartenprototyp beginnt mit 65 536 Blöcken und muss danach 2²² bestehen. Dazu gehört die Frage nach schneller Fortbewegung (K6). |
-| E6 | Design-Note für Generator v7 mit Fenstern und Form-Kompatibilität vor Schritt 3? | **Offen.** Ja, als Ergebnis des 2D-Kartenprototyps vor Schritt 2 (K4, K5, K22). Sie klärt auch, wie die feine Stufe an Regionsgrenzen zur groben passt. |
+| E5 | Größe typischer Welten? | **Entschieden (25.12.), wie empfohlen.** Wunsch des Projektleiters: ein paar Millionen Blöcke (R6). Empfehlung: dabei bleiben und die Makrokarte in zwei Stufen rechnen (K22): grob für die ganze Welt, fein je Region. Der Kartenprototyp beginnt mit 65 536 Blöcken und muss danach 2²² bestehen. Dazu gehört die Frage nach schneller Fortbewegung (K6). |
+| E6 | Design-Note für Generator v7 mit Fenstern und Form-Kompatibilität vor Schritt 3? | **Entschieden (25.12.), wie empfohlen.** Ja, als Ergebnis des 2D-Kartenprototyps vor Schritt 2 (K4, K5, K22). Sie klärt auch, wie die feine Stufe an Regionsgrenzen zur groben passt. |
 | E7 | Fernsicht und Licht vorziehen? | **Offen.** Nach der Messung auf dem M2 entscheiden (K8, K15). |
 | E8 | Kommt `docs/minecraft-kritik-und-ideen.md` ins Repo? | **Offen.** Entscheidung des Projektleiters. |
-| E9 | Wo liegen die Weltdaten nach dem Rust-Umbau? | **Offen.** Empfehlung: in einer WASM-Instanz auf dem Hauptthread, die Worker bekommen wie heute Kopien. Kein geteilter Speicher, keine COOP/COEP-Header (K16). Blockiert 2a. |
-| E10 | Gilt ortsabhängige Schwerkraft auch für Statik und Wasser? | **Offen.** Empfehlung: nein, nur für Spieler, Kreaturen und Items. Statik und Wasser behalten ein festes „unten“ (K23). |
-| E11 | Woher kommt das Himmelslicht in Würfel-Chunks? | **Offen.** Betrifft nur das Licht, nicht die Form der Welt: Die Chunks bleiben Würfel, ohne Maximalhöhe und mit beliebig vielen Ebenen übereinander. Empfehlung: Schatten von oben wirken nur über eine begrenzte Entfernung und verblassen. Dann hängt das Licht nur von nahen Würfeln ab, und unter hohen Inseln wird es nicht stockdunkel (K21). Blockiert 2a und 2c. |
-| E12 | Projektive Ebene streichen? | **Offen.** Empfehlung: ja. Sie lässt sich nicht überall flach bauen und kostet viel für wenig Spielwirkung. Torus und Kleinsche Flasche bleiben. Ändert R2. |
-| E13 | Meilenstein „Kleine Welt“ vor Schritt 5 bis 8? | **Offen.** Empfehlung: ja (K24). |
+| E9 | Wo liegen die Weltdaten nach dem Rust-Umbau? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: in einer WASM-Instanz auf dem Hauptthread, die Worker bekommen wie heute Kopien. Kein geteilter Speicher, keine COOP/COEP-Header (K16). Blockiert 2a. |
+| E10 | Gilt ortsabhängige Schwerkraft auch für Statik und Wasser? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: nein, nur für Spieler, Kreaturen und Items. Statik und Wasser behalten ein festes „unten“ (K23). |
+| E11 | Woher kommt das Himmelslicht in Würfel-Chunks? | **Entschieden (25.12.), wie empfohlen.** Betrifft nur das Licht, nicht die Form der Welt: Die Chunks bleiben Würfel, ohne Maximalhöhe und mit beliebig vielen Ebenen übereinander. Empfehlung: Schatten von oben wirken nur über eine begrenzte Entfernung und verblassen. Dann hängt das Licht nur von nahen Würfeln ab, und unter hohen Inseln wird es nicht stockdunkel (K21). Blockiert 2a und 2c. |
+| E12 | Projektive Ebene streichen? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: ja. Sie lässt sich nicht überall flach bauen und kostet viel für wenig Spielwirkung. Torus und Kleinsche Flasche bleiben. Ändert R2. |
+| E13 | Meilenstein „Kleine Welt“ vor Schritt 5 bis 8? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: ja (K24). |
 
 ---
 

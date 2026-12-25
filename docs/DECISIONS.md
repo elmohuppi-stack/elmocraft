@@ -217,7 +217,7 @@ Offen für die Bestätigung: die Reichweiten je Material, und ob Gelände (Sand,
 Entscheidung durch den Projektleiter, Begründung und Schritte in [RICHTUNG.md](RICHTUNG.md):
 
 1. **R1:** Die Browser-Version ist ein Labor für das Weltmodell. Neue Spielinhalte ruhen, bis das Weltmodell steht.
-2. **R2:** Die Welt ist geschlossen; die erste Form ist der Torus (X und Z wiederholen sich, Y offen). Die Form ist je Welt festgelegt (22.12.: Kleinsche Flasche und projektive Ebene später). Ersetzt die Empfehlung „unbegrenzt“ aus D2.
+2. **R2:** Die Welt ist geschlossen; die erste Form ist der Torus (X und Z wiederholen sich, Y offen). Die Form ist je Welt festgelegt (22.12.: Kleinsche Flasche und projektive Ebene später; 25.12.: projektive Ebene entfällt, siehe E12 in der ROADMAP). Ersetzt die Empfehlung „unbegrenzt“ aus D2.
 3. **R3:** Rust-Kern. Weltdaten, Generator, Licht, Meshing und Simulation in Rust, im Browser als WebAssembly. Später Renderer mit wgpu für Browser und Desktop.
 4. **R4:** Alte Welten werden nicht umgewandelt. Neu anfangen, der heutige Stand bleibt als Git-Tag „Prototyp 01“.
 5. **R5:** Chunk-Größe 16³ gegen 32³ wird gemessen, Entscheidung in Schritt 2.

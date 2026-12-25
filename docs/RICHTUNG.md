@@ -15,16 +15,16 @@ Die Welt ist ein Zustand aus prozeduralem Ausgangszustand, gespeicherten Änderu
 | Nr. | Frage | Entscheidung |
 | --- | --- | --- |
 | R1 | Was ist die Browser-Version? | **Ein Labor für das Weltmodell.** Sie soll gut laufen, aber sie ist kein vollständiges Spiel. Die vorhandenen Survival-Inhalte bleiben, neue Inhalte (Landwirtschaft, Dungeons, Rüstung, Koop) ruhen, bis das Weltmodell steht. |
-| R2 | Form der Welt | **Geschlossen, je Welt festgelegt** (geändert 22.12.). Der Seed bestimmt die Form: Torus, Kleinsche Flasche oder projektive Ebene. Sie wird gespeichert und ändert sich nie. Der Torus kommt zuerst, die anderen Formen in Schritt 8. Y wiederholt sich nicht (Grenze siehe R8). Ersetzt D2 („unbegrenzt“). |
-| R3 | Plattform | **Rust-Kern.** Weltdaten, Generator, Licht, Meshing und Simulation entstehen in Rust und laufen im Browser als WebAssembly. Später ersetzt wgpu den Renderer, dann laufen Browser- und Desktop-Version aus demselben Code. Siehe „Plattform“ unten. |
+| R2 | Form der Welt | **Geschlossen, je Welt festgelegt** (geändert 22.12.). Der Seed bestimmt die Form: Torus, Kleinsche Flasche oder projektive Ebene. Sie wird gespeichert und ändert sich nie. Der Torus kommt zuerst, die anderen Formen in Schritt 8. Y wiederholt sich nicht (Grenze siehe R8). Ersetzt D2 („unbegrenzt“). **Geändert 25.12.:** Die projektive Ebene entfällt (E12), es bleiben Torus und Kleinsche Flasche. |
+| R3 | Plattform | **Rust-Kern.** Weltdaten, Generator, Licht, Meshing und Simulation entstehen in Rust und laufen im Browser als WebAssembly. Später ersetzt wgpu den Renderer, dann laufen Browser- und Desktop-Version aus demselben Code. Siehe „Plattform“ unten. **Ergänzt 25.12.:** Die Weltdaten liegen in einer WASM-Instanz auf dem Hauptthread, die Worker bekommen Kopien (E9). |
 | R4 | Alte Welten | **Neu anfangen.** Spielstände aus dem Prototyp (Säulen-Chunks, unbegrenzte Koordinaten) werden nicht umgewandelt. Der heutige Stand bleibt als Git-Tag „Prototyp 01“ erhalten. |
 | R5 | Chunk-Größe | **Wird gemessen:** 16³ gegen 32³ (Speicher, Meshing-Zeit, Draw Calls, Bildrate), Entscheidung in Schritt 2. |
-| R6 | Größe der Welt | **Je Welt verschieden** (geändert 22.12.): Umfang in X und Z sind zwei getrennte Werte der Weltkonfiguration, das Seitenverhältnis reicht etwa von 1:1 bis 1:10. 2²² = 4 194 304 Blöcke je Richtung ist nur noch die Obergrenze der Adressierung. Typische Größen sind offen (siehe „Offene Fragen“). |
+| R6 | Größe der Welt | **Je Welt verschieden** (geändert 22.12.): Umfang in X und Z sind zwei getrennte Werte der Weltkonfiguration, das Seitenverhältnis reicht etwa von 1:1 bis 1:10. 2²² = 4 194 304 Blöcke je Richtung ist nur noch die Obergrenze der Adressierung. Typische Größen sind offen (siehe „Offene Fragen“). **Ergänzt 25.12.:** Ziel bleiben ein paar Millionen Blöcke. Die Makrokarte wird dafür in zwei Stufen gerechnet (E5). |
 | R7 | Maßstab | **Ein Block ist 1 m.** |
 | R8 | Höhe der Welt | **Höchstens 2²² Blöcke** (Y hängt nicht vom Umfang ab, geändert 22.12.), Y von −2²¹ bis 2²¹ − 1. Das ist nur die Grenze der Adressierung. Die spielbare Höhe mit ihren Schichten und einer möglichen Hülle liegt weit darunter und ist offen. |
 | R9 | Beständigkeit | **Vor Überraschung.** Was der Spieler baut, gräbt oder markiert, wird dauerhaft gespeichert und nie beiläufig durch Simulation oder Anomalien überschrieben. |
 | R10 | Drei Arten von Veränderung | **Getrennt geführt:** natürliche Dynamik (langsam, nachvollziehbar), Spieleränderungen (geschützt) und Anomalien (selten, eigenes Protokoll). So bleibt eine Anomalie von einem Fehler unterscheidbar. |
-| R11 | Vertikale Welt | **Ein Raum, keine Dimensionen.** Tiefe, Oberfläche, schwebende Inseln und hohe Atmosphäre gehören zusammen. Die Schwerkraft kann vom Ort abhängen. |
+| R11 | Vertikale Welt | **Ein Raum, keine Dimensionen.** Tiefe, Oberfläche, schwebende Inseln und hohe Atmosphäre gehören zusammen. Die Schwerkraft kann vom Ort abhängen. **Ergänzt 25.12.:** Ortsabhängige Schwerkraft gilt für Spieler, Kreaturen und Items. Statik und Wasser behalten ein festes „unten“ (E10). |
 | R12 | Das Unheimliche | **Atmosphäre, kein Spielmodus.** Keine Meldung, keine Quest, keine Belohnung für das Erkennen. |
 | R13 | Reihenfolge | **Würfel-Chunks vor dem Generator**, anders als im Konzept (dort Phase 2 vor 3). Höhlen, Überhänge und schwebende Inseln brauchen 3D-Chunks. |
 
@@ -84,7 +84,7 @@ Heute brechen viele Stellen im Code X und Z einzeln um (`wrap`, `shortestDelta` 
 | --- | --- | --- |
 | Torus | X und Z periodisch | Orientierung bleibt erhalten. Transformation ist immer die Identität. |
 | Kleinsche Flasche | eine Richtung periodisch, die andere gespiegelt | Nach einer Umrundung ist die Umgebung spiegelverkehrt. |
-| Projektive Ebene | beide Kantenpaare gespiegelt | Lässt sich nicht überall flach bauen. Auf einem Rechteck bleiben zwei Sonderpunkte, an denen die Geometrie nicht aufgeht. Kommt zuletzt und braucht einen eigenen Entwurf. |
+| Projektive Ebene | beide Kantenpaare gespiegelt | Lässt sich nicht überall flach bauen. Auf einem Rechteck bleiben zwei Sonderpunkte, an denen die Geometrie nicht aufgeht. Kommt zuletzt und braucht einen eigenen Entwurf. **Entfällt seit 25.12. (E12).** |
 
 Stabile lokale Verbindungen, etwa ein Höhlengang zu einem weit entfernten Ort, sollen später dieselbe Schnittstelle nutzen.
 
@@ -106,6 +106,8 @@ Die folgenden Punkte beschreiben den Torus. Für die anderen Formen kommt die Tr
 
 ## Schritte im Labor
 
+**Ergänzt 25.12.2026:** Die verbindliche Reihenfolge steht in der [ROADMAP](ROADMAP.md). Neu sind ein 2D-Kartenprototyp vor Schritt 2 (E6) und der Meilenstein „Kleine Welt“ nach Schritt 4 (E13). Himmelslicht in Würfel-Chunks: Schatten wirken nur über eine begrenzte Entfernung und verblassen, eine Maximalhöhe gibt es dafür nicht (E11).
+
 Reihenfolge nach dem Grundsatz: Was später teuer zu ändern ist, kommt zuerst.
 
 | Schritt | Inhalt | Abnahme |
@@ -119,7 +121,7 @@ Reihenfolge nach dem Grundsatz: Was später teuer zu ändern ist, kommt zuerst.
 | 5 Zellzustand und Füllstand | Zustandsbyte je Zelle (D5), erweitert um einen Füllstand: Schnee- und Sandschichten, halbe Blöcke. Das Format bleibt erweiterbar für Schichten und Materialmischungen. | Schnee liegt in Schichten. Treppe und Tür nutzen Zustandsbits statt eigener IDs. |
 | 6 Lokale Flüssigkeit | Zellautomat, der Wassermenge erhält, auf festen Ticks mit Budget | Wasser verschwindet und entsteht nicht. Eine Flut bleibt im Tick-Budget. |
 | 7 Vertikale Welt | Tiefe Schichten, schwebende Inseln mit begehbarer Unterseite, Schwerkraft je nach Ort | Der Spieler gelangt ohne Ladebildschirm aus der Tiefe bis auf eine Insel. Der Wechsel der Schwerkraft ist spürbar, aber steuerbar. |
-| 8 Weitere Formen | Kleinsche Flasche, danach projektive Ebene; Karte und Kompass für Welten ohne einheitliches Links und Rechts | Bewegung, Bauten, Licht und Wasser bleiben über eine gespiegelte Verbindung hinweg richtig. |
+| 8 Weitere Formen | Kleinsche Flasche; Karte und Kompass für Welten ohne einheitliches Links und Rechts | Bewegung, Bauten, Licht und Wasser bleiben über eine gespiegelte Verbindung hinweg richtig. |
 
 Echte Sub-Voxel (4×4×4 je Block) sind kein Schritt im Labor. Das Konzept will Teilfüllungen, Schichten und Mischungen; begonnen wird mit dem Füllstand. Der Füllstand aus Schritt 5 bringt den größten Teil des sichtbaren Nutzens. Mesher, Licht, Kollision und Statik würden mit echten Sub-Voxeln um ein Vielfaches aufwendiger.
 
@@ -149,7 +151,7 @@ Aus der [ROADMAP](ROADMAP.md): Phase 4 (Bauen), 5 (Lebendige Welt), 6 (Abenteuer
 | R5 | Chunk-Größe 16³ oder 32³ | Messung in Schritt 2. Das Konzept nennt auch 64³ als Möglichkeit. |
 | R6 | Typische Größe einer Welt | Muss für Schritt 1b nicht feststehen: Die Schicht verträgt jede Größe bis 2²² Blöcke. Wunsch des Projektleiters: ein paar Millionen Blöcke. Eine Spanne wird erst beim Abstimmen von Generator v7 (Schritt 3) gebraucht und bleibt danach für neue Welten änderbar. |
 | – | Fortbewegung und Portale | Idee: Fortbewegung wird mit dem Fortschritt schneller, später vielleicht Fliegen; stabile Portale in manchen Höhlen verkürzen Wege. Offen, ob und wie das zur Seele des Spiels passt. |
-| R2 | Häufigkeit der drei Formen | Vor Schritt 8 |
+| R2 | Häufigkeit der beiden Formen | Vor Schritt 8 |
 | R8 | Spielbare Höhe, Schichten, Hülle | Vor Schritt 3. Welche Schichten sind Kern, welche nur Idee? |
 | – | Karte und Kompass in nicht orientierbaren Welten | Schritt 8 |
 | – | Welche natürlichen Prozesse laufen je Voxel, welche nur regional? | Vor der Simulation |
