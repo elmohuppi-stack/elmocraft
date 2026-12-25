@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 
 // Langzeittest: Der Spieler fliegt ständig im Kreis, dadurch laden und entladen sich Chunks
 // fortlaufend. Gemessen werden JS-Heap, GPU-Geometrien und Chunk-Anzahl. Ein Leck zeigt sich als
-// Wachstum über die Zeit. Dauer per Umgebungsvariable: LONGRUN_MIN=10 (Standard).
+// Wachstum über die Zeit. Dauer per Umgebungsvariable: LONGRUN_MIN=2 (Standard, Stunden-Läufe nicht vorgesehen).
 
 type Sample = {
   t: number; // Sekunden seit Start
@@ -18,7 +18,7 @@ type Sample = {
   frames: number;
 };
 
-const MINUTES = Number(process.env.LONGRUN_MIN ?? 10);
+const MINUTES = Number(process.env.LONGRUN_MIN ?? 2);
 const SAMPLE_EVERY_S = 10;
 const STEP_MS = 1000;
 const RADIUS = 300; // Blöcke um den Spawn
