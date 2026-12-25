@@ -1,6 +1,6 @@
 import { BlockRegistry, dropKeys } from '../blocks/BlockRegistry';
 import { makeStack, materialName, type ItemStack, type ToolProps } from '../items/Items';
-import { worldRng } from '../core/Random';
+import { worldRandom } from '../core/Random';
 
 /** Geschwindigkeit der bloßen Hand. */
 export const HAND_SPEED = 1;
@@ -17,7 +17,7 @@ export function breakTime(blockId: number, tool: ToolProps | null): number {
  * Was ein Block beim Abbau liefert. Blöcke mit Mindeststufe fallen nur,
  * wenn das passende Werkzeug mindestens diese Stufe hat (z. B. Eisenerz mit Steinspitzhacke).
  */
-export function dropsFor(blockId: number, tool: ToolProps | null, roll = worldRng.next()): ItemStack[] {
+export function dropsFor(blockId: number, tool: ToolProps | null, roll = worldRandom.mining.next()): ItemStack[] {
   const d = BlockRegistry.get(blockId);
   if (d.tool && d.minTier) {
     if (!tool || tool.kind !== d.tool || tool.tier < d.minTier) return [];

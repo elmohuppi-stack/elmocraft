@@ -144,7 +144,7 @@ Die Punkte mit „nachgestellt“ oder „gemessen“ wurden mit Skripten außer
 - `noise` kennt nur 256 Stufen je Zelle. Bei Zellen von 4096 Blöcken entstehen bis zu 160 Blöcke breite Ebenen ohne Gefälle, auf denen die Hydrologie keine Fließrichtung findet. 3D-Rauschen fehlt, und der Umfang gilt für beide Richtungen gemeinsam.
 - *Vorschlag:* feinere Festkommazahl, 3D, Umfang X und Z getrennt; neue Golden-Werte. Vor Schritt 3.
 
-**K19 Schritt 1c ist nur teilweise deterministisch (mittel).**
+**K19 Schritt 1c ist nur teilweise deterministisch (mittel).** *Stand 25.12.: getrennte Zufallsfolgen und Abbau im Tick umgesetzt. Offen bis Koop: Commands für Tiere, Gegner, Inventar, Tageszeit; Schlagen und Platzieren laufen je Bild.*
 - Alle Systeme ziehen aus einer Zufallsfolge. Der Abbau läuft pro Bild, und Tier-Spawns hängen davon ab, welche Chunks schon geladen sind. Die Folge hängt damit an Bildrate und Ladezeit.
 - Tiere, Gegner, Inventar und Tageszeit laufen nicht über Commands. Die Abnahme prüft nur Blöcke und Öfen.
 - *Vorschlag:* getrennte Zufallsfolgen je System, Abbau in den Tick. Die vollständige Command-Schicht für Kreaturen und Inventar erst mit Koop.
@@ -185,7 +185,7 @@ Stand 25.12., vom Projektleiter bestätigt. Offen ist noch E7 (die Messung dazu 
 | Nr. | Inhalt | Abnahme |
 | --- | --- | --- |
 | 1 | **Datenverlust beheben und Tests absichern:** B9 bis B12, dazu K7, K9, K10 | Ein Lesefehler oder unbekanntes Format überschreibt nie einen gespeicherten Chunk. Ein Einsturz übersteht das Neuladen. Browsertests laufen gegen den Build auf eigenem Port, `tsc` und `cargo test` in der CI. |
-| 2 | **Messen und Schritt 1c abschließen:** Messung auf dem Messrechner (K15, erledigt am 25.12.), getrennte Zufallsfolgen und Abbau im Tick (K19). Danach E7 entscheiden. R5 (16³ gegen 32³) in TypeScript messen. | Bildzeit (Median, p95, Maximum) steht in IMPLEMENTATION.md. Liegt sie über 33 ms, kommen Licht und Fernsicht vor Schritt 2 in den Worker. |
+| 2 | **Messen und Schritt 1c abschließen:** Messung auf dem Messrechner (K15, erledigt am 25.12.), getrennte Zufallsfolgen und Abbau im Tick (K19, erledigt am 25.12.). Danach E7 entscheiden. R5 (16³ gegen 32³) in TypeScript messen. | Bildzeit (Median, p95, Maximum) steht in IMPLEMENTATION.md. Liegt sie über 33 ms, kommen Licht und Fernsicht vor Schritt 2 in den Worker. |
 | 3 | **Entscheidungen E5, E6 und E9 bis E13:** getroffen (25.12.), RICHTUNG angeglichen. Offen: Doku-Hygiene (K11): README, PLAN, DECISIONS, FEATURE-IDEEN. | Veraltete Dokumente sind berichtigt oder verweisen auf die Quelle. |
 | 4 | **2D-Kartenprototyp** (K22): Kontinente, Gebirge, Flüsse, Klima als Bild, auf dem Torus. Ergebnis ist zugleich die Design-Note E6. | Flüsse enden im Meer oder in Seen, Leeseiten sind trocken, keine Naht am Weltrand und an Regionsgrenzen, auch bei 2²² Blöcken. Mehrere Seeds, vom Projektleiter angesehen. |
 | 5 | **Schritt 2a bis 2d** Würfel-Chunks: 2a Datenmodell und Speicher (mit Füllstand-Bits, Spielerhöhe, Zeitstempel je Region und Anomalie-Ablage nach E4), 2b Meshing, 2c Licht (E11), 2d Statik (K20) und Physik | Jeder Teilschritt ist spielbar. Bildzeit nicht schlechter als in Punkt 2 gemessen. |

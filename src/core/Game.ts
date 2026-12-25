@@ -7,7 +7,7 @@ import { Hints } from '../gameplay/Hints';
 import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, FAR2_BLOCKS, GENERATOR_VERSION } from './Config';
 import { parseGameMode, type GameMode } from './GameMode';
 import { playSfx } from '../audio/SoundFx';
-import { worldRng } from './Random';
+import { worldRandom } from './Random';
 import { TickClock, TICK_S } from './Ticks';
 import { Animals, type AnimalKind } from '../entities/Animals';
 import { Hostiles, type MonsterKind } from '../entities/Hostiles';
@@ -309,7 +309,7 @@ export class Game {
 
   /** Tiere geben rohes Fleisch, je nach Art zusätzlich Wolle, Leder oder Federn. */
   private onAnimalKilled(kind: AnimalKind): void {
-    const rnd = (min: number, max: number) => worldRng.int(min, max);
+    const rnd = (min: number, max: number) => worldRandom.loot.int(min, max);
     const meat: Record<AnimalKind, [number, number]> = { pig: [1, 3], sheep: [1, 3], cow: [2, 4], chicken: [1, 1], rabbit: [1, 1] };
     this.giveDrop('voxel:raw_meat', rnd(...meat[kind]));
     if (kind === 'sheep') this.giveDrop('voxel:wool', rnd(1, 2));
@@ -320,7 +320,7 @@ export class Game {
 
   /** Gegner geben Material: Spinne Faden, Skelett Knochen, Schleim Schleimkugeln. */
   private onMonsterKilled(kind: MonsterKind): void {
-    const rnd = (min: number, max: number) => worldRng.int(min, max);
+    const rnd = (min: number, max: number) => worldRandom.loot.int(min, max);
     if (kind === 'spider') this.giveDrop('voxel:string', rnd(0, 2));
     if (kind === 'skeleton') this.giveDrop('voxel:bone', rnd(0, 2));
     if (kind === 'slime') this.giveDrop('voxel:slime_ball', rnd(0, 2));
@@ -355,7 +355,7 @@ export class Game {
     if (id === BlockType.IRON_ORE) this.hints.show('iron');
     this.fx.burst(x + 0.5, y + 0.5, z + 0.5, tileAverageColor(BlockRegistry.get(id).tiles.side), 12);
     for (const d of drops) {
-      this.drops.spawn(d, x + 0.25 + worldRng.next() * 0.5, y + 0.3, z + 0.25 + worldRng.next() * 0.5, [0, 1.5, 0], 0.5);
+      this.drops.spawn(d, x + 0.25 + worldRandom.mining.next() * 0.5, y + 0.3, z + 0.25 + worldRandom.mining.next() * 0.5, [0, 1.5, 0], 0.5);
     }
   }
 
@@ -507,6 +507,7 @@ export class Game {
     if (this.spawned) {
       p.beginTick();
       if (this.moveIntent) p.update(TICK_S, this.moveIntent, this.world);
+      this.interaction.tick(TICK_S);
       const m = this.moveIntent;
       const sprinting = p.moving && !!m && m.forward > 0 && m.sprint;
       this.day.advance(TICK_S);
@@ -547,7 +548,10 @@ export class Game {
     // Bei geöffnetem Bildschirm stehen Bewegung und Interaktion still
     const active = inp.locked && this.spawned && !this.screens.isOpen;
     this.moveIntent = null;
-    if (!active) p.moving = false;
+    if (!active) {
+      p.moving = false;
+      this.interaction.release();
+    }
     if (active) {
       if (inp.wasPressed('KeyE')) {
         this.screens.open('inventory');

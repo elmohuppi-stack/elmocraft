@@ -34,5 +34,32 @@ export class Rng {
   }
 }
 
-/** Die Zufallsquelle der geladenen Welt. Beim Laden auf den gespeicherten Zustand setzen. */
-export const worldRng = new Rng(0x2b992ddf);
+/**
+ * Eine eigene Folge je System (K19): zieht ein System öfter oder seltener, etwa weil mehr Chunks geladen
+ * sind, verschieben sich die Würfe der anderen nicht. Neue Namen dürfen dazukommen, vorhandene bleiben.
+ */
+export const RNG_STREAMS = ['animals', 'hostiles', 'mining', 'loot'] as const;
+export type RngStream = (typeof RNG_STREAMS)[number];
+export type RngStates = Partial<Record<RngStream, number>>;
+
+/** Die Zufallsquellen der geladenen Welt. Beim Laden mit `seedStreams` setzen. */
+export const worldRandom: Record<RngStream, Rng> = { animals: new Rng(0), hostiles: new Rng(0), mining: new Rng(0), loot: new Rng(0) };
+
+/** Startwert einer Folge aus dem Grundwert der Welt und ihrem Namen (FNV-1a, nur Ganzzahlen). */
+function streamSeed(base: number, name: string): number {
+  let h = (0x811c9dc5 ^ base) >>> 0;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
+}
+
+/** Setzt alle Folgen: auf den gespeicherten Zustand, sonst aus dem Grundwert neu. */
+export function seedStreams(base: number, saved: RngStates = {}): void {
+  for (const name of RNG_STREAMS) worldRandom[name].state = saved[name] ?? streamSeed(base, name);
+}
+
+/** Zustände aller Folgen, zum Speichern. */
+export function streamStates(): RngStates {
+  return Object.fromEntries(RNG_STREAMS.map((name) => [name, worldRandom[name].state]));
+}
+
+seedStreams(0x2b992ddf);
