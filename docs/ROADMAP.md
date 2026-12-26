@@ -52,6 +52,10 @@ Zwei Dinge sind dabei zurückgeblieben:
 
 **E16, entschieden am 26.12.:** Die Säulenwelt (`?alt=1`) bleibt, ist aber eingefroren. Sie bekommt keine neuen Funktionen, nur Reparaturen, wenn Spielstände in Gefahr sind. Nach Schritt 5 wird neu entschieden.
 
+## Schritt 2: Messen
+
+**Erledigt am 26.12.** (K28, K29): Messung und Schutztests laufen auf der Würfelwelt, die Werte stehen in [IMPLEMENTATION.md](IMPLEMENTATION.md), veränderte Würfel weit weg verlassen den Arbeitsspeicher. Zu E19 zeigt die Messung keinen Grund, die Weltdaten in den Kern zu holen. Offen aufgefallen: Das Aufbauen der Ferne dauert 10 bis 50 s; im LOD-Vergleich mitmessen.
+
 ## Befunde zur Architektur
 
 **K26 Der Generator der Würfelwelt ist nicht versioniert (hoch, Schritt 1).** Jeder Würfel speichert `GENERATOR = 1`, aber nichts liest den Wert. Ändert sich das Gelände in Schritt 4, stehen gespeicherte Würfel in fremder Umgebung. Das widerspricht R9 und D4. Lösung: Version in die Metadaten der Welt, prüfen beim Laden, Umgang mit alten Welten nach E14.
