@@ -66,21 +66,36 @@ export function isStructural(id: number): boolean {
 
 const keyOf = (x: number, y: number, z: number) => `${x},${y},${z}`;
 
-function isLoaded(w: World, x: number, z: number): boolean {
-  const c = w.chunks.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
-  // Gesperrte Chunks gelten wie ungeladene als Anker: dort kann nichts entfernt werden
-  return !!c && !!c.blocks && !c.locked;
+/** Was die Statik von einer Welt wissen muss. */
+export interface Structure {
+  /** Bekannt und veränderbar. Unbekanntes gilt als Anker. */
+  isKnown(x: number, y: number, z: number): boolean;
+  getBlock(x: number, y: number, z: number): number;
+  isPlaced(x: number, y: number, z: number): boolean;
+}
+
+/** Die Säulenwelt: endet bei 0 und CHUNK_HEIGHT. Gesperrte Chunks gelten wie ungeladene als Anker. */
+function columns(w: World): Structure {
+  return {
+    isKnown: (x, y, z) => {
+      // Außerhalb der Welthöhe liegt Luft, die weder trägt noch fällt
+      if (y < 0 || y >= CHUNK_HEIGHT) return true;
+      const c = w.chunks.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
+      return !!c && !!c.blocks && !c.locked;
+    },
+    getBlock: (x, y, z) => w.getBlock(x, y, z),
+    isPlaced: (x, y, z) => w.isPlaced(x, y, z),
+  };
 }
 
 /** Gebauter, tragender Block: Teil einer Gruppe, die geprüft wird. */
-function isBuilt(w: World, x: number, y: number, z: number): boolean {
-  return isLoaded(w, x, z) && isStructural(w.getBlock(x, y, z)) && w.isPlaced(x, y, z);
+function isBuilt(w: Structure, x: number, y: number, z: number): boolean {
+  return w.isKnown(x, y, z) && isStructural(w.getBlock(x, y, z)) && w.isPlaced(x, y, z);
 }
 
-/** Anker: natürliches tragendes Gelände, oder unbekannt (ungeladen). Außerhalb der Welthöhe gibt es keinen. */
-function isAnchor(w: World, x: number, y: number, z: number): boolean {
-  if (y < 0 || y >= CHUNK_HEIGHT) return false;
-  if (!isLoaded(w, x, z)) return true;
+/** Anker: natürliches tragendes Gelände, oder unbekannt (ungeladen). */
+function isAnchor(w: Structure, x: number, y: number, z: number): boolean {
+  if (!w.isKnown(x, y, z)) return true;
   return isStructural(w.getBlock(x, y, z)) && !w.isPlaced(x, y, z);
 }
 
@@ -89,6 +104,11 @@ function isAnchor(w: World, x: number, y: number, z: number): boolean {
  * Leer bedeutet: alles hält, oder die Gruppe ist größer als STABILITY_LIMIT.
  */
 export function analyzeStructure(w: World, starts: Pos[]): Collapsed[] {
+  return analyze(columns(w), starts);
+}
+
+/** Wie `analyzeStructure`, für jede Welt. */
+export function analyze(w: Structure, starts: Pos[]): Collapsed[] {
   // 1. Gruppe einsammeln: nur gebaute Blöcke, das Gelände wird nie betreten
   const nodes = new Map<string, { pos: Pos; id: number; value: number }>();
   const queue: Pos[] = [];
