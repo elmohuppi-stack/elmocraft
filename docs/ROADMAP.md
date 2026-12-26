@@ -8,10 +8,7 @@ Erledigtes und die Begründungen zu B1 bis B12, K1 bis K25, D1 bis D8 und E1 bis
 
 Seit dem 26.12. ist die Würfelwelt das normale Spiel: Würfel zu 32³ ohne Höhengrenze, Licht, Flächen und Gelände in Rust, drei Weltformen ohne Naht, Fernsicht in 3D, dazu das ganze bisherige Spiel (Abbauen, Handwerk, Statik, Tiere, Gegner, Speichern).
 
-Zwei Dinge sind dabei zurückgeblieben:
-
-- **Schutz, Tests und Messung** gehören noch zur alten Säulenwelt.
-- **Flüsse, Seen und Klima**, der Kern der Idee, gibt es nur im [Kartenprototyp](KARTE.md).
+Schutz, Tests und Messung sind seit dem 26.12. auf der Würfelwelt, die drei Formen der Ferne sind gebaut und warten auf das Urteil (E17). **Flüsse, Seen und Klima**, der Kern der Idee, gibt es weiterhin nur im [Kartenprototyp](KARTE.md).
 
 ## Leitlinien
 
@@ -130,7 +127,7 @@ Fragen beim Ansehen: Fühlt sich die Ferne wie dieselbe Welt an? Erkennt man Ort
 | --- | --- | --- | --- |
 | E14 | Was geschieht mit Würfelwelten beim neuen Generator? | Einmal bewusst neu anfangen, mit Ankündigung und Export. Danach wird jede veröffentlichte Version eingefroren. | Schritt 4 |
 | E17 | Welche Form hat die Ferne, und wie fein ist sie? | Keine. Entscheidung nach dem Vergleich. | Ende Schritt 3 |
-| E18 | Wie hoch ist die Welt, wie weit reicht die Sicht? | Höhen der Karte stauchen statt 3000 m hohe Berge zu bauen. Die Sichtweite nach dem LOD-Vergleich festlegen. | Schritt 4 |
+| E18 | Wie hoch ist die Welt, wie weit reicht die Sicht? | Projektleiter (26.12.): höchste Berge um 3000 m, 1000 m immer wieder, 500 m sehr häufig; Sicht so weit wie irgend möglich, die Höhen werden nicht gestaucht. Versuch mit `?berge=1`, siehe IMPLEMENTATION.md. Die Web-Version ist das Labor, das Spiel wird später heruntergeladen und hat dann mehr Spielraum. | Schritt 4 |
 | E19 | Weltdaten in JavaScript lassen oder wie in E9 in den Kern holen? | Lassen, bis die Messung in Schritt 2 einen Grund zeigt. Dann E9 anpassen oder umsetzen. | Ende Schritt 2 |
 
 ## Später
