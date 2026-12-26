@@ -1,6 +1,9 @@
 /**
- * Die Würfelwelt (`?cubes=1`), Stufe 3: herumfliegen, abbauen und Blöcke setzen. Noch ohne Speichern und
- * Kollision: Änderungen bleiben nur, bis die Seite neu geladen wird. Läuft neben dem Spiel und berührt keine gespeicherte Welt.
+ * Die Würfelwelt (`?cubes=1`): herumfliegen, abbauen und Blöcke setzen. Noch ohne Speichern und Kollision:
+ * Änderungen bleiben nur, bis die Seite neu geladen wird.
+ *
+ * Koordinaten werden nie umgebrochen: man läuft über jeden Rand einfach weiter. Was dort liegt, sagt die
+ * Form der Welt (form.ts). Läuft neben dem Spiel und berührt keine gespeicherte Welt.
  */
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, EdgesGeometry, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import { BlockType } from '../blocks/BlockTypes';
@@ -9,14 +12,17 @@ import { CUBE_SIZE, cubeIndex, instantiateCubes } from '../kern/cube';
 import { cubeSlot, floorSlot, type Surroundings } from '../kern/view';
 import type { ChunkMeshData, MeshArrays } from '../meshing/GreedyMesher';
 import { createChunkMaterials } from '../world/ChunkMaterials';
-import { deltaX, deltaZ, WORLD_BLOCKS, wrapX, wrapZ } from '../world/Torus';
-import { ISLAND_HIGH, ISLAND_LOW, TERRAIN_CUBES } from './generate';
+import { seedToNumber } from '../world/WorldSeed';
+import { canonical, formNumber, FORMS, mirrorCells, parseShape, SIZES, type WorldShape } from './form';
 import { affectedBy } from './edit';
 import { pack, type Packed } from './pack';
 import type { CubeRequest } from './worker';
 
 const params = new URLSearchParams(location.search);
-const seed = params.get('seed') ?? 'voxel';
+const seedText = params.get('seed') ?? 'voxel';
+const shape: WorldShape = { seed: BigInt(seedToNumber(seedText)), ...parseShape(params.get('form'), params.get('size')) };
+/** Ab dieser Höhe ist nur noch Luft (SKY_TOP in kern/src/terrain.rs). */
+const SKY_TOP = 416;
 /** Sichtweite in Würfeln, waagrecht und senkrecht. */
 const R = Math.max(2, Math.min(10, Number(params.get('rd')) || 5));
 /** Senkrecht so weit, dass man von den Inseln den Boden sieht. */
@@ -40,13 +46,13 @@ const wasm = await res.arrayBuffer();
 /** Hoch in der Luft gibt es nichts zu rechnen: alle diese Würfel sind derselbe leere. */
 const kern = await instantiateCubes(wasm);
 const air: Packed = pack(kern, new Uint32Array(S * S * S));
-/** Veränderte Würfel. Sie bleiben, auch wenn man wegfliegt, bis die Seite neu geladen wird. */
-const edited = new Map<string, Packed>();
+/** Veränderte Würfel im Grundrechteck. Sie bleiben, auch wenn man wegfliegt, bis die Seite neu geladen wird. */
+const edited = new Map<string, Uint32Array>();
 
 // Worker: Aufträge der Reihe nach verteilen
 const workers = Array.from({ length: Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)) }, () => {
   const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-  w.postMessage({ type: 'init', wasm, seed, sizeX: WORLD_BLOCKS, sizeZ: WORLD_BLOCKS } satisfies CubeRequest);
+  w.postMessage({ type: 'init', wasm, shape } satisfies CubeRequest);
   return w;
 });
 type Reply = { cube: Packed; mesh: ChunkMeshData };
@@ -67,7 +73,7 @@ function submit(job: Extract<CubeRequest, { id: number }>, done: (d: Reply) => v
   running++;
   // Alle Würfel einer Säule an denselben Worker, damit er deren Gelände nur einmal berechnet
   const slot = job.type === 'gen' ? job.cx * 3 + job.cz : job.id;
-  workers[slot % workers.length].postMessage(job);
+  workers[Math.abs(slot) % workers.length].postMessage(job);
 }
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -84,7 +90,7 @@ camera.rotation.order = 'YXZ';
 const materials = createChunkMaterials();
 /** Himmel und Nebel haben dieselbe Farbe; in der Tiefe wird beides dunkel. */
 function paintSky(y: number) {
-  const f = Math.max(0.08, Math.min(1, 1 + y / 96));
+  const f = Math.max(0.04, Math.min(1, 1 + y / 32));
   sky.setRGB(0.6 * f, 0.78 * f, 0.95 * f, SRGBColorSpace);
   materials.setFog([0.6 * f, 0.78 * f, 0.95 * f], (R - 1.5) * S, R * S);
 }
@@ -96,7 +102,25 @@ const resize = () => {
 window.addEventListener('resize', resize);
 resize();
 
-const player = { x: 8, y: Number(params.get('y')) || 100, z: 8, yaw: 0, pitch: -0.3, speed: 30 };
+const num = (name: string, fallback: number) => (params.has(name) ? Number(params.get(name)) || 0 : fallback);
+const heightAt = (x: number, z: number) => kern.height(shape.seed, formNumber(shape.form), shape.sizeX, shape.sizeZ, x, z);
+/** Ein Startplatz an Land mit etwas Abwechslung in der Nähe: der beste von ein paar Dutzend. */
+function startSpot(): [number, number] {
+  let best: [number, number] = [8, 8], score = -1;
+  for (let i = 0; i < 80; i++) {
+    const x = 8 + ((i * 389) % 4096), z = 8 + ((i * 1013) % 4096);
+    const h = heightAt(x, z);
+    if (h < 68 || h > 100) continue;
+    const near = [[150, 0], [-150, 0], [0, 150], [0, -150], [0, -300]].map(([dx, dz]) => heightAt(x + dx, z + dz));
+    const spread = Math.min(80, Math.max(...near) - Math.min(...near));
+    if (spread > score) [best, score] = [[x, z], spread];
+  }
+  return best;
+}
+const [spotX, spotZ] = params.has('x') || params.has('z') ? [8, 8] : startSpot();
+const startX = num('x', spotX), startZ = num('z', spotZ);
+const ground = heightAt(Math.floor(startX), Math.floor(startZ));
+const player = { x: startX, y: num('y', Math.max(64, ground) + 28), z: startZ, yaw: 0, pitch: -0.35, speed: 30 };
 const keys = new Set<string>();
 let lamp = false;
 window.addEventListener('keydown', (e) => {
@@ -121,14 +145,18 @@ function move(dt: number) {
   const r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   const up = (keys.has('Space') ? 1 : 0) - (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0);
   const step = player.speed * dt;
-  player.x = wrapX(player.x + (-Math.sin(player.yaw) * f + Math.cos(player.yaw) * r) * step);
-  player.z = wrapZ(player.z + (-Math.cos(player.yaw) * f - Math.sin(player.yaw) * r) * step);
+  player.x += (-Math.sin(player.yaw) * f + Math.cos(player.yaw) * r) * step;
+  player.z += (-Math.cos(player.yaw) * f - Math.sin(player.yaw) * r) * step;
   player.y += up * step;
 }
 
 const entries = new Map<string, Entry>();
 const keyOf = (cx: number, cy: number, cz: number) => `${cx},${cy},${cz}`;
-const wrapCube = (c: number) => ((c % (WORLD_BLOCKS / S)) + WORLD_BLOCKS / S) % (WORLD_BLOCKS / S);
+/** Derselbe Würfel im Grundrechteck: Schlüssel für Änderungen, und wie er hier gespiegelt ist. */
+function home(cx: number, cy: number, cz: number) {
+  const c = canonical(shape.form, cx, cz, shape.sizeX / S, shape.sizeZ / S);
+  return { key: keyOf(c.x, cy, c.z), mirrorX: c.mirrorX, mirrorZ: c.mirrorZ };
+}
 let wanted: { cx: number; cy: number; cz: number; d: number; inner: boolean }[] = [];
 let center = '';
 
@@ -138,7 +166,7 @@ function recenter(pcx: number, pcy: number, pcz: number) {
   const keep = new Set<string>();
   // Nach oben zwei Ebenen mehr: von dort kommen die Schatten
   for (let dy = -RY - 1; dy <= RY + 3; dy++) for (let dz = -R - 1; dz <= R + 1; dz++) for (let dx = -R - 1; dx <= R + 1; dx++) {
-    const cx = wrapCube(pcx + dx), cy = pcy + dy, cz = wrapCube(pcz + dz);
+    const cx = pcx + dx, cy = pcy + dy, cz = pcz + dz;
     const inner = Math.abs(dx) <= R && Math.abs(dz) <= R && Math.abs(dy) <= RY;
     wanted.push({ cx, cy, cz, inner, d: dx * dx + dz * dz + 2 * dy * dy });
     keep.add(keyOf(cx, cy, cz));
@@ -174,21 +202,29 @@ function toMesh(a: MeshArrays, transparent: boolean): Mesh {
   return m;
 }
 
+/** Der veränderte Stand dieses Würfels, so gespiegelt, wie er hier liegt; null, wenn unverändert. */
+function fromEdits(cx: number, cy: number, cz: number): Packed | null {
+  const h = home(cx, cy, cz);
+  const cells = edited.get(h.key);
+  return cells ? pack(kern, mirrorCells(cells, h.mirrorX, h.mirrorZ)) : null;
+}
+
 function generate(cx: number, cy: number, cz: number) {
   const key = keyOf(cx, cy, cz);
   const e: Entry = { cx, cy, cz, cube: null, meshed: false, version: 0, meshes: [] };
   entries.set(key, e);
-  const changed = edited.get(key);
-  if (changed || (cy >= TERRAIN_CUBES && ((cy + 1) * S <= ISLAND_LOW || cy * S >= ISLAND_HIGH))) {
+  const changed = fromEdits(cx, cy, cz);
+  if (changed || cy * S >= SKY_TOP) {
     e.cube = changed ?? air;
     return;
   }
   submit({ type: 'gen', id: jobId++, cx, cy, cz }, ({ cube }) => {
-    if (entries.get(key) === e) e.cube = cube; // sonst inzwischen entladen
+    // Inzwischen entladen? Oder in einem anderen Abbild geändert, während dieser Würfel entstand?
+    if (entries.get(key) === e) e.cube = fromEdits(cx, cy, cz) ?? cube;
   });
 }
 
-const at = (e: Entry, dx: number, dy: number, dz: number) => entries.get(keyOf(wrapCube(e.cx + dx), e.cy + dy, wrapCube(e.cz + dz)))?.cube;
+const at = (e: Entry, dx: number, dy: number, dz: number) => entries.get(keyOf(e.cx + dx, e.cy + dy, e.cz + dz))?.cube;
 
 /**
  * Flächen und Licht eines Würfels berechnen, sobald seine Umgebung da ist: alle 26 Nachbarn und für die
@@ -258,7 +294,7 @@ function cellsOf(cube: Packed): Uint32Array {
 
 const mod = (v: number) => ((v % S) + S) % S;
 const entryAt = (x: number, y: number, z: number) =>
-  entries.get(keyOf(Math.floor(wrapX(x) / S), Math.floor(y / S), Math.floor(wrapZ(z) / S)));
+  entries.get(keyOf(Math.floor(x / S), Math.floor(y / S), Math.floor(z / S)));
 
 /** Block-ID an der Stelle; Luft, wo noch nichts geladen ist. */
 function blockAt(x: number, y: number, z: number): number {
@@ -272,19 +308,32 @@ function setBlock(x: number, y: number, z: number, id: number): boolean {
   if (!e?.cube) return false;
   const cells = cellsOf(e.cube).slice();
   cells[cubeIndex(mod(x), mod(y), mod(z))] = id;
-  const next = pack(kern, cells);
-  decoded.set(next, cells);
-  const floorChanged = next.floor.some((v, i) => v !== e.cube!.floor[i]);
-  e.cube = next;
-  edited.set(keyOf(e.cx, e.cy, e.cz), next);
+  const h = home(e.cx, e.cy, e.cz);
+  edited.set(h.key, mirrorCells(cells, h.mirrorX, h.mirrorZ));
   const group = new Group();
-  for (const [dx, dy, dz] of affectedBy(mod(x), mod(y), mod(z), floorChanged)) {
-    const n = entries.get(keyOf(wrapCube(e.cx + dx), e.cy + dy, wrapCube(e.cz + dz)));
-    // Noch nicht berechnete kommen beim Nachladen ohnehin mit den neuen Daten dran
-    if (n?.meshed) mesh(n, group);
+  // Derselbe Würfel kann mehrfach geladen sein, nahe den Drehpunkten der projektiven Ebene
+  for (const copy of entries.values()) {
+    if (copy.cy !== e.cy || !copy.cube || home(copy.cx, copy.cy, copy.cz).key !== h.key) continue;
+    renew(copy, group);
   }
   group.close();
   return true;
+}
+
+/** Übernimmt den geänderten Stand in einen geladenen Würfel und berechnet alles neu, was davon abhängt. */
+function renew(e: Entry, group: Group) {
+  const before = e.cube!;
+  const next = fromEdits(e.cx, e.cy, e.cz)!;
+  const old = cellsOf(before), now = cellsOf(next);
+  const changed = now.findIndex((v, i) => v !== old[i]);
+  e.cube = next;
+  if (changed < 0) return;
+  const floorChanged = next.floor.some((v, i) => v !== before.floor[i]);
+  for (const [dx, dy, dz] of affectedBy(changed % S, Math.floor(changed / (S * S)), Math.floor(changed / S) % S, floorChanged)) {
+    const n = entries.get(keyOf(e.cx + dx, e.cy + dy, e.cz + dz));
+    // Noch nicht berechnete kommen beim Nachladen ohnehin mit den neuen Daten dran
+    if (n?.meshed) mesh(n, group);
+  }
 }
 
 // Zielen, abbauen, setzen
@@ -310,7 +359,7 @@ function aim() {
     REACH,
   );
   marker.visible = !!target;
-  if (target) marker.position.set(deltaX(player.x, target.x + 0.5), target.y + 0.5, deltaZ(player.z, target.z + 0.5));
+  if (target) marker.position.set(target.x + 0.5 - player.x, target.y + 0.5, target.z + 0.5 - player.z);
 }
 
 function use(button: number) {
@@ -324,7 +373,7 @@ function use(button: number) {
     const x = target.x + target.nx, y = target.y + target.ny, z = target.z + target.nz;
     const free = [BlockType.AIR, BlockType.WATER].includes(blockAt(x, y, z));
     // Nicht in den eigenen Kopf bauen
-    const here = wrapX(x) === Math.floor(player.x) && y === Math.floor(player.y) && wrapZ(z) === Math.floor(player.z);
+    const here = x === Math.floor(player.x) && y === Math.floor(player.y) && z === Math.floor(player.z);
     if (free && !here) setBlock(x, y, z, HOTBAR[slot][0]);
   }
 }
@@ -362,6 +411,39 @@ function stream() {
 
 let last = performance.now(), fps = 60;
 const cost = { stream: 0, place: 0, render: 0 };
+/** Stelle im Grundrechteck, und ob man gerade in einem gespiegelten Abbild ist. */
+function whereAmI(): string {
+  const c = canonical(shape.form, Math.floor(player.x), Math.floor(player.z), shape.sizeX, shape.sizeZ);
+  const mirrored = c.mirrorX || c.mirrorZ ? '  (gespiegelt)' : '';
+  const buried = blockAt(Math.floor(player.x), Math.floor(player.y), Math.floor(player.z)) !== BlockType.AIR ? '  (im Block)' : '';
+  return `x ${c.x}  y ${Math.floor(player.y)}  z ${c.z}${mirrored}${buried}`;
+}
+
+// Form und Größe wählen: lädt die Seite mit der neuen Welt
+const panel = document.createElement('form');
+panel.style.cssText = 'position:fixed;right:8px;top:8px;display:flex;gap:6px;font:13px system-ui,sans-serif';
+const choice = (name: string, options: [string, string][], value: string) => {
+  const select = document.createElement('select');
+  select.name = name;
+  for (const [v, text] of options) select.add(new Option(text, v, false, v === value));
+  panel.append(select);
+};
+choice('form', FORMS.map((f) => [f.id, f.label]), shape.form);
+const current = shape.sizeX === shape.sizeZ ? `${shape.sizeX}` : `${shape.sizeX}x${shape.sizeZ}`;
+const sizes: [string, string][] = SIZES.map((n) => [`${n}`, `${n.toLocaleString('de')} Blöcke`]);
+if (!sizes.some(([v]) => v === current)) sizes.push([current, current]);
+choice('size', sizes, current);
+const go = document.createElement('button');
+go.textContent = 'Neue Welt';
+panel.append(go);
+panel.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const next = new URLSearchParams({ cubes: '1', seed: seedText });
+  for (const [k, v] of new FormData(panel)) next.set(k, String(v));
+  location.search = next.toString();
+});
+document.body.append(panel);
+
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -376,14 +458,14 @@ function frame(now: number) {
   aim();
   let shown = 0;
   for (const e of entries.values()) {
-    for (const m of e.meshes) m.position.set(deltaX(player.x, e.cx * S), e.cy * S, deltaZ(player.z, e.cz * S));
+    for (const m of e.meshes) m.position.set(e.cx * S - player.x, e.cy * S, e.cz * S - player.z);
     if (e.meshes.length) shown++;
   }
   const t2 = performance.now();
   renderer.render(scene, camera);
   cost.stream = t1 - t0; cost.place = t2 - t1; cost.render = performance.now() - t2;
   hud.textContent = `Würfelwelt (Probe: Änderungen werden noch nicht gespeichert)
-x ${Math.floor(player.x)}  y ${Math.floor(player.y)}  z ${Math.floor(player.z)}
+${whereAmI()}
 Würfel ${entries.size} geladen, ${shown} sichtbar${missing || running ? ', lädt …' : ''}
 ${Math.round(fps)} Bilder/s · Tempo ${Math.round(player.speed)}
 In der Hand: ${HOTBAR[slot][1]} (Tasten 1–9) · links abbauen, rechts setzen

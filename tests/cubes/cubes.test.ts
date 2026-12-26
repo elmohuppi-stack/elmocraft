@@ -2,12 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { affectedBy } from '../../src/cubes/edit';
-import { CubeGenerator } from '../../src/cubes/generate';
+import { canonical, formNumber, FORMS, mirrorCells, parseShape } from '../../src/cubes/form';
 import { cubeIndex, instantiateCubes, CUBE_CELLS } from '../../src/kern/cube';
 import { cubeSlot, floorOf, instantiateView, type Surroundings } from '../../src/kern/view';
-import { TerrainGenerator } from '../../src/world/TerrainGenerator';
 
-const gen = new CubeGenerator('test');
 const wasm = readFileSync(new URL('../../public/kern/elmo_kern.wasm', import.meta.url));
 const cubes = await instantiateCubes(wasm);
 const view = await instantiateView(wasm);
@@ -21,21 +19,39 @@ function alone(own: Uint32Array): Surroundings {
   return around;
 }
 
-describe('Würfelwelt', () => {
-  it('zeigt zwischen 0 und 255 das Gelände des heutigen Generators', () => {
-    const column = new TerrainGenerator('test').generateChunk(1, 0);
-    const cube = gen.cube(0, 2, 0);
-    for (const [x, y, z] of [[0, 0, 0], [5, 7, 9], [15, 31, 15]]) {
-      expect(cube[cubeIndex(16 + x, y, z)]).toBe(column[((64 + y) * 16 + z) * 16 + x]);
+const SEED = 77n;
+const generated = (form: number, size: number, cx: number, cy: number, cz: number) => cubes.generate(SEED, form, size, size, cx, cy, cz).cells();
+
+describe('Formen der Welt', () => {
+  it('rechnet Stellen jenseits der Ränder wie der Kern ins Grundrechteck zurück', () => {
+    expect(canonical('torus', 105, -1, 100, 100)).toEqual({ x: 5, z: 99, mirrorX: false, mirrorZ: false });
+    expect(canonical('klein', 5, -1, 100, 100)).toEqual({ x: 94, z: 99, mirrorX: true, mirrorZ: false });
+    expect(canonical('projective', 105, 7, 100, 100)).toEqual({ x: 5, z: 92, mirrorX: false, mirrorZ: true });
+  });
+
+  it('erzeugt jenseits eines Randes denselben Würfel, gespiegelt', () => {
+    const size = 8192, n = size / 32;
+    for (const form of FORMS) {
+      for (const [cx, cz] of [[n + 2, 3], [2, -4], [n + 1, n + 5]]) {
+        const c = canonical(form.id, cx, cz, n, n);
+        const here = generated(formNumber(form.id), size, cx, 2, cz);
+        expect(here).toEqual(mirrorCells(generated(formNumber(form.id), size, c.x, 2, c.z), c.mirrorX, c.mirrorZ));
+      }
     }
   });
 
-  it('geht in der Tiefe weiter und hat oben keine Grenze', () => {
-    const deep = gen.cube(0, -40, 0);
-    expect(deep.includes(BlockType.STONE)).toBe(true);
-    expect(deep.includes(BlockType.AIR)).toBe(true); // Höhlen
-    expect(gen.cube(0, 1000, 0).every((v) => v === BlockType.AIR)).toBe(true);
-    expect(gen.cube(0, 0, 0).includes(BlockType.BEDROCK)).toBe(false);
+  it('liest Form und Größe aus der Adresse', () => {
+    expect(parseShape('klein', '8192x65536')).toEqual({ form: 'klein', sizeX: 8192, sizeZ: 65536 });
+    expect(parseShape('kugel', '1000')).toEqual({ form: 'torus', sizeX: 4194304, sizeZ: 4194304 });
+  });
+});
+
+describe('Würfelwelt', () => {
+  it('benutzt die Block-IDs des Spiels', () => {
+    const cells = generated(0, 8192, 0, 1, 0);
+    const found = new Set(cells);
+    expect(found.has(BlockType.STONE)).toBe(true);
+    for (const id of found) expect(BlockType[id]).toBeDefined();
   });
 
   it('merkt sich je Säule die unterste undurchsichtige Schicht', () => {
