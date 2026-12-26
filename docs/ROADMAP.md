@@ -203,7 +203,9 @@ Stand 25.12., vom Projektleiter bestätigt. E7 ist am 25.12. mit „noch nicht�
 3. Speicherformat 2 in Würfeln, mit Zeitstempel je Region und Anomalie-Ablage (E4). Alte Spielstände werden nicht umgewandelt (R4). Erledigt am 25.12.
 4. Würfelwelt als zweiter, zuschaltbarer Weg (`?cubes=1`), das Spiel bleibt bis zum Umschalten unverändert. Der ursprüngliche Zuschnitt (nur die Welt im Speicher umstellen) hätte viel Wegwerf-Code ohne sichtbaren Nutzen erzeugt. Stufe 1, ansehen und fliegen ohne Höhengrenze, erledigt am 25.12.
 
-Stufe 2, Licht (2c) samt Meshing (2b) in Rust, erledigt am 26.12. Stufe 3, Bauen und Abbauen, erledigt am 26.12. Danach in der Würfelwelt, in dieser Reihenfolge: Speichern (Format 2), Statik und Laufen (2d). Kann sie alles, wird sie der normale Weg und der Säulen-Code fällt weg. Bis dahin kommen keine neuen Funktionen ins alte Spiel.
+Stufe 2, Licht (2c) samt Meshing (2b) in Rust, erledigt am 26.12. Stufe 3, Bauen und Abbauen, erledigt am 26.12. Stufe 4, vorgezogen am 26.12. auf Wunsch des Projektleiters: erster Teil von Schritt 3 in Rust, mit 3D-Gelände und Höhlen, nahtlos für Torus, Kleinsche Flasche und projektive Ebene (erledigt am 26.12.). Offen aus Schritt 3: Flüsse, Seen und Klima aus dem Kartenprototyp.
+
+Danach in der Würfelwelt, in dieser Reihenfolge: Speichern (Format 2), Statik und Laufen (2d). Kann sie alles, wird sie der normale Weg und der Säulen-Code fällt weg. Bis dahin kommen keine neuen Funktionen ins alte Spiel.
 
 **Nachweise zu Schritt 1c:** `tests/world/abnahme-1c.test.ts` und `e2e/abnahme-1c.e2e.ts`. Messung vom 25.12. (drei Minuten, ein veränderter Block pro Sekunde): gehaltene Chunks steigen vor der Änderung auf 98, danach bleiben sie bei 0. Bildzeit in der Headless-Umgebung mit Software-GL: p95 133 ms, maximal 283 ms, nicht aussagekräftig für echte Hardware. Nicht begrenzt ist der Welt-Index: Er hält einen Eintrag je jemals erzeugtem Chunk im Speicher und wird beim Start ganz geladen (mit 2a lösen, Version je Region).
 
@@ -224,7 +226,7 @@ Stufe 2, Licht (2c) samt Meshing (2b) in Rust, erledigt am 26.12. Stufe 3, Bauen
 | E9 | Wo liegen die Weltdaten nach dem Rust-Umbau? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: in einer WASM-Instanz auf dem Hauptthread, die Worker bekommen wie heute Kopien. Kein geteilter Speicher, keine COOP/COEP-Header (K16). Blockiert 2a. |
 | E10 | Gilt ortsabhängige Schwerkraft auch für Statik und Wasser? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: nein, nur für Spieler, Kreaturen und Items. Statik und Wasser behalten ein festes „unten“ (K23). |
 | E11 | Woher kommt das Himmelslicht in Würfel-Chunks? | **Entschieden (25.12.), wie empfohlen.** Betrifft nur das Licht, nicht die Form der Welt: Die Chunks bleiben Würfel, ohne Maximalhöhe und mit beliebig vielen Ebenen übereinander. Empfehlung: Schatten von oben wirken nur über eine begrenzte Entfernung und verblassen. Dann hängt das Licht nur von nahen Würfeln ab, und unter hohen Inseln wird es nicht stockdunkel (K21). Blockiert 2a und 2c. |
-| E12 | Projektive Ebene streichen? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: ja. Sie lässt sich nicht überall flach bauen und kostet viel für wenig Spielwirkung. Torus und Kleinsche Flasche bleiben. Ändert R2. |
+| E12 | Projektive Ebene streichen? | **Zurückgenommen (26.12.): nein.** Am 25.12. auf Empfehlung gestrichen; der Projektleiter will beide Sonderformen. Torus, Kleinsche Flasche und projektive Ebene bleiben (R2). |
 | E13 | Meilenstein „Kleine Welt“ vor Schritt 5 bis 8? | **Entschieden (25.12.), wie empfohlen.** Empfehlung: ja (K24). |
 
 ---

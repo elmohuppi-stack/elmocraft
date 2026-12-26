@@ -2,7 +2,9 @@
 //! Der Aufrufer holt sich mit `kern_alloc` einen Puffer und gibt ihn mit `kern_free` zurück.
 
 use crate::cube::{Cube, CELLS};
+use crate::terrain;
 use crate::view::{Blocks, View};
+use crate::world::{Form, World};
 
 #[no_mangle]
 pub extern "C" fn kern_alloc(len: usize) -> *mut u8 {
@@ -129,4 +131,25 @@ pub unsafe extern "C" fn kern_view_mesh(view: *mut View, table: *const u8, len: 
     let mut out = (data.len() as u32).to_le_bytes().to_vec();
     out.extend_from_slice(&data);
     Box::into_raw(out.into_boxed_slice()) as *mut u8
+}
+
+fn world(seed: u64, form: u32, lx: u32, lz: u32) -> World {
+    let form = match form {
+        1 => Form::Klein,
+        2 => Form::Projective,
+        _ => Form::Torus,
+    };
+    World { seed, form, lx: lx as i64, lz: lz as i64 }
+}
+
+/// Erzeugt den Würfel (cx, cy, cz) einer Welt. `form`: 0 Torus, 1 Kleinsche Flasche, 2 projektive Ebene.
+#[no_mangle]
+pub extern "C" fn kern_cube_generate(seed: u64, form: u32, lx: u32, lz: u32, cx: i32, cy: i32, cz: i32) -> *mut Cube {
+    Box::into_raw(Box::new(terrain::cube(&world(seed, form, lx, lz), cx as i64, cy as i64, cz as i64)))
+}
+
+/// Höhe des Geländes an einer Spalte, für den Startplatz.
+#[no_mangle]
+pub extern "C" fn kern_height(seed: u64, form: u32, lx: u32, lz: u32, x: i32, z: i32) -> i32 {
+    terrain::column(&world(seed, form, lx, lz), x as i64, z as i64).height as i32
 }
