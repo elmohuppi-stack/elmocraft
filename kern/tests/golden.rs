@@ -1,6 +1,8 @@
 //! Prüft die Referenzwerte in `golden.txt` (erzeugt mit `cargo run --example golden`).
 
 use elmo_kern::cube::{checksum, sample};
+use elmo_kern::terrain;
+use elmo_kern::world::{Form, World};
 use elmo_kern::{hash, noise};
 
 #[test]
@@ -28,6 +30,14 @@ fn golden_values_match() {
             "cube" => {
                 let got = checksum(&sample(f[1].parse().unwrap()).encode());
                 assert_eq!(got.to_string(), f[2], "{line}");
+            }
+            "generator" => assert_eq!(terrain::VERSION.to_string(), f[1], "{line}"),
+            "terrain" => {
+                let n: Vec<i64> = f[1..6].iter().map(|v| v.parse().unwrap()).collect();
+                let form = [Form::Torus, Form::Klein, Form::Projective][n[0] as usize];
+                let w = World { seed: 77, form, lx: n[1], lz: n[1] };
+                let got = checksum(&terrain::cube(&w, n[2], n[3], n[4]).encode());
+                assert_eq!(got.to_string(), f[6], "Gelände geändert? Dann VERSION erhöhen (siehe terrain.rs): {line}");
             }
             other => panic!("unbekannte Zeile: {other}"),
         }

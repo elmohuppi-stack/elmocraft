@@ -177,7 +177,6 @@ export class Game {
    */
   async enablePersistence(store: SaveStore, requested: GameMode = 'survival', name = this.worldId): Promise<WorldMeta | null> {
     const p = this.backend.persistence(store, this.worldId, { seed: this.seed, name });
-    this.persistence = p;
     p.looseProvider = () => {
       // Was im Craftingraster oder am Mauszeiger hängt, liegt nach dem Neuladen beim Spieler
       const [x, y, z] = this.player.pos;
@@ -185,6 +184,8 @@ export class Game {
       return { falling: this.falling.snapshot(), drops: [...this.drops.snapshot(), ...held] };
     };
     const meta = await p.load();
+    // Erst jetzt: Nach einem fehlgeschlagenen Laden darf nichts gespeichert werden, sonst wäre der Stand weg (B19)
+    this.persistence = p;
     this.setGameMode(meta ? parseGameMode(meta.gameMode) : requested);
     if (meta) this.applyMeta(meta);
     else if (p.orphanedLoose) this.restoreLoose(p.orphanedLoose);

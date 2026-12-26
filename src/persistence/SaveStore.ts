@@ -69,6 +69,12 @@ export interface WorldMeta {
    * Standardwelt 2²², die damals die einzige war.
    */
   topology?: { sizeX: number; sizeZ: number };
+  /** Würfelwelt: Version des Geländeerzeugers (cubes/save.ts); fehlt bei Ständen vom 26.12. und davor (dann 1). */
+  cubeGenerator?: number;
+  /** Würfelwelt: wann in einer Region (512 × 512 Blöcke) zuletzt etwas geändert wurde (E4). */
+  regions?: Record<string, number>;
+  /** Würfelwelt: Protokoll der Anomalien (R10, E4), noch leer. */
+  anomalies?: unknown[];
 }
 
 /**

@@ -47,7 +47,7 @@ describe('Formen der Welt', () => {
 
   it('liest Form und Größe aus der Adresse', () => {
     expect(parseShape('klein', '8192x65536')).toEqual({ form: 'klein', sizeX: 8192, sizeZ: 65536 });
-    expect(parseShape('kugel', '1000')).toEqual({ form: 'torus', sizeX: 4194304, sizeZ: 4194304 });
+    expect(parseShape('kugel', '1000')).toEqual({ form: 'torus', sizeX: 65536, sizeZ: 65536 });
   });
 });
 
@@ -130,7 +130,7 @@ describe('Speichern', () => {
 
   it('trennt Welten nach Seed, Form und Größe', () => {
     const base = { seed: 1n, form: 'torus' as const, sizeX: 8192, sizeZ: 8192 };
-    const ids = [base, { ...base, seed: 2n }, { ...base, form: 'klein' as const }, { ...base, sizeZ: 4096 }].map(worldId);
+    const ids = [base, { ...base, seed: 2n }, { ...base, form: 'klein' as const }, { ...base, sizeZ: 4096 }].map((s) => worldId(s));
     expect(new Set(ids).size).toBe(4);
   });
 });

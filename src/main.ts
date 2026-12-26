@@ -8,9 +8,10 @@ import { setSfxEnabled } from './audio/SoundFx';
 import { createSaveStore } from './persistence/IndexedDbStore';
 import { cubeBackend } from './cubes/backend';
 import { CubeWorld } from './cubes/CubeWorld';
-import { FORMS, parseShape, SIZES } from './cubes/form';
+import { exportCubeWorld, importCubeWorld } from './cubes/archive';
+import { DEFAULT_SIZE, FORMER_DEFAULT_SIZE, FORMS, parseShape, SIZES } from './cubes/form';
 import { readLast, shapeOfId, worldId as cubeWorldId, writeLast } from './cubes/save';
-import { CubeStore } from './cubes/store';
+import { createCubeStore, type CubeSaves } from './cubes/store';
 import { seedToNumber } from './world/WorldSeed';
 import type { SaveStore, WorldSummary } from './persistence/SaveStore';
 import { configureWorld, Torus, Unbounded, WORLD_BLOCKS } from './world/Torus';
@@ -29,12 +30,38 @@ const linked = params.get('world');
 const cubes = params.get('alt') !== '1' && !(linked && !shapeOfId(linked) && params.get('cubes') !== '1');
 // Ohne Angaben öffnet sich die zuletzt besuchte Würfelwelt
 const last = cubes && !['seed', 'form', 'size'].some((n) => params.has(n)) ? readLast() : null;
+const cubeStore = cubes ? await createCubeStore() : null;
+
+/** Welche Würfelwelt gemeint ist: aus der Welt-ID, sonst aus Seed, Form und Größe (D7). */
+async function pickCubeWorld(store: CubeSaves) {
+  const given = [linked, last?.id].find((id) => id && shapeOfId(id));
+  if (given) {
+    const id = shapeOfId(given)!;
+    const meta = await store.readMeta(given).catch(() => null);
+    // Seed und Name der gespeicherten Welt gehen vor, damit sie nach dem Öffnen so heißt wie vorher (B15)
+    const seed = meta?.seed ?? params.get('seed') ?? last?.seed ?? 'voxel';
+    return { worldId: given, seed, name: meta?.name ?? params.get('name') ?? seed, shape: { ...parseShape(id.form, id.size), seed: id.seed } };
+  }
+  const seed = params.get('seed') ?? last?.seed ?? params.get('world') ?? 'voxel';
+  const form = params.get('form') ?? last?.form ?? null;
+  const size = params.get('size') ?? last?.size ?? null;
+  let shape = { ...parseShape(form, size), seed: BigInt(seedToNumber(seed)) };
+  // Ein Link ohne Größe meint weiter die Welt, die unter der früheren Standardgröße gespeichert wurde
+  if (!size) {
+    const former = { ...shape, sizeX: FORMER_DEFAULT_SIZE, sizeZ: FORMER_DEFAULT_SIZE };
+    if (await store.readMeta(cubeWorldId(former)).catch(() => null)) shape = former;
+  }
+  const meta = await store.readMeta(cubeWorldId(shape)).catch(() => null);
+  return { worldId: cubeWorldId(shape), seed, name: meta?.name ?? params.get('name') ?? seed, shape };
+}
+
+const picked = cubeStore ? await pickCubeWorld(cubeStore.store) : null;
 // Welt-ID und Seed sind getrennt (D7). Ältere Links mit ?seed=… meinen Welt-ID und Seed zugleich.
-const seed = params.get('seed') ?? last?.seed ?? params.get('world') ?? 'voxel';
-const shape = cubes ? { seed: BigInt(seedToNumber(seed)), ...parseShape(params.get('form') ?? last?.form ?? null, params.get('size') ?? last?.size ?? null) } : null;
-const worldId = shape ? cubeWorldId(shape) : params.get('world') ?? params.get('seed') ?? 'voxel';
-const worldName = params.get('name') ?? (cubes ? seed : worldId);
-if (shape) writeLast({ seed, form: shape.form, size: `${shape.sizeX}x${shape.sizeZ}` });
+const seed = picked?.seed ?? params.get('seed') ?? params.get('world') ?? 'voxel';
+const shape = picked?.shape ?? null;
+const worldId = picked?.worldId ?? params.get('world') ?? params.get('seed') ?? 'voxel';
+const worldName = picked?.name ?? params.get('name') ?? worldId;
+if (shape) writeLast({ seed, form: shape.form, size: `${shape.sizeX}x${shape.sizeZ}`, id: worldId });
 /** Modus für eine neue Welt (?mode=creative); eine gespeicherte Welt behält ihren Modus. */
 const requestedMode = parseGameMode(params.get('mode'));
 const urlRd = Number(params.get('rd')) || 0;
@@ -94,7 +121,9 @@ game.input.onLockChange = syncOverlay;
 game.onUiChange = syncOverlay;
 $('play').addEventListener('click', play);
 const MODE_LABEL: Record<GameMode, string> = { survival: 'Überleben', creative: 'Kreativ' };
-const showWorldLabel = () => { $('curworld').textContent = `„${worldName}“ · ${MODE_LABEL[game.gameMode]}`; };
+/** false ohne IndexedDB: Das steht dauerhaft im Menü, der Hinweis beim Start ist längst weg (B16). */
+let keeps = true;
+const showWorldLabel = () => { $('curworld').textContent = `„${worldName}“ · ${MODE_LABEL[game.gameMode]}${keeps ? '' : ' · wird nicht gespeichert!'}`; };
 showWorldLabel();
 
 // Hintergrundmusik: M schaltet, der Schalter im Menü ebenso
@@ -143,10 +172,10 @@ function openWorld(target: WorldTarget, mode: GameMode = 'survival', size?: stri
   if (target.id === worldId) return play();
   const u = new URL(location.href);
   if (cubes) {
-    // Form und Größe stecken in der Welt-ID, bei einer neuen Welt kommen sie aus dem Menü
-    const known = shapeOfId(target.id);
-    u.searchParams.set('form', known?.form ?? formSelect!.value);
-    size = known?.size ?? size ?? sizeSelect.value;
+    // Form und Größe stecken in der Welt-ID
+    const known = shapeOfId(target.id)!;
+    u.searchParams.set('form', known.form);
+    size = known.size;
   }
   u.searchParams.set('world', target.id);
   u.searchParams.set('seed', target.seed);
@@ -175,7 +204,9 @@ const sizeSelect = $<HTMLSelectElement>('newsize');
 let formSelect: HTMLSelectElement | null = null;
 if (shape) {
   sizeSelect.innerHTML = SIZES.map((n) => `<option value="${n}x${n}">${n.toLocaleString('de')} Blöcke</option>`).join('');
-  sizeSelect.value = `${shape.sizeX}x${shape.sizeZ}`;
+  sizeSelect.value = `${DEFAULT_SIZE}x${DEFAULT_SIZE}`;
+  // Die Vorschläge beschreiben das Gelände der alten flachen Welten
+  for (const el of [$('seeds'), $('seeds').previousElementSibling as HTMLElement]) el.hidden = true;
   const label = document.createElement('label');
   label.className = 'set';
   label.append('Form ');
@@ -194,8 +225,10 @@ $('newworld').addEventListener('submit', (e) => {
   e.preventDefault();
   const seedValue = seedInput.value.trim().slice(0, 32) || randomSeed();
   const name = nameInput.value.trim().slice(0, 32) || seedValue;
-  // Eine Würfelwelt bekommt ihre ID erst aus Seed, Form und Größe
-  const id = cubes ? '' : makeWorldId(name);
+  // Jede neue Welt bekommt eine eigene ID, auch bei gleichem Seed (B14)
+  const id = cubes
+    ? cubeWorldId({ seed: BigInt(seedToNumber(seedValue)), ...parseShape(formSelect!.value, sizeSelect.value) }, makeWorldId(name))
+    : makeWorldId(name);
   openWorld({ id, seed: seedValue, name }, creativeInput.checked ? 'creative' : 'survival', sizeSelect.value);
 });
 
@@ -304,7 +337,8 @@ async function renderWorlds(store: SaveStore): Promise<void> {
     save.addEventListener('click', async () => {
       try {
         if (w.id === worldId) await game.save();
-        download(await exportWorld(store, w.id), `elmocraft-${w.id}.json`);
+        const text = cubes ? await exportCubeWorld(store as CubeSaves, w.id) : await exportWorld(store, w.id);
+        download(text, `elmocraft-${w.name.replace(/[^\p{L}\p{N}-]+/gu, '-')}.json`);
       } catch (e) {
         console.error('Export fehlgeschlagen', e);
         game.hud.notify('Export fehlgeschlagen');
@@ -312,18 +346,17 @@ async function renderWorlds(store: SaveStore): Promise<void> {
     });
     del.addEventListener('click', async () => {
       if (await isWorldOpen(w.id)) return game.hud.notify('Diese Welt ist in einem anderen Tab offen');
-      if (!confirm(`Welt "${w.id}" wirklich löschen? Das lässt sich nicht rückgängig machen.`)) return;
+      if (!confirm(`Welt "${w.name}" wirklich löschen? Das lässt sich nicht rückgängig machen.`)) return;
       try {
         await store.deleteWorld(w.id);
-        game.hud.notify(`Welt "${w.id}" gelöscht`);
+        game.hud.notify(`Welt "${w.name}" gelöscht`);
       } catch (e) {
         console.error('Löschen fehlgeschlagen', e);
         game.hud.notify('Löschen fehlgeschlagen');
       }
       await renderWorlds(store);
     });
-    // Würfelwelten lassen sich noch nicht exportieren
-    actions.append(open, ...(cubes ? [] : [save]), del);
+    actions.append(open, save, del);
     row.append(info, actions);
     box.append(row);
   }
@@ -335,17 +368,17 @@ otherWorlds.textContent = cubes ? 'Alte flache Welten' : 'Zurück zur Würfelwel
 otherWorlds.href = cubes ? '?alt=1' : location.pathname;
 
 // Speicherstand laden, bevor die Schleife startet: sonst entstehen Chunks ohne gespeicherte Änderungen
-const { store, persistent } = cubes
-  ? await CubeStore.open().then((s) => ({ store: s as SaveStore, persistent: true }))
-  : await createSaveStore();
-if (cubes) $('importworld').style.display = 'none';
+const { store, persistent } = cubeStore ?? await createSaveStore();
 const importFile = $<HTMLInputElement>('importfile');
 $('importworld').addEventListener('click', () => importFile.click());
 importFile.addEventListener('change', async () => {
   const file = importFile.files?.[0];
   if (!file) return;
   try {
-    const { name } = await importWorld(store, await file.text());
+    const text = await file.text();
+    const { name } = game.world instanceof CubeWorld
+      ? await importCubeWorld(store as CubeSaves, game.world.kern, text)
+      : await importWorld(store, text);
     game.hud.notify(`Welt "${name}" importiert`);
   } catch (e) {
     console.error('Import fehlgeschlagen', e);
@@ -358,22 +391,30 @@ importFile.addEventListener('change', async () => {
 if (await acquireWorldLock(worldId)) {
   // Aus dem Zurück-Cache wiederhergestellte Seiten haben die Sperre abgegeben: neu laden
   window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+  let failed: string | null = null;
   try {
     const meta = await game.enablePersistence(store, requestedMode, worldName);
     game.hud.notify(meta ? 'Spielstand geladen' : 'Neue Welt');
   } catch (e) {
     console.error('Spielstand konnte nicht geladen werden', e);
-    game.hud.notify('Spielstand konnte nicht geladen werden');
+    failed = `Spielstand konnte nicht geladen werden. ${e instanceof Error ? e.message : ''}`.trim();
   }
   // Erst nach dem Speichern beim Verlassen (in enablePersistence angemeldet) freigeben
   window.addEventListener('pagehide', releaseWorldLock);
+  keeps = persistent;
   showWorldLabel();
   if (!persistent) game.hud.notify('Kein dauerhafter Speicher: Fortschritt geht beim Neuladen verloren');
   await renderWorlds(store);
-  game.start();
+  // Ohne geladenen Stand wird nicht gespielt: Was entstünde, ginge verloren (B19)
+  if (failed) block(failed);
+  else game.start();
 } else {
-  blocked = true;
-  $('loading').textContent = 'Diese Welt ist in einem anderen Tab geöffnet. Schließe ihn und lade neu.';
-  $<HTMLButtonElement>('play').disabled = true;
+  block('Diese Welt ist in einem anderen Tab geöffnet. Schließe ihn und lade neu.');
   await renderWorlds(store);
+}
+
+function block(reason: string): void {
+  blocked = true;
+  $('loading').textContent = reason;
+  $<HTMLButtonElement>('play').disabled = true;
 }
