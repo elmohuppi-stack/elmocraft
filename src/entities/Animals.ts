@@ -1,6 +1,5 @@
 import { localX, localZ } from '../core/RenderOrigin';
 import { nearX, nearZ, deltaX, deltaZ, wrapX, wrapZ } from '../world/Torus';
-import { CHUNK_HEIGHT } from '../core/Config';
 import { BoxGeometry, Color, Group, Mesh, MeshLambertMaterial, Scene } from 'three';
 import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
@@ -134,7 +133,7 @@ export class Animal extends VoxelBody {
 
   update(dt: number, world: World): void {
     this.beginTick();
-    if (!world.isLoadedAt(this.pos[0], this.pos[2])) return;
+    if (!world.isLoadedAt(this.pos[0], this.pos[2], this.pos[1])) return;
     this.timer -= dt;
     let speed = 0;
     if (this.state === 'flee') {
@@ -214,12 +213,12 @@ export class Animals {
   }
 
   /** Ein Tick: spawnt, bewegt und entfernt Tiere. `viewDistance` in Chunks begrenzt den Spawnradius. */
-  update(dt: number, px: number, pz: number, viewDistance: number): void {
+  update(dt: number, px: number, pz: number, viewDistance: number, py?: number): void {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = SPAWN_EVERY;
       // Mehrere Versuche je Takt: die meisten Stellen sind kein passender Untergrund
-      for (let i = 0; i < SPAWN_TRIES && this.list.length < ANIMAL_CAP; i++) this.trySpawn(px, pz, viewDistance);
+      for (let i = 0; i < SPAWN_TRIES && this.list.length < ANIMAL_CAP; i++) this.trySpawn(px, pz, viewDistance, py);
     }
     for (const a of [...this.list]) {
       if (Math.hypot(deltaX(px, a.pos[0]), deltaZ(pz, a.pos[2])) > DESPAWN_DISTANCE) {
@@ -236,14 +235,15 @@ export class Animals {
   }
 
   /** Ein Spawnversuch: zufällige Stelle im Umkreis, nur auf einem Untergrund mit freiem Raum darüber. */
-  private trySpawn(px: number, pz: number, viewDistance: number): void {
+  private trySpawn(px: number, pz: number, viewDistance: number, py?: number): void {
     const maxR = viewDistance * 16 * 0.7;
     if (maxR <= SPAWN_MIN) return;
     const a = worldRandom.animals.next() * Math.PI * 2;
     const r = SPAWN_MIN + worldRandom.animals.next() * (maxR - SPAWN_MIN);
     const x = wrapX(Math.floor(px + Math.cos(a) * r)), z = wrapZ(Math.floor(pz + Math.sin(a) * r));
-    if (!this.world.isLoadedAt(x, z)) return;
-    for (let y = CHUNK_HEIGHT - 1; y > 0; y--) {
+    if (!this.world.isLoadedAt(x, z, py)) return;
+    const [low, high] = this.world.scanRange(x, z, py);
+    for (let y = high; y > low; y--) {
       const id = this.world.getBlock(x, y, z);
       if (id === BlockType.AIR) continue;
       if (!isAnimalGround(id)) return;

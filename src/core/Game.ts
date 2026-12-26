@@ -4,7 +4,9 @@ import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, Scene, SRGBCo
 import { BlockRegistry, dropKeys, TREE_WOOD } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { Hints } from '../gameplay/Hints';
-import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, CHUNK_SIZE, FAR2_BLOCKS, GENERATOR_VERSION } from './Config';
+import { AUTOSAVE_SECONDS, DEFAULT_VIEW_DISTANCE, FAR2_BLOCKS, GENERATOR_VERSION } from './Config';
+import type { Backend, Persistence, Terrain } from './Backend';
+import { columnBackend } from './ColumnBackend';
 import { parseGameMode, type GameMode } from './GameMode';
 import { playSfx } from '../audio/SoundFx';
 import { worldRandom } from './Random';
@@ -22,18 +24,14 @@ import { armorSlotOf, damageAfterArmor, protectionOf } from '../gameplay/Armor';
 import { ItemDrops } from '../entities/ItemDrops';
 import { BreakParticles } from '../entities/Particles';
 import { tileAverageColor } from '../blocks/TextureAtlas';
-import { WorldPersistence } from '../persistence/WorldPersistence';
 import type { LooseState, PlayerSave, SaveStore, WorldMeta } from '../persistence/SaveStore';
-import { WorkerPool } from '../meshing/WorkerPool';
 import { adjustFlySpeed, Player } from '../player/Player';
 import { HUD } from '../ui/HUD';
 import { ScreenController, type Pos } from '../ui/ScreenController';
-import { ChunkManager } from '../world/ChunkManager';
 import { createChunkMaterials } from '../world/ChunkMaterials';
 import { DayCycle } from '../world/DayCycle';
 import { tickBlockEntities, stationFor } from '../world/BlockEntities';
-import { TerrainGenerator, Biome } from '../world/TerrainGenerator';
-import { World } from '../world/World';
+import type { World } from '../world/World';
 import { attachStability, type Collapsed } from '../world/Stability';
 import { FallingBlocks } from '../entities/FallingBlocks';
 
@@ -48,13 +46,13 @@ export class Game {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(75, 1, 0.05, 1000);
-  readonly world = new World();
+  readonly world: World;
   readonly player = new Player();
   readonly input: InputManager;
   readonly inventory = new ItemContainer(INVENTORY_SIZE);
   readonly cursor: Cursor = { stack: null };
   readonly interaction: InteractionSystem;
-  readonly chunks: ChunkManager;
+  readonly chunks: Terrain;
   readonly hud = new HUD(HOTBAR_SIZE);
   readonly keyHelp = new KeyHelp();
   readonly screens: ScreenController;
@@ -80,12 +78,12 @@ export class Game {
   gameMode: GameMode = 'survival';
   /** Wird aufgerufen, wenn sich der Zustand von Bildschirm oder Maus-Sperre ändert (Overlay). */
   onUiChange: (() => void) | null = null;
-  private pool: WorkerPool;
   private materials = createChunkMaterials();
   private skyColor = new Color();
   private ambient = new AmbientLight(0xffffff, 0.5);
   private sun = new DirectionalLight(0xfff4e0, 1);
-  private viewDistanceBlocks = 0;
+  private backend: Backend;
+  private viewDistance = DEFAULT_VIEW_DISTANCE;
   private fallPeak = 0;
   private airborne = false;
   private spawned = false;
@@ -99,7 +97,8 @@ export class Game {
   private resumeTarget: [number, number] | null = null;
   /** Gespeicherte Stelle samt Höhe; null bei älteren Speicherständen. */
   private resumePos: [number, number, number] | null = null;
-  private persistence: WorldPersistence | null = null;
+  private persistence: Persistence | null = null;
+  private saveSoon: ReturnType<typeof setTimeout> | null = null;
   /** Bett, auf dem man nach dem Tod erscheint (null = am Spawnpunkt). */
   private bedSpawn: BedPos | null = null;
   /** Spielerstand, wie er beim letzten Speichern gesichert wurde (für den Autosave). */
@@ -109,17 +108,17 @@ export class Game {
    * `worldId` bezeichnet die gespeicherte Welt, `seed` bestimmt das Gelände (siehe D7).
    * Ältere Welten nutzen die Welt-ID als Seed.
    */
-  constructor(canvas: HTMLCanvasElement, readonly worldId: string, readonly seed: string, viewDistance = DEFAULT_VIEW_DISTANCE) {
+  constructor(canvas: HTMLCanvasElement, readonly worldId: string, readonly seed: string, viewDistance = DEFAULT_VIEW_DISTANCE, backend: Backend = columnBackend(seed)) {
+    this.backend = backend;
+    this.world = backend.world;
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.background = this.skyColor;
     this.scene.add(this.ambient, this.sun);
     this.input = new InputManager(canvas);
 
-    const workers = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
-    this.pool = new WorkerPool(workers);
     this.world.onLocked = () => this.hud.notify('Ein Bereich ist nicht lesbar und gesperrt. Dein Spielstand bleibt erhalten.');
-    this.chunks = new ChunkManager(this.world, this.scene, this.pool, this.materials, seed, viewDistance);
+    this.chunks = backend.terrain(this.scene, this.materials);
     this.setViewDistance(viewDistance);
     this.animals = new Animals(this.scene, this.world, (kind) => this.onAnimalKilled(kind));
     this.hostiles = new Hostiles(this.scene, this.world, {
@@ -161,8 +160,8 @@ export class Game {
       },
     });
 
-    this.spawnTarget = this.findLandNear();
-    this.player.pos = [this.spawnTarget[0] + 0.5, 90, this.spawnTarget[1] + 0.5];
+    this.spawnTarget = backend.findSpawn();
+    this.player.pos = [this.spawnTarget[0] + 0.5, backend.startY(...this.spawnTarget), this.spawnTarget[1] + 0.5];
     this.player.snap();
     this.fallPeak = this.player.pos[1];
 
@@ -177,7 +176,7 @@ export class Game {
    * `requested` ist der Modus für eine neue Welt; eine gespeicherte Welt behält ihren Modus.
    */
   async enablePersistence(store: SaveStore, requested: GameMode = 'survival', name = this.worldId): Promise<WorldMeta | null> {
-    const p = new WorldPersistence(this.world, store, this.worldId, GENERATOR_VERSION, { seed: this.seed, name });
+    const p = this.backend.persistence(store, this.worldId, { seed: this.seed, name });
     this.persistence = p;
     p.looseProvider = () => {
       // Was im Craftingraster oder am Mauszeiger hängt, liegt nach dem Neuladen beim Spieler
@@ -256,7 +255,7 @@ export class Game {
     if (pl) {
       this.resumeTarget = [Math.floor(pl.x), Math.floor(pl.z)];
       this.resumePos = pl.y === undefined ? null : [pl.x, pl.y, pl.z];
-      this.player.pos = [pl.x, pl.y ?? 90, pl.z];
+      this.player.pos = [pl.x, pl.y ?? this.backend.startY(pl.x, pl.z), pl.z];
       this.player.snap();
       this.player.yaw = pl.yaw;
       this.player.pitch = pl.pitch;
@@ -283,9 +282,18 @@ export class Game {
     this.drops.restore(loose.drops);
   }
 
+  /** Kurz nach der letzten Änderung speichern, ohne auf den nächsten Autosave zu warten. */
+  saveShortly(): void {
+    if (this.saveSoon) return;
+    this.saveSoon = setTimeout(() => {
+      this.saveSoon = null;
+      void this.save();
+    }, 500);
+  }
+
   setViewDistance(r: number) {
-    this.chunks.viewDistance = r;
-    this.viewDistanceBlocks = r * CHUNK_SIZE;
+    this.viewDistance = r;
+    this.chunks.setViewDistance(r);
     this.camera.far = FAR2_BLOCKS + 200;
     this.camera.updateProjectionMatrix();
   }
@@ -413,27 +421,13 @@ export class Game {
           for (let dx = -r; dx <= r; dx++) {
             if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
             const x = sx + dx, z = sz + dz;
-            if (!this.world.isLoadedAt(x, z)) return false;
+            if (!this.world.isLoadedAt(x, z, p.pos[1])) return false;
             if (p.spawnAt(this.world, x, z, strict)) return true;
           }
         }
       }
     }
     return false;
-  }
-
-  /** Spiralförmig nach einem Landpunkt (Gras/Sand über Meer) suchen. */
-  private findLandNear(): [number, number] {
-    const t = new TerrainGenerator(this.seed);
-    for (let r = 0; r < 400; r += 6) {
-      for (let a = 0; a < Math.max(1, r / 3); a++) {
-        const ang = (a / Math.max(1, r / 3)) * Math.PI * 2;
-        const x = Math.round(Math.cos(ang) * r), z = Math.round(Math.sin(ang) * r);
-        const c = t.columnInfo(x, z);
-        if (c.height >= 45 && c.height < 70 && c.biome !== Biome.MOUNTAINS) return [x, z];
-      }
-    }
-    return [0, 0];
   }
 
   private resize() {
@@ -452,10 +446,11 @@ export class Game {
   private applyAtmosphere() {
     const [r, g, b] = this.day.skyColor;
     this.skyColor.setRGB(r, g, b, SRGBColorSpace);
-    const near = this.viewDistanceBlocks * 0.55, far = FAR2_BLOCKS * 0.95;
+    const [near, far] = this.chunks.fog();
+    this.skyColor.multiplyScalar(this.chunks.dim(this.player.pos[1]));
     const fogColor: [number, number, number] = [this.skyColor.r, this.skyColor.g, this.skyColor.b];
     this.materials.setFog(fogColor, near, far);
-    this.chunks.far.setFog(fogColor, near, far);
+    this.chunks.setFog(fogColor, near, far);
     this.materials.setDaylight(this.day.skyLightFactor);
     const daylight = this.day.daylight;
     this.ambient.intensity = 0.25 + 0.55 * daylight;
@@ -497,7 +492,7 @@ export class Game {
     // Ohne Bett wie beim Spielstart: Spieler über den Spawnpunkt setzen und die Spawn-Suche
     // erneut laufen lassen. Sie setzt ihn auf den Boden. Hier direkt auf Höhe 90 zu stehen
     // würde den Spieler aus der Luft fallen lassen und sofort wieder töten.
-    this.player.pos = [this.spawnTarget[0] + 0.5, 90, this.spawnTarget[1] + 0.5];
+    this.player.pos = [this.spawnTarget[0] + 0.5, this.backend.startY(...this.spawnTarget), this.spawnTarget[1] + 0.5];
     this.player.snap();
     this.player.vel = [0, 0, 0];
     this.fallPeak = this.player.pos[1];
@@ -520,9 +515,9 @@ export class Game {
       if (this.survival.hunger < 8) this.hints.show('hunger');
       this.trackFall();
       this.falling.update(TICK_S);
-      this.animals.update(TICK_S, this.player.pos[0], this.player.pos[2], this.chunks.viewDistance);
+      this.animals.update(TICK_S, this.player.pos[0], this.player.pos[2], this.viewDistance, this.player.pos[1]);
       this.drops.update(TICK_S, this.player.pos[0], this.player.pos[1], this.player.pos[2], this.inventory);
-      this.hostiles.update(TICK_S, this.player.pos[0], this.player.pos[1], this.player.pos[2], this.chunks.viewDistance, this.day.daylight, this.gameMode === 'survival' && !this.peaceful);
+      this.hostiles.update(TICK_S, this.player.pos[0], this.player.pos[1], this.player.pos[2], this.viewDistance, this.day.daylight, this.gameMode === 'survival' && !this.peaceful);
       if (this.survival.dead) this.respawn();
     }
     tickBlockEntities(this.world, TICK_S);
@@ -535,10 +530,9 @@ export class Game {
     const inp = this.input, p = this.player;
 
     // Spawn erst, wenn der Boden unter dem Spieler geladen ist
-    this.chunks.update(p.pos[0], p.pos[2]);
+    this.chunks.update(p.pos[0], p.pos[1], p.pos[2]);
     const [sx, sz] = this.resumeTarget ?? this.spawnTarget;
-    if (!this.spawned && this.world.isLoadedAt(sx, sz)
-        && this.world.getChunk(Math.floor(sx / 16), Math.floor(sz / 16))!.opaque) {
+    if (!this.spawned && this.chunks.readyAt(sx, p.pos[1], sz)) {
       const resumed = this.resumePos !== null && p.resumeAt(this.world, ...this.resumePos);
       this.resumePos = null;
       if (resumed || this.findSpawnSpot(p, sx, sz)) {
@@ -621,7 +615,7 @@ export class Game {
       const mem = (performance as any).memory?.usedJSHeapSize;
       return [
         `XYZ ${p.pos.map((v) => v.toFixed(1)).join(' / ')}${p.flying ? `  [FLUG × ${p.flySpeed.toFixed(2)}]` : ''}`,
-        `Chunks geladen ${this.world.chunks.size} · Meshes ${s.meshed} · gen ${s.generating} · mesh ${s.meshing} · Warteschl. ${s.queued}`,
+        `Chunks · Meshes ${s.meshed} · gen ${s.generating} · mesh ${s.meshing} · Warteschl. ${s.queued}`,
         `Draw Calls ${i.render.calls} · Dreiecke ${i.render.triangles} · Geometrien ${i.memory.geometries}`,
         mem ? `JS-Heap ${(mem / 1048576).toFixed(0)} MB` : '',
         `Tageszeit ${this.day.label} · Tiere ${this.animals.list.length} · Gegner ${this.hostiles.list.length}`,

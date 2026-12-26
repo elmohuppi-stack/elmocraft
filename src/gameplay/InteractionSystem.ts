@@ -10,7 +10,6 @@ import type { Hostiles } from '../entities/Hostiles';
 import type { ItemContainer } from '../inventory/ItemContainer';
 import { attackDamage, foodPoints, hasItem, item, makeStack, type ItemStack, type ToolProps } from '../items/Items';
 import type { Player } from '../player/Player';
-import { CHUNK_HEIGHT } from '../core/Config';
 import { entityKindFor, stationFor } from '../world/BlockEntities';
 import type { World } from '../world/World';
 import { hitsBlockShape, raycast, type RayHit } from './Raycast';
@@ -286,7 +285,7 @@ export class InteractionSystem {
       ? [[bx, by, bz, DOOR_BLOCK, doorBits], [bx, by + 1, bz, DOOR_BLOCK, doorBits | DOOR_BIT_TOP]]
       : [[bx, by, bz, base, base === STAIR_BLOCK ? stairStateFor(this.player.yaw) : 0]];
     for (const [cx, cy, cz, id] of cells) {
-      if (cy < 0 || cy >= CHUNK_HEIGHT || this.world.isLocked(cx, cz)) return;
+      if (cy < this.world.minY || cy >= this.world.maxY || this.world.isLocked(cx, cz)) return;
       const existing = this.world.getBlock(cx, cy, cz);
       if (existing !== BlockType.AIR && existing !== BlockType.WATER) return;
       if (this.player.intersectsBlock(cx, cy, cz) && IS_SOLID[id]) return;

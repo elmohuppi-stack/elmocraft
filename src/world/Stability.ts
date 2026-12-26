@@ -1,8 +1,6 @@
 import { IS_SOLID } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
-import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import type { World } from './World';
-import { chunkKey } from './World';
 
 /**
  * Statik (F18), Modell „Reichweite“ (siehe docs/DECISIONS.md).
@@ -74,20 +72,6 @@ export interface Structure {
   isPlaced(x: number, y: number, z: number): boolean;
 }
 
-/** Die Säulenwelt: endet bei 0 und CHUNK_HEIGHT. Gesperrte Chunks gelten wie ungeladene als Anker. */
-function columns(w: World): Structure {
-  return {
-    isKnown: (x, y, z) => {
-      // Außerhalb der Welthöhe liegt Luft, die weder trägt noch fällt
-      if (y < 0 || y >= CHUNK_HEIGHT) return true;
-      const c = w.chunks.get(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
-      return !!c && !!c.blocks && !c.locked;
-    },
-    getBlock: (x, y, z) => w.getBlock(x, y, z),
-    isPlaced: (x, y, z) => w.isPlaced(x, y, z),
-  };
-}
-
 /** Gebauter, tragender Block: Teil einer Gruppe, die geprüft wird. */
 function isBuilt(w: Structure, x: number, y: number, z: number): boolean {
   return w.isKnown(x, y, z) && isStructural(w.getBlock(x, y, z)) && w.isPlaced(x, y, z);
@@ -104,7 +88,7 @@ function isAnchor(w: Structure, x: number, y: number, z: number): boolean {
  * Leer bedeutet: alles hält, oder die Gruppe ist größer als STABILITY_LIMIT.
  */
 export function analyzeStructure(w: World, starts: Pos[]): Collapsed[] {
-  return analyze(columns(w), starts);
+  return analyze(w, starts);
 }
 
 /** Wie `analyzeStructure`, für jede Welt. */
