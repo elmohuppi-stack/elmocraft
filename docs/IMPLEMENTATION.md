@@ -194,7 +194,19 @@ Seit dem 26.12. ist sie die Welt des Spiels; die Säulenwelt läuft noch mit `?a
   | 1° | 16 | 250 000 | 16,8 / 33 · 11,7 |
   | ½° | 61 | 565 000 | 33,3 / 67 · 18,3 |
 - Überblenden (`cubes/fade.ts`): Wechselt ein Stück der Ferne die Stufe, oder kommen und gehen volle Würfel, werden alt und neu 0,5 s lang beide gezeichnet, jedes in einem Teil der Bildpunkte, die sich genau ergänzen. Änderungen am selben Würfel sind sofort da. Altes geht erst, wenn sein Ersatz ganz berechnet ist: Grobe Stücke und entladene volle Würfel halten so lange den Platz (`e2e/wuerfel-ferne.e2e.ts`). Gemessen am 26.12. (Sichtweite 6, 60 Hz, Fliegen): Rechenzeit je Bild rund 0,5 ms höher, Bildzeit unverändert.
-- Versuch 45°-Ferne (Taste V, `kern/src/terrain/slopes.rs`): Marching Cubes nur mit voll oder leer über dieselben Zellen, ebene Flächen zusammengefasst, Wasser bleibt eben. Stufen: Klötze (Standard), 45° ab 8er-Zellen, 45° überall. Gemessen am 26.12. (1280 × 800, Höhe 190): Umbau 6 bis 9 s; 143 000, 173 000 und 206 000 Dreiecke; Median 16,7 ms in allen drei, p95 bei „45° überall“ einmal 33 ms. Die Wahl wird nicht gespeichert.
+- Versuch drei Formen (Taste V oder `?form=0…2`): nur Klötze (Standard), Klötze und ab 4er-Zellen freie Polygone, nur freie Polygone. Nah bleiben in allen Formen die vollen Würfel (A2). Die Polygone (`kern/src/terrain/surface.rs`, Surface Nets über die Zellmitten) folgen der wahren Geländehöhe samt Überhängen und Inseln; Baumkronen werden in den feinen Stufen zu Buckeln, gröber nur zur Farbe des Bodens. Feinheit mit Taste B oder `?fein=0…2`: 2° (Standard), 1°, ½°. Gemessen am 26.12. (Sichtweite 6, 60 Hz, je ein ungestörter Lauf):
+
+  | Form, Feinheit | Aufbau s | Dreiecke | Fliegen p95 / Max ms · Rechenzeit |
+  | --- | --- | --- | --- |
+  | Klötze, 2° | 8 | 162 000 | 16,7 / 17 · 6,9 |
+  | Klötze, 1° | 15 | 254 000 | 16,7 / 17 · 8,2 |
+  | Klötze, ½° | 67 | 571 000 | 33,3 / 50 · 17,3 |
+  | gemischt, 2° | 8 | 275 000 | 33,3 / 50 · 8,7 |
+  | gemischt, 1° | 24 | 496 000 | 16,8 / 17 · 8,5 |
+  | gemischt, ½° | 72 | 1 100 000 | 33,4 / 67 · 19,5 |
+  | Polygone, 2° | 8 | 282 000 | 33,3 / 67 · 9,8 |
+  | Polygone, 1° | 23 | 553 000 | 16,8 / 33 · 8,5 |
+  | Polygone, ½° | 77 | 1 503 000 | 49,9 / 67 · 20,6 |
 - **Grenzen:** Höhlen fehlen in der Ferne, ebenso Bauteile, die weniger als ein Viertel einer Zelle füllen. An der Grenze zum vollen Bereich ist im Wasser ein hellerer Rand zu sehen.
 
 ## Speicherung (`persistence/`)
