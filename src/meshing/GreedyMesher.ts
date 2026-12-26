@@ -169,6 +169,36 @@ function addBoxBlocks(b: Builder, p: Uint16Array, pl: Uint8Array, ps: Uint8Array
   }
 }
 
+export interface BoxCell { x: number; y: number; z: number; id: number; state: number; light: number }
+
+/** Nur die Teilkästen der genannten Zellen (für die Würfelwelt, deren Flächen sonst im Kern entstehen). */
+export function boxMesh(cells: BoxCell[]): MeshArrays | null {
+  const b = new Builder();
+  for (const c of cells) {
+    const layer = [FACE_LAYER[c.id * 3], FACE_LAYER[c.id * 3 + 1], FACE_LAYER[c.id * 3 + 2]];
+    for (const box of boxesFor(c.id, c.state) ?? []) addBox(b, c.x, c.y, c.z, box, layer, c.light);
+  }
+  return b.finish();
+}
+
+export function joinArrays(a: MeshArrays | null, b: MeshArrays | null): MeshArrays | null {
+  if (!a || !b) return a ?? b;
+  const join = (x: Float32Array, y: Float32Array) => {
+    const out = new Float32Array(x.length + y.length);
+    out.set(x);
+    out.set(y, x.length);
+    return out;
+  };
+  const index = new Uint32Array(a.index.length + b.index.length);
+  index.set(a.index);
+  const offset = a.position.length / 3;
+  b.index.forEach((v, i) => { index[a.index.length + i] = v + offset; });
+  return {
+    position: join(a.position, b.position), uv: join(a.uv, b.uv), layer: join(a.layer, b.layer),
+    shade: join(a.shade, b.shade), light: join(a.light, b.light), index,
+  };
+}
+
 /** Corner-Reihenfolge je Fläche, mit der äußeren Normale. Koordinaten in 0..1 der Box. */
 const BOX_FACES: { n: [number, number, number]; corners: [number, number, number][]; face: 'top' | 'bottom' | 'side' }[] = [
   { n: [1, 0, 0], corners: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], face: 'side' },

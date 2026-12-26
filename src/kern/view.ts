@@ -2,7 +2,7 @@
  * Licht und Flächen eines Würfels aus dem Rust-Kern (kern/src/view.rs). Läuft im Worker.
  */
 import { BLOCK_COUNT, CROSS_LAYER, FACE_LAYER, IS_BOXED, IS_CROSS, IS_OPAQUE, LIGHT_EMIT } from '../blocks/BlockRegistry';
-import type { ChunkMeshData, MeshArrays } from '../meshing/GreedyMesher';
+import { boxMesh, joinArrays, type BoxCell, type ChunkMeshData, type MeshArrays } from '../meshing/GreedyMesher';
 
 interface ViewExports {
   memory: WebAssembly.Memory;
@@ -36,9 +36,9 @@ export function floorOf(cells: Uint32Array): Uint8Array {
 function blockTable(): Uint8Array {
   const t = new Uint8Array(BLOCK_COUNT * 5);
   for (let id = 0; id < BLOCK_COUNT; id++) {
-    // Gekreuzte Flächen nur ohne eigene Teilboxen: Fackel ja, Lagerfeuer noch nicht
-    const cross = IS_CROSS[id] && !IS_BOXED[id];
-    t[id * 5] = (IS_OPAQUE[id] ? 1 : 0) | (IS_CROSS[id] || IS_BOXED[id] ? 2 : 0) | (cross ? 4 : 0);
+    // Das Lagerfeuer ist beides: Teilkästen und gekreuzte Flammen
+    const cross = IS_CROSS[id];
+    t[id * 5] = (IS_OPAQUE[id] ? 1 : 0) | (cross || IS_BOXED[id] ? 2 : 0) | (cross ? 4 : 0) | (IS_BOXED[id] ? 8 : 0);
     t[id * 5 + 1] = LIGHT_EMIT[id];
     for (let f = 0; f < 3; f++) t[id * 5 + 2 + f] = cross ? CROSS_LAYER[id] : FACE_LAYER[id * 3 + f];
   }
@@ -88,6 +88,19 @@ function toArrays(quads: Uint8Array): MeshArrays | null {
   return { position, uv, layer, shade, light, index };
 }
 
+/** Hängt die Teilkästen (Treppe, Tür, Lagerfeuer), die der Kern nur als Stellen meldet, an die Flächen an. */
+function withBoxes(quads: Uint8Array): MeshArrays | null {
+  const plain: number[] = [], boxed: BoxCell[] = [];
+  for (let q = 0; q < quads.length; q += 8) {
+    if (quads[q] !== 7) plain.push(q);
+    else boxed.push({ x: quads[q + 1], y: quads[q + 2], z: quads[q + 3], state: quads[q + 4], id: quads[q + 5], light: quads[q + 7] });
+  }
+  if (!boxed.length) return toArrays(quads);
+  const faces = new Uint8Array(plain.length * 8);
+  plain.forEach((q, i) => faces.set(quads.subarray(q, q + 8), i * 8));
+  return joinArrays(toArrays(faces), boxMesh(boxed));
+}
+
 export async function instantiateView(bytes: BufferSource): Promise<(around: Surroundings) => ChunkMeshData> {
   const { instance } = await WebAssembly.instantiate(bytes, {});
   const k = instance.exports as unknown as ViewExports;
@@ -116,7 +129,7 @@ export async function instantiateView(bytes: BufferSource): Promise<(around: Sur
     const head = new DataView(data.buffer);
     const opaque = head.getUint32(0, true), transparent = head.getUint32(4, true);
     return {
-      opaque: toArrays(data.subarray(8, 8 + opaque * 8)),
+      opaque: withBoxes(data.subarray(8, 8 + opaque * 8)),
       transparent: toArrays(data.subarray(8 + opaque * 8, 8 + (opaque + transparent) * 8)),
     };
   };

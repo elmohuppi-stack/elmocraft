@@ -180,7 +180,8 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - Speichern (`store.ts`, `save.ts`): eigene IndexedDB `voxel-cubes`, je Welt die Metadaten wie beim Spiel und die veränderten Würfel im Format 2, in einer Transaktion, kurz nach jeder Änderung. Eine Welt ist durch Seed, Form und Größe bestimmt. **Grenze:** Gespeichert sind ganze Würfel; ändert sich der Geländeerzeuger, passen sie an ihren Rändern nicht mehr zur Umgebung (jeder trägt dafür die Stufe `generator`). Kein Export.
 - `kern/src/terrain.rs` (Rust): Kontinente, Gebirge mit Überhängen, Meer (Höhe 64), Höhlen und Gänge ohne untere Grenze, schwebende Inseln um 336, Bäume, Erze. Keine Flüsse und noch nicht das Klima der Karte. Die Landschaftsebene wird je Würfelsäule zwischengespeichert, das räumliche Rauschen alle 8 (waagrecht) und 4 (senkrecht) Blöcke berechnet und dazwischen gemittelt. Gemessen am 26.12.: im Mittel 2,5 ms je Würfel.
 - `kern/src/world.rs` und `form.ts`: Form (Torus, Kleinsche Flasche, projektive Ebene) und Größe (Vielfaches von 4096, Standard 2²²). Gitterpunkte des Rauschens, die dieselbe Stelle sind, bekommen denselben, mitgespiegelten Gradienten. Würfel jenseits eines Randes sind gespiegelte Würfel des Grundrechtecks, Änderungen gelten für alle Abbilder. Die Spielerposition wird nie umgebrochen. Wahl oben rechts oder per `?form=klein&size=8192`. Die Regeln des Torus in „Weltgenerierung“ und das heutige Spiel sind davon unberührt.
-- **Es fehlt:** Türen, Stufen, Treppen und Bett werden noch nicht gezeichnet; keine Fernsicht.
+- Treppen, Türen und Lagerfeuer meldet der Kern nur als Stelle mit Zustand und Licht; die Flächen baut `boxMesh` aus denselben Teilkästen wie im Säulen-Spiel. In gespiegelten Würfeln drehen sich Treppen mit, offene Türen nicht.
+- **Es fehlt:** keine Fernsicht.
 
 ## Speicherung (`persistence/`)
 

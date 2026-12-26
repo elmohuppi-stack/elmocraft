@@ -2,6 +2,7 @@
  * Form und Größe einer Würfelwelt. Die Darstellung läuft über jeden Rand einfach weiter; dahinter liegt
  * wieder die Welt, je nach Form gespiegelt (siehe kern/src/world.rs, dort steht dieselbe Regel).
  */
+import { BlockType } from '../blocks/BlockTypes';
 import { CUBE_SIZE, cubeIndex } from '../kern/cube';
 
 export const FORMS = [
@@ -49,12 +50,22 @@ export function canonical(form: FormId, x: number, z: number, nx: number, nz: nu
   return { x: mirrorX ? nx - 1 - rx : rx, z: mirrorZ ? nz - 1 - rz : rz, mirrorX, mirrorZ };
 }
 
+/**
+ * Ein Zellwert, gespiegelt: Treppen (0 Norden, 1 Osten, 2 Süden, 3 Westen im Zustandsbyte) drehen sich mit.
+ * Offene Türen bleiben, wie sie sind: eine gespiegelte Angel gibt es nicht.
+ */
+export function mirrorValue(value: number, mirrorX: boolean, mirrorZ: boolean): number {
+  if ((value & 0xffff) !== BlockType.STAIRS_N) return value;
+  const eastWest = (value >>> 16) & 1;
+  return (eastWest ? mirrorX : mirrorZ) ? (value ^ (2 << 16)) >>> 0 : value;
+}
+
 /** Die Zellen eines Würfels gespiegelt; zweimal angewandt ergibt wieder das Original. */
 export function mirrorCells(cells: Uint32Array, mirrorX: boolean, mirrorZ: boolean): Uint32Array {
   if (!mirrorX && !mirrorZ) return cells;
   const out = new Uint32Array(cells.length), last = CUBE_SIZE - 1;
   for (let y = 0; y < CUBE_SIZE; y++) for (let z = 0; z < CUBE_SIZE; z++) for (let x = 0; x < CUBE_SIZE; x++) {
-    out[cubeIndex(x, y, z)] = cells[cubeIndex(mirrorX ? last - x : x, y, mirrorZ ? last - z : z)];
+    out[cubeIndex(x, y, z)] = mirrorValue(cells[cubeIndex(mirrorX ? last - x : x, y, mirrorZ ? last - z : z)], mirrorX, mirrorZ);
   }
   return out;
 }

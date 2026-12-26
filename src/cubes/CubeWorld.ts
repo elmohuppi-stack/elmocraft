@@ -19,7 +19,7 @@ import { createEntity, type BlockEntity, type EntityKind } from '../world/BlockE
 import { packLight } from '../world/Lighting';
 import { World } from '../world/World';
 import { affectedBy } from './edit';
-import { canonical, formNumber, mirrorCells, type WorldShape } from './form';
+import { canonical, formNumber, mirrorCells, mirrorValue, type WorldShape } from './form';
 import { pack, type Packed } from './pack';
 import { fromSaved, toSaved, type EditedCube } from './save';
 import type { CubeRequest } from './worker';
@@ -45,6 +45,7 @@ interface Entry {
 }
 
 type Reply = { id: number; cube: Packed; mesh: ChunkMeshData };
+type Writable = { key: string; cell: number; cube: EditedCube; mirrorX: boolean; mirrorZ: boolean };
 
 const keyOf = (cx: number, cy: number, cz: number) => `${cx},${cy},${cz}`;
 const mod = (v: number) => ((v % S) + S) % S;
@@ -170,7 +171,7 @@ export class CubeWorld extends World {
   private locateCell(x: number, y: number, z: number) {
     const h = this.home(Math.floor(x / S), Math.floor(y / S), Math.floor(z / S));
     const lx = mod(x), lz = mod(z);
-    return { key: h.key, cell: cubeIndex(h.mirrorX ? S - 1 - lx : lx, mod(y), h.mirrorZ ? S - 1 - lz : lz) };
+    return { key: h.key, cell: cubeIndex(h.mirrorX ? S - 1 - lx : lx, mod(y), h.mirrorZ ? S - 1 - lz : lz), mirrorX: h.mirrorX, mirrorZ: h.mirrorZ };
   }
 
   private entryAt(x: number, y: number, z: number): Entry | undefined {
@@ -191,7 +192,7 @@ export class CubeWorld extends World {
   private value(x: number, y: number, z: number): number {
     const at = this.locateCell(x, y, z);
     const changed = this.editedCube(at.key);
-    if (changed) return changed.cells[at.cell];
+    if (changed) return mirrorValue(changed.cells[at.cell], at.mirrorX, at.mirrorZ);
     const cube = this.entryAt(x, y, z)?.cube;
     return cube ? this.cellsOf(cube)[cubeIndex(mod(x), mod(y), mod(z))] : 0;
   }
@@ -227,7 +228,7 @@ export class CubeWorld extends World {
     return [h - 20, h + 40];
   }
 
-  private writable(x: number, y: number, z: number): { key: string; cell: number; cube: EditedCube } | null {
+  private writable(x: number, y: number, z: number): Writable | null {
     if (!this.isKnown(x, y, z)) return null;
     const at = this.locateCell(x, y, z);
     let cube = this.editedCube(at.key);
@@ -240,10 +241,11 @@ export class CubeWorld extends World {
     return { ...at, cube };
   }
 
-  private change(at: { key: string; cell: number; cube: EditedCube }, value: number): void {
+  /** `value` so, wie er an der angefragten Stelle aussehen soll. */
+  private change(at: Writable, value: number): void {
     const { key, cell, cube } = at;
     this.edited.set(key, cube);
-    cube.cells[cell] = value >>> 0;
+    cube.cells[cell] = mirrorValue(value >>> 0, at.mirrorX, at.mirrorZ);
     let cells = this.stale.get(key);
     if (!cells) this.stale.set(key, (cells = new Set()));
     cells.add(cell);
