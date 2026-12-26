@@ -39,6 +39,8 @@ export interface Persistence {
 
 export interface Backend {
   world: World;
+  /** Sehr weite Sicht in Blöcken (Versuch mit hohen Bergen); dann rechnet der Renderer die Tiefe im Logarithmus. */
+  sight?: number;
   terrain(scene: Scene, materials: ChunkMaterials): Terrain;
   /** Spalte, an der eine neue Welt beginnt. */
   findSpawn(): [x: number, z: number];

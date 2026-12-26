@@ -15,6 +15,15 @@ pub const VERSION: u32 = 1;
 pub const SEA: i64 = 64;
 /** Ab dieser Höhe ist nur noch Luft. */
 pub const SKY_TOP: i64 = 416;
+/** Dasselbe im Versuch mit hohen Bergen. */
+pub const TALL_SKY_TOP: i64 = 3840;
+/** Oberkante der schwebenden Inseln, normal und über den hohen Bergen. */
+const ISLES: i64 = 336;
+const TALL_ISLES: i64 = 2200;
+
+pub fn sky_top(w: &World) -> i64 {
+    if w.tall { TALL_SKY_TOP } else { SKY_TOP }
+}
 
 const AIR: u32 = 0;
 const GRASS: u32 = 1;
@@ -72,7 +81,25 @@ pub fn column(w: &World, x: i64, z: i64) -> Column {
     let continent = sum(&[2048, 1024, 512, 256, 128], 10) + 0.12;
     let mountain = smoothstep(0.05, 0.45, w.noise2(x, z, 1024, 20) + 0.4 * w.noise2(x, z, 256, 21)) * smoothstep(0.0, 0.2, continent);
     let ridge = (1.0 - (sum(&[256, 128, 64], 30) * 1.3).abs()).max(0.0);
-    let height = 66.0 + continent * 50.0 + sum(&[64, 32, 16], 40) * 7.0 + mountain * ridge * ridge * 130.0;
+    let mut height = 66.0 + continent * 50.0 + sum(&[64, 32, 16], 40) * 7.0 + mountain * ridge * ridge * 130.0;
+    let mut mountain = mountain;
+    if w.tall {
+        // Die kleinen Grate der normalen Welt wären auf den großen Bergen zu steil
+        height -= mountain * ridge * ridge * 90.0;
+        let land = smoothstep(0.0, 0.25, continent);
+        let crest = |cells: &[i64], salt: u64| (1.0 - (sum(cells, salt) * 1.3).abs()).max(0.0);
+        // Häufige Berge von einigen hundert Metern
+        let hills = smoothstep(-0.2, 0.5, w.noise2(x, z, 8192, 90) + 0.4 * w.noise2(x, z, 2048, 91));
+        let low = crest(&[4096, 2048, 1024], 92);
+        // Seltene Gebirge, in denen die höchsten Gipfel stehen
+        // Breiter als die Welt darf kein Rauschen sein, sonst gäbe es am Rand eine Kante
+        let wide = |cell: i64| cell.min(w.lx.min(w.lz));
+        let range = smoothstep(-0.05, 0.7, w.noise2(x, z, wide(32768), 95) + 0.45 * w.noise2(x, z, wide(16384), 96));
+        // Breit genug, dass 3000 m als Berg dastehen und nicht als Wand
+        let high = crest(&[wide(16384), wide(8192), 4096, 2048], 97);
+        height += land * (hills * low * low * 800.0 + range * range * high * high * 2800.0);
+        mountain = mountain.max(land * smoothstep(0.1, 0.5, range.max(hills * low)));
+    }
     Column {
         height,
         mountain,
@@ -196,19 +223,19 @@ fn island(w: &World, x: i64, z: i64) -> Option<(i64, i64)> {
     if mass <= 0.0 {
         return None;
     }
-    let top = 336 + (w.noise2(x, z, 128, 82) * 24.0 + w.noise2(x, z, 32, 83) * 5.0).floor() as i64;
+    let top = if w.tall { TALL_ISLES } else { ISLES } + (w.noise2(x, z, 128, 82) * 24.0 + w.noise2(x, z, 32, 83) * 5.0).floor() as i64;
     let under = mass * 90.0 * (1.0 + 0.4 * w.noise2(x, z, 16, 84));
     Some((top - 2 - under.floor() as i64, top))
 }
 
 /** Oberste Gesteins- und Erdschicht nach Klima und Höhe. `depth` 1 = liegt frei. */
-fn soil(c: &Column, y: i64, depth: u32) -> u32 {
+fn soil(c: &Column, y: i64, depth: u32, tall: bool) -> u32 {
     let desert = c.temperature > 0.25 && c.moisture < -0.05;
     let cold = c.temperature < -0.35;
-    if y > 150 + (c.temperature * 30.0) as i64 {
+    if y > if tall { 1100 + (c.temperature * 500.0) as i64 } else { 150 + (c.temperature * 30.0) as i64 } {
         return if depth == 1 { SNOW } else { STONE };
     }
-    if c.mountain > 0.5 && y > 105 {
+    if c.mountain > 0.5 && y > if tall { 420 } else { 105 } {
         return STONE;
     }
     if y < SEA - 4 {
@@ -235,7 +262,7 @@ fn ore(w: &World, x: i64, y: i64, z: i64) -> u32 {
 fn canonical_cube(w: &World, cx: i64, cy: i64, cz: i64) -> Vec<u32> {
     let mut cells = vec![AIR; (N * N * N) as usize];
     let low = cy * N;
-    if low >= SKY_TOP {
+    if low >= sky_top(w) {
         return cells;
     }
     let plane = plane(w, cx, cz);
@@ -267,7 +294,7 @@ fn canonical_cube(w: &World, cx: i64, cy: i64, cz: i64) -> Vec<u32> {
                     // Wasser nur, wo über dem Gelände frei ist, nicht in den Höhlen
                     Ground::Open => if y <= SEA && c.height < (SEA + 40) as f64 { WATER } else { AIR },
                     Ground::Rock if floating => match depth { 1 => GRASS, 2..=4 => DIRT, _ => STONE },
-                    Ground::Rock if depth <= 4 && (y as f64) > c.height - 8.0 - 34.0 * c.mountain => soil(&c, y, depth),
+                    Ground::Rock if depth <= 4 && (y as f64) > c.height - 8.0 - 34.0 * c.mountain => soil(&c, y, depth, w.tall),
                     Ground::Rock => ore(w, wx, y, wz),
                 };
                 cells[set(x, y - low, z)] = value;
@@ -279,7 +306,8 @@ fn canonical_cube(w: &World, cx: i64, cy: i64, cz: i64) -> Vec<u32> {
 }
 
 fn trees(w: &World, cx: i64, low: i64, cz: i64, field: &Field, cells: &mut [u32]) {
-    if low > 200 || low + N < SEA {
+    let tree_line = if w.tall { 380 } else { 140 };
+    if low > tree_line + 60 || low + N < SEA {
         return;
     }
     for z in -2..N + 2 {
@@ -293,7 +321,7 @@ fn trees(w: &World, cx: i64, low: i64, cz: i64, field: &Field, cells: &mut [u32]
             let c = column(w, wx, wz);
             let desert = c.temperature > 0.25 && c.moisture < -0.05;
             let dense = c.moisture > 0.15;
-            if c.mountain > 0.3 || c.height < (SEA + 3) as f64 || (!dense && !desert && roll % 7 != 0) {
+            if (c.mountain > 0.3 && !w.tall) || c.height < (SEA + 3) as f64 || (!dense && !desert && roll % 7 != 0) {
                 continue;
             }
             // Der Boden muss in dem Höhenbereich liegen, den die Stützstellen abdecken
@@ -301,7 +329,7 @@ fn trees(w: &World, cx: i64, low: i64, cz: i64, field: &Field, cells: &mut [u32]
                 .rev()
                 .find(|&y| ground(&c, field.at(x, y, z), y) == Ground::Rock && ground(&c, field.at(x, y + 1, z), y + 1) == Ground::Open);
             let Some(base) = base else { continue };
-            if base <= SEA + 1 || base > 140 {
+            if base <= SEA + 1 || base > tree_line {
                 continue;
             }
             let mut put = |dx: i64, y: i64, dz: i64, value: u32| {
@@ -364,7 +392,7 @@ mod tests {
     #[test]
     fn the_ground_has_no_step_at_any_edge() {
         for form in FORMS {
-            let w = World { seed: 11, form, lx: 8192, lz: 8192 };
+            let w = World { seed: 11, form, lx: 8192, lz: 8192, tall: false };
             let step = |a: (i64, i64), b: (i64, i64)| (column(&w, a.0, a.1).height - column(&w, b.0, b.1).height).abs();
             for t in (0..8192).step_by(7) {
                 // Ränder des Grundrechtecks und, wo früher die Naht lag, die Mitte
@@ -378,7 +406,7 @@ mod tests {
 
     #[test]
     fn a_cube_beyond_the_edge_is_the_mirrored_cube() {
-        let w = World { seed: 2, form: Form::Projective, lx: 4096, lz: 4096 };
+        let w = World { seed: 2, form: Form::Projective, lx: 4096, lz: 4096, tall: false };
         let n = 4096 / N;
         // Über den x-Rand: z gespiegelt
         let (a, b) = (cube(&w, 3, 2, 5), cube(&w, n + 3, 2, n - 1 - 5));
@@ -390,7 +418,7 @@ mod tests {
 
     #[test]
     fn there_are_caves_below_and_nothing_in_the_sky() {
-        let w = World { seed: 7, form: Form::Torus, lx: 65536, lz: 65536 };
+        let w = World { seed: 7, form: Form::Torus, lx: 65536, lz: 65536, tall: false };
         let (mut air, mut rock) = (0, 0);
         for cx in 0..6 {
             let c = cube(&w, cx * 5, -3, cx * 3);

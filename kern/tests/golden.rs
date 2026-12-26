@@ -35,7 +35,7 @@ fn golden_values_match() {
             "terrain" => {
                 let n: Vec<i64> = f[1..6].iter().map(|v| v.parse().unwrap()).collect();
                 let form = [Form::Torus, Form::Klein, Form::Projective][n[0] as usize];
-                let w = World { seed: 77, form, lx: n[1], lz: n[1] };
+                let w = World { seed: 77, form, lx: n[1], lz: n[1], tall: false };
                 let got = checksum(&terrain::cube(&w, n[2], n[3], n[4]).encode());
                 assert_eq!(got.to_string(), f[6], "Gelände geändert? Dann VERSION erhöhen (siehe terrain.rs): {line}");
             }

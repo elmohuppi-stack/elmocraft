@@ -37,7 +37,8 @@ fn cells(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patched: bool, smooth: bo
     for z in -1..=T {
         for x in -1..=T {
             let (wx, wz) = (ox + x * s + s / 2, oz + z * s + s / 2);
-            let (c, isle) = (column(w, wx, wz), island(w, wx, wz));
+            // Im Versuch mit hohen Bergen zerbröseln die Inseln in groben Zellen: dort bleiben sie weg
+            let (c, isle) = (column(w, wx, wz), if w.tall && s > 32 { None } else { island(w, wx, wz) });
             let reach = 3.0 + 34.0 * c.mountain;
             low = low.min((c.height - reach) as i64 - 1);
             high = high.max((c.height + 1.5 * reach) as i64 + 10);
@@ -111,11 +112,11 @@ fn cells(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patched: bool, smooth: bo
                 ids[at(x, y, z)] = if floating {
                     if open { GRASS } else { STONE }
                 } else if open {
-                    let block = soil(&c, ground, 1);
+                    let block = soil(&c, ground, 1, w.tall);
                     // Wo die Bäume zu klein zum Zeigen sind, färbt der Wald den Boden
                     if s > 4 && block == GRASS && c.moisture > 0.15 && c.mountain <= 0.3 { LEAVES } else { block }
                 } else if y0 + s / 2 > ground - 4 - s {
-                    soil(&c, ground, 2)
+                    soil(&c, ground, 2, w.tall)
                 } else {
                     STONE
                 };
@@ -157,10 +158,10 @@ fn forest(w: &World, s: i64, ox: i64, oy: i64, oz: i64, ids: &mut [u32]) {
             let c = column(w, wx, wz);
             let desert = c.temperature > 0.25 && c.moisture < -0.05;
             let base = c.height as i64;
-            if desert || c.mountain > 0.3 || c.height < (SEA + 3) as f64 || (c.moisture <= 0.15 && roll % 7 != 0) {
+            if desert || (c.mountain > 0.3 && !w.tall) || c.height < (SEA + 3) as f64 || (c.moisture <= 0.15 && roll % 7 != 0) {
                 continue;
             }
-            if base > 140 || base + 8 < oy - s || base - 8 > oy + size + 3 * s {
+            if base > if w.tall { 380 } else { 140 } || base + 8 < oy - s || base - 8 > oy + size + 3 * s {
                 continue;
             }
             let tall = 4 + (roll >> 32) as i64 % 3;
@@ -283,7 +284,7 @@ mod tests {
     use super::*;
     use crate::world::Form;
 
-    const W: World = World { seed: 7, form: Form::Torus, lx: 65536, lz: 65536 };
+    const W: World = World { seed: 7, form: Form::Torus, lx: 65536, lz: 65536, tall: false };
     const TABLE: [u8; 40 * 5] = [0; 40 * 5];
 
     fn count(out: &[u8]) -> usize {

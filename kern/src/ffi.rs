@@ -134,12 +134,14 @@ pub unsafe extern "C" fn kern_view_mesh(view: *mut View, table: *const u8, len: 
 }
 
 fn world(seed: u64, form: u32, lx: u32, lz: u32) -> World {
-    let form = match form {
+    // Ab 8: Versuch mit hohen Bergen
+    let tall = form >= 8;
+    let form = match form % 8 {
         1 => Form::Klein,
         2 => Form::Projective,
         _ => Form::Torus,
     };
-    World { seed, form, lx: lx as i64, lz: lz as i64 }
+    World { seed, form, lx: lx as i64, lz: lz as i64, tall }
 }
 
 /// Erzeugt den Würfel (cx, cy, cz) einer Welt. `form`: 0 Torus, 1 Kleinsche Flasche, 2 projektive Ebene.

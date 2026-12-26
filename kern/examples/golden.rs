@@ -30,7 +30,7 @@ const FORMS: [Form; 3] = [Form::Torus, Form::Klein, Form::Projective];
 fn main() {
     println!("generator {}", terrain::VERSION);
     for (form, size, cx, cy, cz) in TERRAIN {
-        let w = World { seed: 77, form: FORMS[form], lx: size, lz: size };
+        let w = World { seed: 77, form: FORMS[form], lx: size, lz: size, tall: false };
         let sum = checksum(&terrain::cube(&w, cx, cy, cz).encode());
         println!("terrain {form} {size} {cx} {cy} {cz} {sum}");
     }

@@ -24,7 +24,14 @@ export interface WorldShape {
   /** Umfang in Blöcken, Vielfaches von 4096. */
   sizeX: number;
   sizeZ: number;
+  /** Versuch „hohe Berge“ (`?berge=1`): Berge bis etwa 3000 m, sehr weite Sicht, nichts wird gespeichert. */
+  tall?: boolean;
 }
+
+/** Form, wie der Kern sie erwartet: ab 8 mit hohen Bergen. */
+export const kernForm = (s: WorldShape): number => formNumber(s.form) + (s.tall ? 8 : 0);
+/** Ab dieser Höhe erzeugt der Generator nur noch Luft (SKY_TOP in kern/src/terrain.rs). */
+export const skyTop = (s: WorldShape): number => (s.tall ? 3840 : 416);
 
 export const formNumber = (f: FormId): number => FORMS.findIndex((x) => x.id === f);
 

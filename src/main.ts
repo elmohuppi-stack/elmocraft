@@ -11,7 +11,8 @@ import { CubeWorld } from './cubes/CubeWorld';
 import { exportCubeWorld, importCubeWorld } from './cubes/archive';
 import { DEFAULT_SIZE, FORMER_DEFAULT_SIZE, FORMS, parseShape, SIZES } from './cubes/form';
 import { readLast, shapeOfId, worldId as cubeWorldId, writeLast } from './cubes/save';
-import { createCubeStore, type CubeSaves } from './cubes/store';
+import { createCubeStore, MemoryCubeStore, type CubeSaves } from './cubes/store';
+import type { WorldShape } from './cubes/form';
 import { seedToNumber } from './world/WorldSeed';
 import type { SaveStore, WorldSummary } from './persistence/SaveStore';
 import { configureWorld, Torus, Unbounded, WORLD_BLOCKS } from './world/Torus';
@@ -30,7 +31,9 @@ const linked = params.get('world');
 const cubes = params.get('alt') !== '1' && !(linked && !shapeOfId(linked) && params.get('cubes') !== '1');
 // Ohne Angaben öffnet sich die zuletzt besuchte Würfelwelt
 const last = cubes && !['seed', 'form', 'size'].some((n) => params.has(n)) ? readLast() : null;
-const cubeStore = cubes ? await createCubeStore() : null;
+// Versuch „hohe Berge“: eigene Welt nur im Arbeitsspeicher, damit gespeicherte Welten unberührt bleiben
+const tall = cubes && params.get('berge') === '1';
+const cubeStore = !cubes ? null : tall ? { store: new MemoryCubeStore(), persistent: false } : await createCubeStore();
 
 /** Welche Würfelwelt gemeint ist: aus der Welt-ID, sonst aus Seed, Form und Größe (D7). */
 async function pickCubeWorld(store: CubeSaves) {
@@ -55,15 +58,20 @@ async function pickCubeWorld(store: CubeSaves) {
   return { worldId: cubeWorldId(shape), seed, name: meta?.name ?? params.get('name') ?? seed, shape };
 }
 
-const picked = cubeStore ? await pickCubeWorld(cubeStore.store) : null;
+const picked: { worldId: string; seed: string; name: string; shape: WorldShape } | null = cubeStore ? await pickCubeWorld(cubeStore.store) : null;
+if (tall && picked) {
+  picked.shape = { ...picked.shape, tall: true };
+  picked.worldId = cubeWorldId(picked.shape, 'berge');
+  picked.name = 'Versuch hohe Berge';
+}
 // Welt-ID und Seed sind getrennt (D7). Ältere Links mit ?seed=… meinen Welt-ID und Seed zugleich.
 const seed = picked?.seed ?? params.get('seed') ?? params.get('world') ?? 'voxel';
 const shape = picked?.shape ?? null;
 const worldId = picked?.worldId ?? params.get('world') ?? params.get('seed') ?? 'voxel';
 const worldName = picked?.name ?? params.get('name') ?? worldId;
-if (shape) writeLast({ seed, form: shape.form, size: `${shape.sizeX}x${shape.sizeZ}`, id: worldId });
+if (shape && !tall) writeLast({ seed, form: shape.form, size: `${shape.sizeX}x${shape.sizeZ}`, id: worldId });
 /** Modus für eine neue Welt (?mode=creative); eine gespeicherte Welt behält ihren Modus. */
-const requestedMode = parseGameMode(params.get('mode'));
+const requestedMode = parseGameMode(params.get('mode') ?? (tall ? 'creative' : null));
 const urlRd = Number(params.get('rd')) || 0;
 const settings: Settings = loadSettings();
 const rd = urlRd
