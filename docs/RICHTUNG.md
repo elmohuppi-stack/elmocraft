@@ -1,6 +1,6 @@
 # Richtung: Vom Prototyp zur Weltsimulation
 
-Stand: 22.12.2026. R1 bis R8 wurden am 20.12.2026 entschieden. Am 22.12.2026 kam das [Weltspiel-Konzept](../weltspiel_konzept_und_technische_architektur.docx) des Projektleiters dazu; es ändert R2, R6 und R8 und ergänzt R9 bis R13. Das Konzept beschreibt das Ziel, dieses Dokument den Weg dorthin. Dieses Dokument hält fest, wohin elmocraft sich entwickelt. Es ersetzt die Phasen 3 bis 7 der [ROADMAP](ROADMAP.md) und präzisiert die „Offenen Ideen“ der [VISION](VISION.md). Die Entscheidungen hat der Projektleiter festgelegt.
+Stand: 22.12.2026. R1 bis R8 wurden am 20.12.2026 entschieden. Am 22.12.2026 kam das [Weltspiel-Konzept](../weltspiel_konzept_und_technische_architektur.docx) des Projektleiters dazu; es ändert R2, R6 und R8 und ergänzt R9 bis R13. Das Konzept beschreibt das Ziel, dieses Dokument den Weg dorthin. Dieses Dokument hält fest, wohin elmocraft sich entwickelt. Es ersetzt die Phasen 3 bis 7 der [alten Roadmap](archiv/ROADMAP-bis-2026-12-26.md) und präzisiert die „Offenen Ideen“ der [VISION](VISION.md). Die Entscheidungen hat der Projektleiter festgelegt.
 
 ## Leitsatz
 
@@ -106,7 +106,9 @@ Die folgenden Punkte beschreiben den Torus. Für die anderen Formen kommt die Tr
 
 ## Schritte im Labor
 
-**Ergänzt 25.12.2026:** Die verbindliche Reihenfolge steht in der [ROADMAP](ROADMAP.md). Neu sind ein 2D-Kartenprototyp vor Schritt 2 (E6) und der Meilenstein „Kleine Welt“ nach Schritt 4 (E13). Himmelslicht in Würfel-Chunks: Schatten wirken nur über eine begrenzte Entfernung und verblassen, eine Maximalhöhe gibt es dafür nicht (E11).
+**Ergänzt 26.12.2026:** Die Reihenfolge und der heutige Stand stehen in der [ROADMAP](ROADMAP.md); die Stände in der Tabelle unten stammen vom 20. bis 23.12. und werden nicht fortgeschrieben.
+
+**Ergänzt 25.12.2026:** Neu sind ein 2D-Kartenprototyp vor Schritt 2 (E6) und der Meilenstein „Kleine Welt“ nach Schritt 4 (E13). Himmelslicht in Würfel-Chunks: Schatten wirken nur über eine begrenzte Entfernung und verblassen, eine Maximalhöhe gibt es dafür nicht (E11).
 
 Reihenfolge nach dem Grundsatz: Was später teuer zu ändern ist, kommt zuerst.
 
@@ -117,7 +119,7 @@ Reihenfolge nach dem Grundsatz: Was später teuer zu ändern ist, kommt zuerst.
 | 1b Topologieschicht und Weltkonfiguration | Schicht aus „Form der Welt“, zuerst nur mit dem Torus. Form, Umfang in X und Umfang in Z je Welt gespeichert statt als Konstante. Alle Stellen, die heute `wrap` und `shortestDelta` nutzen, umgestellt. Vor Schritt 2, weil der Umbau danach teurer wird. | **Stand (22.12.):** `Torus` in `src/world/Torus.ts` mit Umfang X und Z getrennt; alle Aufrufer umgestellt; `configureWorld` setzt die aktive Welt. Geprüft: 342 Tests, Build. Umfang steht im Spielstand (`topology` in den Metadaten, Welten ohne Eintrag bekommen 2²²). Der Umfang wird beim Laden vor den Chunks gesetzt. **Offen:** Die Form-Transformation folgt in Schritt 8, und neue Welten bekommen noch keinen eigenen Umfang (es gibt keine Eingabe dafür). | Zwei Welten mit verschiedenem Umfang und Seitenverhältnis laufen nebeneinander, auch nach Speichern und Laden. Ein Test mit einer kleinen Kleinschen Flasche überträgt Position und Richtung korrekt. |
 | 2 Würfel-Chunks | Chunks 16³ und 32³ messen (R5), dann eine Größe festlegen; Datenmodell, Licht und Meshing im Rust-Kern; Speicher, Statik und Spielerphysik angepasst | Höhlen, Überhänge und Bauten über und unter beliebiger Höhe. Leere und volle Chunks kosten fast nichts. Bildrate wie heute. |
 | 3 Generator v7 | Hierarchisch: Makrokarte (Kontinente, Gebirgszüge), Hydrologie auf der Makrokarte (Abflussrichtung und -menge ergibt Flüsse und Seen), Erosion bei der Erzeugung, Klima aus Breite, Höhe und Regenschatten, Biome nur als Ergebnis. 3D-Dichte für Überhänge, Höhlensysteme, schwebende Inseln und die Unterwelt. Kennt Form und Umfang der Welt von Anfang an, Ränder werden nicht nachträglich verklebt. | Flüsse fließen bergab ins Meer oder in Seen. Ein Gebirge erzeugt eine trockene Leeseite. Golden-Test für v7. |
-| 4 Voxel-LOD | Fernsicht aus zusammengefassten Voxeln (2×, 4×, 8× …) statt Höhenfläche, im Worker, mit eigenem Material je Stufe und Hysterese beim Wechsel | Ein Berg in 10 km Entfernung sieht aus wie Voxel, nicht wie ein Polygonnetz. Schwebende Inseln sind aus der Ferne sichtbar. Große Spielerbauwerke bleiben am Horizont sichtbar. Keine Risse oder sichtbaren Sprünge beim Annähern. |
+| 4 Voxel-LOD | Fernsicht aus zusammengefassten Voxeln (2×, 4×, 8× …) statt Höhenfläche, im Worker, mit eigenem Material je Stufe und Hysterese beim Wechsel | **Geändert 26.12.:** Ob die Ferne aus Klötzen, Polygonen oder beidem besteht, ist wieder offen und wird durch einen Vergleich im Spiel entschieden (E17 in der ROADMAP). Für jede Form gilt: etwa gleich viel Detail je Grad des Blickfelds. *Frühere Fassung:* Ein Berg in 10 km Entfernung sieht aus wie Voxel, nicht wie ein Polygonnetz. *Weiter gültig:* Schwebende Inseln sind aus der Ferne sichtbar. Große Spielerbauwerke bleiben am Horizont sichtbar. Keine Risse oder sichtbaren Sprünge beim Annähern. |
 | 5 Zellzustand und Füllstand | Zustandsbyte je Zelle (D5), erweitert um einen Füllstand: Schnee- und Sandschichten, halbe Blöcke. Das Format bleibt erweiterbar für Schichten und Materialmischungen. | Schnee liegt in Schichten. Treppe und Tür nutzen Zustandsbits statt eigener IDs. |
 | 6 Lokale Flüssigkeit | Zellautomat, der Wassermenge erhält, auf festen Ticks mit Budget | Wasser verschwindet und entsteht nicht. Eine Flut bleibt im Tick-Budget. |
 | 7 Vertikale Welt | Tiefe Schichten, schwebende Inseln mit begehbarer Unterseite, Schwerkraft je nach Ort | Der Spieler gelangt ohne Ladebildschirm aus der Tiefe bis auf eine Insel. Der Wechsel der Schwerkraft ist spürbar, aber steuerbar. |
@@ -142,7 +144,7 @@ Diese Themen sind eigene Forschungsprojekte. Sie bauen auf den Schritten oben au
 
 ## Was ruht
 
-Aus der [ROADMAP](ROADMAP.md): Phase 4 (Bauen), 5 (Lebendige Welt), 6 (Abenteuer) und 7 (Koop) ruhen. Aus Phase 3 bleiben A1, A3 und D5 gültig, sie werden in den Schritten oben umgesetzt. Phase 0 und 1 werden abgeschlossen. Phase 2 wird zu: den heutigen Stand als „Prototyp 01“ markieren (Git-Tag) und ausliefern.
+Aus der [alten Roadmap](archiv/ROADMAP-bis-2026-12-26.md): Phase 4 (Bauen), 5 (Lebendige Welt), 6 (Abenteuer) und 7 (Koop) ruhen. Aus Phase 3 bleiben A1, A3 und D5 gültig, sie werden in den Schritten oben umgesetzt. Phase 0 und 1 werden abgeschlossen. Phase 2 wird zu: den heutigen Stand als „Prototyp 01“ markieren (Git-Tag) und ausliefern.
 
 ## Offene Fragen
 
