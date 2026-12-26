@@ -84,6 +84,41 @@ test('eine Würfelwelt lässt sich exportieren und wieder importieren (B17)', as
   await expect(page.locator('#worlds')).toContainText('Sicherung (Import)');
 });
 
+test('veränderte Würfel weit weg verlassen den Arbeitsspeicher und kommen zurück (K28)', async ({ page }) => {
+  await open(page, '&seed=weit&mode=creative');
+  await page.waitForFunction(() => {
+    const g = (window as any).game, [x, , z] = g.player.pos.map(Math.floor);
+    return g.world.isKnown(x + 3, 200, z);
+  }, null, { timeout: 60_000 });
+  const at = await page.evaluate(() => {
+    const g = (window as any).game;
+    Object.defineProperty(g.input, 'locked', { get: () => true });
+    g.player.flying = true;
+    const [x, , z] = g.player.pos.map(Math.floor);
+    g.world.setBlock(x + 3, 200, z, 3);
+    g.world.markPlaced(x + 3, 200, z, true);
+    return { x: x + 3, z };
+  });
+  await save(page);
+  const fly = (x: number) => page.evaluate((x) => {
+    const g = (window as any).game;
+    g.player.pos = [x, 200, g.player.pos[2]];
+    g.player.snap();
+  }, x);
+  const held = () => page.evaluate(() => (window as any).game.world.held);
+  const block = () => page.evaluate((a) => (window as any).game.world.getBlock(a.x, 200, a.z), at);
+  await fly(at.x + 8000);
+  await expect.poll(held).toEqual({ known: 1, packed: 0, open: 0 });
+  await fly(at.x);
+  await expect.poll(block, { timeout: 60_000 }).toBe(3);
+  // Nach dem Neuladen weit weg: nur der Schlüssel ist bekannt
+  await fly(at.x + 8000);
+  await save(page);
+  await page.reload();
+  await ready(page);
+  expect(await held()).toEqual({ known: 1, packed: 0, open: 0 });
+});
+
 test('ein nicht ladbarer Stand wird weder gespielt noch überschrieben (B19)', async ({ page }) => {
   await open(page, '&seed=fremd');
   await save(page);

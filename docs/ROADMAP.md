@@ -28,7 +28,7 @@ Zwei Dinge sind dabei zurückgeblieben:
 | Schritt | Inhalt | Abnahme |
 | --- | --- | --- |
 | **1 Absichern** | B13 bis B18, Generatorversion (K26), Golden-Test für das Gelände (K27) | Zu jedem Fehler gibt es einen Test. Eine Würfelwelt lässt sich exportieren und wieder einspielen. Eine unbeabsichtigte Änderung am Gelände lässt die CI fehlschlagen. |
-| **2 Richtig messen** | Messung und Schutztests auf die Würfelwelt umstellen (K29), Speicher begrenzen (K28), danach die Säulenwelt entfernen (E16) | Median, p95 und Maximum der Würfelwelt stehen in IMPLEMENTATION.md. Veränderte Würfel außer Reichweite verlassen den Arbeitsspeicher. |
+| **2 Richtig messen** | Messung und Schutztests auf die Würfelwelt umstellen (K29), Speicher begrenzen (K28) | Median, p95 und Maximum der Würfelwelt stehen in IMPLEMENTATION.md. Veränderte Würfel außer Reichweite verlassen den Arbeitsspeicher. |
 | **3 LOD-Vergleich** | Drei Formen der Ferne bei gleichem Detail je Sichtwinkel, siehe unten | Alle Varianten sind im Spiel umschaltbar und gemessen. Der Projektleiter hat sie gespielt und entschieden (E17). |
 | **4 Flüsse, Seen, Klima** | Kartenprototyp in den Rust-Generator, vorher Höhen und Sichtweite festlegen (E18) | Flüsse enden im Meer oder in Seen, Leeseiten sind trocken, keine Kante an Weltrand oder Zellgrenzen. Golden-Test für die neue Version. |
 | **5 Meilenstein „Kleine Welt“** | Kleine geschlossene Welt mit Gebirge, Fluss, Höhlen, dauerhafter Basis und Fernsicht | Eine Stunde am Stück mit echter Maus gespielt. Danach wird über alles Weitere neu entschieden, auch E17 noch einmal bestätigt. |
@@ -49,6 +49,8 @@ Zwei Dinge sind dabei zurückgeblieben:
 | B17 | Würfelwelten haben keinen Export, das Menü nennt ihn aber als Sicherung. Auch die Vorschläge („Wüste und Gebirge“) beschreiben noch den alten Generator. | Code |
 | B18 | `elmo_kern.wasm` hat keinen Hash im Namen und keine Cache-Regel. Nach einem Deploy kann neuer Code auf einen alten Kern treffen. | Antwort des Servers geprüft |
 | B19 | Ließ sich ein Spielstand nicht laden, lief das Spiel trotzdem an; die erste Änderung überschrieb ihn. | Code |
+
+**E16, entschieden am 26.12.:** Die Säulenwelt (`?alt=1`) bleibt, ist aber eingefroren. Sie bekommt keine neuen Funktionen, nur Reparaturen, wenn Spielstände in Gefahr sind. Nach Schritt 5 wird neu entschieden.
 
 ## Befunde zur Architektur
 
@@ -123,7 +125,6 @@ Fragen beim Ansehen: Fühlt sich die Ferne wie dieselbe Welt an? Erkennt man Ort
 | Nr. | Frage | Empfehlung | Nötig vor |
 | --- | --- | --- | --- |
 | E14 | Was geschieht mit Würfelwelten beim neuen Generator? | Einmal bewusst neu anfangen, mit Ankündigung und Export. Danach wird jede veröffentlichte Version eingefroren. | Schritt 4 |
-| E16 | Säulenwelt entfernen? | Ja, am Ende von Schritt 2. Der Tag `Prototyp-01` bleibt. Alte Welten vorher exportierbar halten. | Ende Schritt 2 |
 | E17 | Welche Form hat die Ferne, und wie fein ist sie? | Keine. Entscheidung nach dem Vergleich. | Ende Schritt 3 |
 | E18 | Wie hoch ist die Welt, wie weit reicht die Sicht? | Höhen der Karte stauchen statt 3000 m hohe Berge zu bauen. Die Sichtweite nach dem LOD-Vergleich festlegen. | Schritt 4 |
 | E19 | Weltdaten in JavaScript lassen oder wie in E9 in den Kern holen? | Lassen, bis die Messung in Schritt 2 einen Grund zeigt. Dann E9 anpassen oder umsetzen. | Ende Schritt 2 |
