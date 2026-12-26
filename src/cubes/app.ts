@@ -1,11 +1,11 @@
 /**
- * Die Würfelwelt (`?cubes=1`): herumfliegen, abbauen und Blöcke setzen, mit Speichern (save.ts). Noch ohne
- * Kollision.
+ * Die Würfelwelt (`?cubes=1`): laufen oder fliegen, abbauen und Blöcke setzen, mit Statik und Speichern (save.ts).
  *
  * Koordinaten werden nie umgebrochen: man läuft über jeden Rand einfach weiter. Was dort liegt, sagt die
  * Form der Welt (form.ts). Läuft neben dem Spiel und berührt dessen gespeicherte Welten nicht.
  */
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, EdgesGeometry, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, EdgesGeometry, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { BlockRegistry, IS_SOLID } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { raycast, type RayHit } from '../gameplay/Raycast';
 import { CUBE_SIZE, cubeIndex, instantiateCubes } from '../kern/cube';
@@ -14,11 +14,15 @@ import type { ChunkMeshData, MeshArrays } from '../meshing/GreedyMesher';
 import { acquireWorldLock, releaseWorldLock } from '../persistence/WorldLock';
 import type { SavedCube } from '../persistence/cubeStorage';
 import { createChunkMaterials } from '../world/ChunkMaterials';
+import { tileAverageColor } from '../blocks/TextureAtlas';
+import { analyze, type Structure } from '../world/Stability';
+import { CubePlayer } from './body';
+import { Falling, type FallingBlock } from './falling';
 import { seedToNumber } from '../world/WorldSeed';
 import { canonical, formNumber, FORMS, mirrorCells, parseShape, SIZES, type WorldShape } from './form';
 import { affectedBy } from './edit';
 import { pack, type Packed } from './pack';
-import { fromSaved, openCubeDb, readLast, readPlayer, toSaved, worldId, writeLast, writePlayer, type CubeDb, type EditedCube } from './save';
+import { fromSaved, openCubeDb, readFalling, readLast, readPlayer, toSaved, worldId, writeFalling, writeLast, writePlayer, type CubeDb, type EditedCube } from './save';
 import type { CubeRequest } from './worker';
 
 const params = new URLSearchParams(location.search);
@@ -178,10 +182,19 @@ const back = given ? null : readPlayer(world);
 const [spotX, spotZ] = back ? [back.x, back.z] : params.has('x') || params.has('z') ? [8, 8] : startSpot();
 const startX = num('x', spotX), startZ = num('z', spotZ);
 const ground = heightAt(Math.floor(startX), Math.floor(startZ));
-const player = { x: startX, y: back?.y ?? num('y', Math.max(64, ground) + 28), z: startZ, yaw: back?.yaw ?? 0, pitch: back?.pitch ?? -0.35, speed: 30 };
+const body = new CubePlayer();
+/** `y` ist die Augenhöhe; `speed` gilt beim Fliegen. */
+const player = {
+  x: startX, y: back?.y ?? num('y', Math.max(64, ground) + 4 + body.eyeHeight), z: startZ,
+  yaw: back?.yaw ?? 0, pitch: back?.pitch ?? -0.2, speed: 30,
+  // Wer eine Höhe in die Adresse schreibt, will dorthin schauen und nicht fallen
+  flying: back ? !!back.flying : params.has('y'),
+};
 
 const keep = () => {
-  if (!locked) writePlayer(world, { x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch });
+  if (locked) return;
+  writePlayer(world, { x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch, flying: player.flying });
+  writeFalling(world, falling.list().map(({ id, x, y, z }) => ({ id, x, y, z })));
 };
 setInterval(() => { keep(); save(); }, 2000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { keep(); save(); } });
@@ -193,6 +206,10 @@ let lamp = false;
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Space') e.preventDefault();
+  if (e.code === 'KeyG' && !e.repeat) {
+    player.flying = !player.flying;
+    body.vel = [0, 0, 0];
+  }
   if (e.code === 'KeyL' && !e.repeat) materials.setLamp((lamp = !lamp) ? 1 : 0);
   const digit = /^Digit([1-9])$/.exec(e.code);
   if (digit) slot = Number(digit[1]) - 1;
@@ -205,9 +222,44 @@ window.addEventListener('mousemove', (e) => {
   player.yaw -= e.movementX * 0.0025;
   player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch - e.movementY * 0.0025));
 });
+// Beim Laufen ändert das Rad nichts
 window.addEventListener('wheel', (e) => { player.speed = Math.max(5, Math.min(300, player.speed * (e.deltaY < 0 ? 1.25 : 0.8))); });
 
+/** Die Welt, wie die Spielfigur sie sieht. Solange der Boden darunter fehlt, wird nicht gerechnet. */
+const solids = {
+  getBlock: (x: number, y: number, z: number) => blockAt(x, y, z),
+  getCellState: () => 0,
+  isLoadedAt: (x: number, z: number) => {
+    const y = body.pos[1];
+    return [-4, 0, 3].every((dy) => entryAt(Math.floor(x), Math.floor(y + dy), Math.floor(z))?.cube);
+  },
+};
+
+function walk(dt: number) {
+  body.pos = [player.x, player.y - body.eyeHeight, player.z];
+  body.yaw = player.yaw;
+  if (!solids.isLoadedAt(player.x, player.z)) return;
+  // In einem Block (nach dem Fliegen, oder verschüttet): nach oben heraus
+  if (body.overlapsSolid(solids, ...body.pos)) {
+    player.y = Math.floor(body.pos[1]) + 1.001 + body.eyeHeight;
+    body.vel = [0, 0, 0];
+    return;
+  }
+  const down = (...codes: string[]) => codes.some((c) => keys.has(c));
+  body.update(dt, {
+    forward: (down('KeyW') ? 1 : 0) - (down('KeyS') ? 1 : 0),
+    strafe: (down('KeyD') ? 1 : 0) - (down('KeyA') ? 1 : 0),
+    jump: down('Space'),
+    sprint: down('ShiftLeft', 'ShiftRight'),
+    sneak: down('KeyC'),
+  }, solids);
+  player.x = body.pos[0];
+  player.y = body.pos[1] + body.eyeHeight;
+  player.z = body.pos[2];
+}
+
 function move(dt: number) {
+  if (!player.flying) return walk(dt);
   const f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
   const r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   const up = (keys.has('Space') ? 1 : 0) - (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0);
@@ -369,46 +421,129 @@ function blockAt(x: number, y: number, z: number): number {
   return cube ? cellsOf(cube)[cubeIndex(mod(x), mod(y), mod(z))] & 0xffff : BlockType.AIR;
 }
 
-/** Setzt einen Block und berechnet alles neu, was davon abhängt. false, wenn das hier gerade nicht geht. */
-function setBlock(x: number, y: number, z: number, id: number): boolean {
-  const e = entryAt(x, y, z);
-  if (!e?.cube || locked) return false;
-  const h = home(e.cx, e.cy, e.cz);
-  const before = editedCube(h.key);
-  if (broken.has(h.key)) return false;
-  const cells = cellsOf(e.cube).slice();
-  cells[cubeIndex(mod(x), mod(y), mod(z))] = id;
-  const placed = before?.placed ?? new Set<number>();
-  const cell = cubeIndex(h.mirrorX ? S - 1 - mod(x) : mod(x), mod(y), h.mirrorZ ? S - 1 - mod(z) : mod(z));
-  if (id === BlockType.AIR) placed.delete(cell);
-  else placed.add(cell);
-  edited.set(h.key, { cells: mirrorCells(cells, h.mirrorX, h.mirrorZ), placed });
-  dirty.add(h.key);
-  save();
-  const group = new Group();
-  // Derselbe Würfel kann mehrfach geladen sein, nahe den Drehpunkten der projektiven Ebene
-  for (const copy of entries.values()) {
-    if (copy.cy !== e.cy || !copy.cube || home(copy.cx, copy.cy, copy.cz).key !== h.key) continue;
-    renew(copy, group);
-  }
-  group.close();
-  return true;
+type Change = [x: number, y: number, z: number, id: number];
+
+/** Zellenindex im Grundrechteck zur Stelle (x, y, z). */
+function homeCell(x: number, y: number, z: number, h: { mirrorX: boolean; mirrorZ: boolean }): number {
+  return cubeIndex(h.mirrorX ? S - 1 - mod(x) : mod(x), mod(y), h.mirrorZ ? S - 1 - mod(z) : mod(z));
 }
 
-/** Übernimmt den geänderten Stand in einen geladenen Würfel und berechnet alles neu, was davon abhängt. */
-function renew(e: Entry, group: Group) {
+/** Bekannt und veränderbar. */
+function isKnown(x: number, y: number, z: number): boolean {
+  const e = entryAt(x, y, z);
+  if (!e?.cube || locked) return false;
+  const key = home(e.cx, e.cy, e.cz).key;
+  editedCube(key);
+  return !broken.has(key);
+}
+
+const structure: Structure = {
+  isKnown,
+  getBlock: blockAt,
+  isPlaced: (x, y, z) => {
+    const h = home(Math.floor(x / S), Math.floor(y / S), Math.floor(z / S));
+    return editedCube(h.key)?.placed.has(homeCell(x, y, z, h)) ?? false;
+  },
+};
+
+/** Trägt Blöcke ein und berechnet alles neu, was davon abhängt. Stellen, an denen das nicht geht, bleiben. */
+function write(changes: Change[]) {
+  const touched = new Map<string, EditedCube>();
+  for (const [x, y, z, id] of changes) {
+    if (!isKnown(x, y, z)) continue;
+    const e = entryAt(x, y, z)!;
+    const h = home(e.cx, e.cy, e.cz);
+    let cube = touched.get(h.key);
+    if (!cube) {
+      const before = editedCube(h.key);
+      cube = { cells: before?.cells.slice() ?? mirrorCells(cellsOf(e.cube!), h.mirrorX, h.mirrorZ).slice(), placed: new Set(before?.placed) };
+      touched.set(h.key, cube);
+    }
+    const cell = homeCell(x, y, z, h);
+    cube.cells[cell] = id;
+    if (id === BlockType.AIR) cube.placed.delete(cell);
+    else cube.placed.add(cell);
+  }
+  if (!touched.size) return;
+  for (const [key, cube] of touched) {
+    edited.set(key, cube);
+    dirty.add(key);
+  }
+  const stale = new Set<Entry>();
+  // Derselbe Würfel kann mehrfach geladen sein, nahe den Drehpunkten der projektiven Ebene
+  for (const copy of entries.values()) {
+    if (copy.cube && touched.has(home(copy.cx, copy.cy, copy.cz).key)) renew(copy, stale);
+  }
+  const group = new Group();
+  for (const e of stale) mesh(e, group);
+  group.close();
+  save();
+}
+
+/** Übernimmt den geänderten Stand in einen geladenen Würfel und merkt vor, was neu berechnet werden muss. */
+function renew(e: Entry, stale: Set<Entry>) {
   const before = e.cube!;
   const next = fromEdits(e.cx, e.cy, e.cz)!;
   const old = cellsOf(before), now = cellsOf(next);
-  const changed = now.findIndex((v, i) => v !== old[i]);
   e.cube = next;
-  if (changed < 0) return;
   const floorChanged = next.floor.some((v, i) => v !== before.floor[i]);
-  for (const [dx, dy, dz] of affectedBy(changed % S, Math.floor(changed / (S * S)), Math.floor(changed / S) % S, floorChanged)) {
-    const n = entries.get(keyOf(e.cx + dx, e.cy + dy, e.cz + dz));
-    // Noch nicht berechnete kommen beim Nachladen ohnehin mit den neuen Daten dran
-    if (n?.meshed) mesh(n, group);
+  for (let i = 0; i < now.length; i++) {
+    if (now[i] === old[i]) continue;
+    for (const [dx, dy, dz] of affectedBy(i % S, Math.floor(i / (S * S)), Math.floor(i / S) % S, floorChanged)) {
+      const n = entries.get(keyOf(e.cx + dx, e.cy + dy, e.cz + dz));
+      // Noch nicht berechnete kommen beim Nachladen ohnehin mit den neuen Daten dran
+      if (n?.meshed) stale.add(n);
+    }
   }
+}
+
+const falling = new Falling();
+falling.add(readFalling(world));
+
+const AROUND = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+
+/** Nach Änderungen: was nicht mehr gehalten wird, verschwindet aus dem Gitter und fällt. */
+function settle(changes: Change[]) {
+  const starts = changes.flatMap(([x, y, z]) => AROUND.map(([dx, dy, dz]): [number, number, number] => [x + dx, y + dy, z + dz]));
+  const collapsed: FallingBlock[] = analyze(structure, starts);
+  if (!collapsed.length) return;
+  write(collapsed.map((b): Change => [b.x, b.y, b.z, BlockType.AIR]));
+  falling.add(collapsed);
+  keep();
+}
+
+/** Setzt einen Block. false, wenn das hier gerade nicht geht. */
+function setBlock(x: number, y: number, z: number, id: number): boolean {
+  if (!isKnown(x, y, z)) return false;
+  write([[x, y, z, id]]);
+  settle([[x, y, z, id]]);
+  return true;
+}
+
+// Fallende Blöcke: als einfarbige Würfel, gelandet wieder im Gitter
+const fallingBox = new BoxGeometry(0.98, 0.98, 0.98);
+const fallingColors = new Map<number, MeshBasicMaterial>();
+let fallingMeshes: Mesh[] = [];
+function fall(dt: number) {
+  if (locked) return;
+  const landed = falling.update(dt, { isKnown, getBlock: blockAt });
+  if (landed.length) {
+    const changes = landed.map((b): Change => [b.x, b.y, b.z, b.id]);
+    write(changes);
+    settle(changes);
+    keep();
+  }
+  const list = falling.list();
+  while (fallingMeshes.length > list.length) scene.remove(fallingMeshes.pop()!);
+  list.forEach((f, i) => {
+    let material = fallingColors.get(f.id);
+    if (!material) fallingColors.set(f.id, (material = new MeshBasicMaterial({ color: tileAverageColor(BlockRegistry.get(f.id).tiles.side) })));
+    let m = fallingMeshes[i];
+    if (!m) scene.add((m = fallingMeshes[i] = new Mesh(fallingBox, material)));
+    m.material = material;
+    const below = IS_SOLID[blockAt(f.x, f.y - 1, f.z)] ? 0 : f.t;
+    m.position.set(f.x + 0.5 - player.x, f.y + 0.5 - below, f.z + 0.5 - player.z);
+  });
 }
 
 // Zielen, abbauen, setzen
@@ -448,7 +583,9 @@ function use(button: number) {
     const x = target.x + target.nx, y = target.y + target.ny, z = target.z + target.nz;
     const free = [BlockType.AIR, BlockType.WATER].includes(blockAt(x, y, z));
     // Nicht in den eigenen Kopf bauen
-    const here = x === Math.floor(player.x) && y === Math.floor(player.y) && z === Math.floor(player.z);
+    const here = player.flying
+      ? x === Math.floor(player.x) && y === Math.floor(player.y) && z === Math.floor(player.z)
+      : body.intersectsBlock(x, y, z);
     if (free && !here) setBlock(x, y, z, HOTBAR[slot][0]);
   }
 }
@@ -533,6 +670,7 @@ function frame(now: number) {
   last = now;
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
   move(dt);
+  fall(dt);
   const t0 = performance.now();
   const missing = stream();
   const t1 = performance.now();
@@ -552,9 +690,10 @@ function frame(now: number) {
   hud.textContent = `Würfelwelt (Probe)${note ? `\n${note}` : ''}
 ${whereAmI()}
 Würfel ${entries.size} geladen, ${shown} sichtbar${missing || running ? ', lädt …' : ''}
-${Math.round(fps)} Bilder/s · Tempo ${Math.round(player.speed)}
+${Math.round(fps)} Bilder/s · ${player.flying ? `Fliegen, Tempo ${Math.round(player.speed)}` : 'Laufen'}
 In der Hand: ${HOTBAR[slot][1]} (Tasten 1–9) · links abbauen, rechts setzen
-Klick: Maus fangen · WASD, Leertaste hoch, Umschalt runter · Mausrad: Tempo · L: Lampe`;
+Klick: Maus fangen · G: ${player.flying ? 'laufen' : 'fliegen'} · L: Lampe
+${player.flying ? 'WASD, Leertaste hoch, Umschalt runter · Mausrad: Tempo' : 'WASD, Leertaste springen, Umschalt rennen, C ducken'}`;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -565,6 +704,7 @@ if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
     player,
     blockAt,
     setBlock,
+    falling: () => falling.count,
     target: () => target,
     state: () => ({ loaded: entries.size, meshed: [...entries.values()].filter((e) => e.meshes.length).length, running, wanted: wanted.length, ...cost, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   };

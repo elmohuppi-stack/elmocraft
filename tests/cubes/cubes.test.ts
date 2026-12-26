@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { Falling } from '../../src/cubes/falling';
+import { analyze } from '../../src/world/Stability';
 import { fromSaved, toSaved, worldId } from '../../src/cubes/save';
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
@@ -124,5 +126,40 @@ describe('Speichern', () => {
     const base = { seed: 1n, form: 'torus' as const, sizeX: 8192, sizeZ: 8192 };
     const ids = [base, { ...base, seed: 2n }, { ...base, form: 'klein' as const }, { ...base, sizeZ: 4096 }].map(worldId);
     expect(new Set(ids).size).toBe(4);
+  });
+});
+
+/** Kleine Testwelt: Boden bei y = 0 (natürlich), alles andere gebaut. */
+function patchWorld(built: Map<string, number>) {
+  const getBlock = (x: number, y: number, z: number): number => (y <= 0 ? BlockType.STONE : built.get(`${x},${y},${z}`) ?? BlockType.AIR);
+  return { isKnown: () => true, getBlock, isPlaced: (x: number, y: number, z: number) => y > 0 && built.has(`${x},${y},${z}`) };
+}
+
+describe('Statik in der Würfelwelt', () => {
+  it('lässt einen zu weit ragenden Arm fallen, auch unter null gebaute Koordinaten', () => {
+    const built = new Map<string, number>();
+    built.set('-40,1,-40', BlockType.STONE);
+    built.set('-40,2,-40', BlockType.STONE);
+    for (let i = 1; i <= 8; i++) built.set(`${-40 + i},2,-40`, BlockType.STONE);
+    const fallen = analyze(patchWorld(built), [[-32, 2, -40]]).map((b) => b.x).sort((a, b) => a - b);
+    expect(fallen).toEqual([-33, -32]);
+  });
+
+  it('lässt Gefallenes unten landen, auch übereinander', () => {
+    const built = new Map<string, number>();
+    const world = patchWorld(built);
+    const falling = new Falling();
+    falling.add([{ id: BlockType.SAND, x: 0, y: 5, z: 0 }, { id: BlockType.STONE, x: 0, y: 6, z: 0 }]);
+    for (let i = 0; i < 40 && falling.count; i++) {
+      for (const b of falling.update(0.07, world)) built.set(`${b.x},${b.y},${b.z}`, b.id);
+    }
+    expect([world.getBlock(0, 1, 0), world.getBlock(0, 2, 0)]).toEqual([BlockType.SAND, BlockType.STONE]);
+  });
+
+  it('wartet, solange der Grund darunter nicht geladen ist', () => {
+    const falling = new Falling();
+    falling.add([{ id: BlockType.SAND, x: 0, y: 5, z: 0 }]);
+    for (let i = 0; i < 10; i++) falling.update(0.07, { isKnown: () => false, getBlock: () => BlockType.AIR });
+    expect(falling.list()).toMatchObject([{ y: 5 }]);
   });
 });

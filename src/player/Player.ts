@@ -1,7 +1,7 @@
 import { CHUNK_HEIGHT } from '../core/Config';
 import { BlockType } from '../blocks/BlockTypes';
 import { FOLIAGE, IS_SOLID, TREE_WOOD } from '../blocks/BlockRegistry';
-import { VoxelBody } from '../engine/VoxelBody';
+import { VoxelBody, type Solids } from '../engine/VoxelBody';
 import type { World } from '../world/World';
 import { wrapX, wrapZ } from '../world/Torus';
 
@@ -46,7 +46,10 @@ export class Player extends VoxelBody {
   /** Der Spieler bewegt sich gerade aktiv (für Hunger und Animation). */
   moving = false;
 
-  update(dt: number, input: MoveInput, world: World): void {
+  /** Wer tiefer fällt, wird zurückgesetzt (Sicherheitsnetz). */
+  protected voidFloor = -64;
+
+  update(dt: number, input: MoveInput, world: Solids & Pick<World, 'isLoadedAt'>): void {
     if (!world.isLoadedAt(this.pos[0], this.pos[2])) return; // warten, bis der Boden geladen ist
     dt = Math.min(dt, 0.05);
 
@@ -85,7 +88,7 @@ export class Player extends VoxelBody {
     }
 
     this.sweep(dt, world);
-    if (this.pos[1] < -64) { this.pos[1] = 100; this.vel[1] = 0; } // Sicherheitsnetz
+    if (this.pos[1] < this.voidFloor) { this.pos[1] = 100; this.vel[1] = 0; }
   }
 
   collides(world: World): boolean {

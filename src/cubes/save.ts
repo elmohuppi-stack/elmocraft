@@ -7,6 +7,7 @@ import { blockKey } from '../blocks/BlockRegistry';
 import { CUBE_CELLS, type CubeFactory } from '../kern/cube';
 import { blockIdForKey } from '../persistence/chunkCodec';
 import { CUBE_FORMAT, type SavedCube } from '../persistence/cubeStorage';
+import type { FallingBlock } from './falling';
 import type { WorldShape } from './form';
 
 /** Ein veränderter Würfel im Grundrechteck. `placed` sind gebaute Zellen, für die spätere Statik. */
@@ -59,6 +60,8 @@ export interface SavedPlayer {
   z: number;
   yaw: number;
   pitch: number;
+  /** Fliegen statt laufen; fehlt in älteren Ständen. */
+  flying?: boolean;
 }
 
 /** Stand des Geländeerzeugers beim Speichern, damit man spätere Änderungen an ihm erkennen kann. */
@@ -131,6 +134,14 @@ export function readPlayer(world: string): SavedPlayer | null {
   return p && [p.x, p.y, p.z, p.yaw, p.pitch].every(Number.isFinite) ? p : null;
 }
 export const writePlayer = (world: string, p: SavedPlayer): void => put(PLAYER + world, p);
+
+// Gerade fallende Blöcke sind nicht im Gitter; ohne das hier wären sie nach einem Neuladen weg (B10)
+const FALLING = 'elmo.cubes.falling.';
+export const readFalling = (world: string): FallingBlock[] => {
+  const list = read<FallingBlock[]>(FALLING + world);
+  return Array.isArray(list) ? list.filter((f) => [f.id, f.x, f.y, f.z].every(Number.isInteger)) : [];
+};
+export const writeFalling = (world: string, list: FallingBlock[]): void => put(FALLING + world, list);
 
 /** Die zuletzt geöffnete Welt, als Werte wie in der Adresse. */
 export type LastWorld = { seed: string; form: string; size: string };

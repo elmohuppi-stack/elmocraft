@@ -173,7 +173,7 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 
 ## Würfelwelt (`cubes/`, im Aufbau)
 
-`?cubes=1` startet statt des Spiels eine eigene kleine Anwendung (Weiche in `src/entry.ts`). Stand: fliegen, abbauen und setzen, mit Speichern; ohne Kollision und Statik; volle Blöcke und Fackeln (keine Stufen, Treppen, Türen).
+`?cubes=1` startet statt des Spiels eine eigene kleine Anwendung (Weiche in `src/entry.ts`). Stand: laufen und fliegen (G), abbauen und setzen, mit Statik und Speichern; volle Blöcke und Fackeln (keine Stufen, Treppen, Türen).
 
 - `kern/src/terrain.rs` (Rust): Kontinente, Gebirge mit Überhängen, Meer (Höhe 64), Höhlen und Gänge ohne untere Grenze, schwebende Inseln um 336, Bäume, Erze. Keine Flüsse und noch nicht das Klima der Karte. Die Landschaftsebene wird je Würfelsäule zwischengespeichert, das räumliche Rauschen alle 8 (waagrecht) und 4 (senkrecht) Blöcke berechnet und dazwischen gemittelt. Gemessen am 26.12.: im Mittel 2,5 ms je Würfel.
 - `kern/src/world.rs` und `form.ts`: Form (Torus, Kleinsche Flasche, projektive Ebene) und Größe (Vielfaches von 4096, Standard 2²²). Gitterpunkte des Rauschens, die dieselbe Stelle sind, bekommen denselben, mitgespiegelten Gradienten. Würfel jenseits eines Randes sind gespiegelte Würfel des Grundrechtecks, Änderungen gelten für alle Abbilder. Die Spielerposition wird nie umgebrochen. Wahl oben rechts oder per `?form=klein&size=8192`. Die Regeln des Torus in „Weltgenerierung“ und das heutige Spiel sind davon unberührt.
@@ -196,6 +196,9 @@ Einmalig mit einer Versuchsfassung in Node gemessen: Himmelslicht von oben und A
 
 32³ bleibt: Auch mit Nachbarlicht liegt ein Würfel voraussichtlich weit unter einem Bild (16,7 ms).
 - Speichern (`save.ts`): nur veränderte Würfel des Grundrechtecks, im Format 2 (Palette mit Blockschlüsseln, `placed` für die spätere Statik), in einer eigenen IndexedDB `voxel-cubes`; die Welten des Spiels bleiben unberührt. Eine Welt ist durch Seed, Form und Größe bestimmt. Stelle und Blickrichtung liegen in `localStorage`; `?cubes=1` ohne Angaben öffnet die zuletzt besuchte Welt. Nicht lesbare Würfel werden nie überschrieben, ein zweiter Tab auf derselben Welt kann nichts ändern. **Grenze:** Gespeichert sind ganze Würfel. Ändert sich der Geländeerzeuger, passen sie an ihren Rändern nicht mehr zur Umgebung; die Stufe des Erzeugers steht deshalb an jedem Würfel (`generator`). Kein Export, kein Löschen einzelner Welten.
+
+- Laufen (`body.ts`): dieselbe Bewegung wie im Spiel (`player/Player.ts`: Schwerkraft, Springen, Schwimmen, Ducken mit C, Rennen mit Umschalt), ohne Umbruch und ohne Höhengrenze. Solange der Boden nicht geladen ist, wird nicht gerechnet; wer in einem Block steckt, kommt nach oben heraus. Beim Fliegen gibt es keine Kollision.
+- Statik: die Regel des Spiels (`world/Stability.ts`, `analyze`), auf den geladenen Würfeln. Ungeladenes gilt als Anker und wird später nicht nachgeprüft, Gruppen über 16 384 Blöcke gelten als gestützt: K20 ist damit **nicht** behoben, und gerechnet wird in TypeScript. Eingestürzte Blöcke (`falling.ts`) fallen und landen wieder im Gitter; sie verletzen niemanden. Fallende stehen in `localStorage`, damit sie ein Neuladen überstehen.
 
 ## Speicherung (`persistence/`)
 

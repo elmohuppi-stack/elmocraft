@@ -4,6 +4,9 @@ import { deltaX, deltaZ, wrapX, wrapZ } from '../world/Torus';
 
 const EPS = 1e-4;
 
+/** Was ein Körper von der Welt wissen muss. */
+export type Solids = Pick<World, 'getBlock' | 'getCellState'>;
+
 const FULL: Box = [0, 0, 0, 1, 1, 1];
 /** Teilboxen eines Blocks; ein Würfel, wenn keine angegeben sind. */
 const boxesOf = (id: number, state = 0): Box[] => boxesFor(id, state) ?? [FULL];
@@ -48,7 +51,7 @@ export class VoxelBody {
   }
 
   /** Bewegt den Körper um `vel * dt` in Teilschritten (höchstens 0,4 Blöcke), damit nichts übersprungen wird. */
-  sweep(dt: number, world: World): void {
+  sweep(dt: number, world: Solids): void {
     const maxDisp = Math.max(Math.abs(this.vel[0]), Math.abs(this.vel[1]), Math.abs(this.vel[2])) * dt;
     const steps = Math.max(1, Math.ceil(maxDisp / 0.4));
     const sdt = dt / steps;
@@ -58,13 +61,17 @@ export class VoxelBody {
       this.moveAxis(2, this.vel[2] * sdt, world);
       this.moveAxis(1, this.vel[1] * sdt, world);
     }
-    // Auf dem Torus wiederholt sich die Welt in X und Z: die Position bleibt im Umfang
+    this.wrap();
+  }
+
+  /** Auf dem Torus wiederholt sich die Welt in X und Z: die Position bleibt im Umfang. */
+  protected wrap(): void {
     this.pos[0] = wrapX(this.pos[0]);
     this.pos[2] = wrapZ(this.pos[2]);
   }
 
   /** Überlappt der Körper an dieser Position einen festen Block? */
-  overlapsSolid(world: World, px: number, py: number, pz: number): boolean {
+  overlapsSolid(world: Solids, px: number, py: number, pz: number): boolean {
     const h = this.half;
     for (let x = Math.floor(px - h); x <= Math.floor(px + h - 1e-6); x++)
       for (let y = Math.floor(py); y <= Math.floor(py + this.height - 1e-6); y++)
@@ -96,7 +103,7 @@ export class VoxelBody {
     return px + h > bx && px - h < bx + 1 && py + this.height > by && py < by + 1 && pz + h > bz && pz - h < bz + 1;
   }
 
-  private moveAxis(axis: 0 | 1 | 2, delta: number, world: World): void {
+  private moveAxis(axis: 0 | 1 | 2, delta: number, world: Solids): void {
     if (delta === 0) return;
     this.pos[axis] += delta;
     const h = this.half;
