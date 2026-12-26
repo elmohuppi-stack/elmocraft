@@ -1,6 +1,6 @@
 # Entscheidungen
 
-Die ersten Abschnitte sind die Vorlage vor Sprint 5 im Wortlaut (Ausgangslage und offene Fragen von damals). Was gilt, steht unter „Beschlossen“ und in den Abschnitten danach. Die Fragen D1 bis D8 stehen mit Stand in der [ROADMAP.md](ROADMAP.md), E1 bis E13 ebenfalls.
+Die ersten Abschnitte sind die Vorlage vor Sprint 5 im Wortlaut (Ausgangslage und offene Fragen von damals). Was gilt, steht unter „Beschlossen“ und in den Abschnitten danach. Die Fragen D1 bis D8 und E1 bis E13 stehen mit Stand in der [archivierten Roadmap](archiv/ROADMAP-bis-2026-12-26.md), neuere Entscheidungen (ab E14) in der [ROADMAP.md](ROADMAP.md).
 
 Drei Entscheidungen aus dem Plan-Review (L1, L4, L5) beeinflussen Datenformat, Mesh-Format und Umfang des MVP. Sie sollten fallen, bevor Sprint 5 beginnt, weil spätere Änderungen Chunk-Daten, Mesher und Speicherformat gleichzeitig betreffen. Jede Entscheidung hat Optionen, eine Empfehlung und offene Fragen.
 

@@ -1,6 +1,6 @@
 # 2D-Kartenprototyp
 
-ROADMAP Schritt 4 (K22). Grundlage für die Design-Note E6 und für Generator v7. Code in `karte/`, gehört noch nicht zum Spiel. Bilder erzeugen mit `npm run karte -- eins,zwei,drei` (nach `karte-bilder/`, etwa 9 s je Seed).
+Schritt 4 der [alten Roadmap](archiv/ROADMAP-bis-2026-12-26.md) (K22), Übernahme ins Spiel in Schritt 4 der [aktuellen](ROADMAP.md). Grundlage für die Design-Note E6 und für Generator v7. Code in `karte/`, gehört noch nicht zum Spiel. Bilder erzeugen mit `npm run karte -- eins,zwei,drei` (nach `karte-bilder/`, etwa 9 s je Seed).
 
 ## Stufe 1: die ganze Welt in einem Stück (25.12.2026)
 
