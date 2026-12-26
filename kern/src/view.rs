@@ -19,7 +19,7 @@ const SHADOW_END: u32 = 64;
 const LIGHT_MAX: u8 = 15;
 
 /// Eigenschaften je Block-ID, je fünf Bytes: Merker (1 = undurchsichtig, 2 = keine Würfelflächen,
-/// 4 = gekreuzte Flächen wie bei der Fackel), Leuchtstärke, Kachel oben, unten, seitlich.
+/// 4 = gekreuzte Flächen wie bei der Fackel, 8 = aus Teilkästen wie Treppe und Tür), Leuchtstärke, Kachel oben, unten, seitlich.
 pub struct Blocks<'a>(pub &'a [u8]);
 
 impl Blocks<'_> {
@@ -40,6 +40,8 @@ impl Blocks<'_> {
 pub struct View {
     /** Block-IDs, x und z von −16 bis 47, y von −16 bis 63. */
     ids: Vec<u16>,
+    /** Zustandsbytes des mittleren Würfels, für Treppen und Türen. */
+    states: Vec<u8>,
     /** Unterste undurchsichtige Schicht je (x, z) der Würfel zwei und drei Ebenen darüber; 255 = keine. */
     floors: Vec<[u8; 1024]>,
 }
@@ -61,7 +63,7 @@ fn sky_at(gap: u32) -> u8 {
 
 impl View {
     pub fn new() -> View {
-        View { ids: vec![0; (V * HIGH * V) as usize], floors: vec![[255; 1024]; 18] }
+        View { ids: vec![0; (V * HIGH * V) as usize], states: vec![0; CELLS], floors: vec![[255; 1024]; 18] }
     }
 
     /// Nachbarwürfel an der Stelle (dx, dy, dz), jeweils −1 bis 1. (0, 0, 0) ist der Würfel selbst.
@@ -70,6 +72,9 @@ impl View {
             let (x, z, y) = (dx * N + (i as i32 & 31), dz * N + (i as i32 >> 5 & 31), dy * N + (i as i32 >> 10));
             if (-M..N + M).contains(&x) && (-M..N + M).contains(&z) && (-M..HIGH - M).contains(&y) {
                 self.ids[at(x, y, z)] = cube.get_at(i) as u16;
+            }
+            if (dx, dy, dz) == (0, 0, 0) {
+                self.states[i] = (cube.get_at(i) >> 16) as u8;
             }
         }
     }
@@ -164,19 +169,37 @@ impl View {
     /// Ausgabe: Anzahl undurchsichtiger und durchsichtiger Vierecke (je vier Bytes), dann je Viereck
     /// acht Bytes: Achse + 4 · Vorderseite, Schicht i, j, k, Breite, Höhe, Kachel, Licht.
     /// Gekreuzte Flächen haben Achse 3: dann x, y, z, welche Diagonale, 0, Kachel, Licht.
+    /// Blöcke aus Teilkästen haben Achse 7: dann x, y, z, Zustand, Block-ID, 0, Licht. Ihre Form kennt nur
+    /// das Spiel (BlockRegistry), dort entstehen die Flächen.
     pub fn mesh(&self, b: &Blocks) -> Vec<u8> {
         let light = self.light(b);
         let mut out = vec![0u8; 8];
         for (pass, transparent) in [false, true].into_iter().enumerate() {
             let start = out.len();
             self.quads(b, &light, transparent, &mut out);
-            if transparent {
+            if !transparent {
+                self.boxed(b, &light, &mut out);
+            } else {
                 self.crosses(b, &light, &mut out);
             }
             let count = ((out.len() - start) / 8) as u32;
             out[pass * 4..pass * 4 + 4].copy_from_slice(&count.to_le_bytes());
         }
         out
+    }
+
+    fn boxed(&self, b: &Blocks, light: &[u8], out: &mut Vec<u8>) {
+        for y in 0..N {
+            for z in 0..N {
+                for x in 0..N {
+                    let id = self.ids[at(x, y, z)];
+                    if b.flags(id) & 8 != 0 {
+                        let state = self.states[((y * N + z) * N + x) as usize];
+                        out.extend_from_slice(&[7, x as u8, y as u8, z as u8, state, id as u8, 0, light[at(x, y, z)]]);
+                    }
+                }
+            }
+        }
     }
 
     fn crosses(&self, b: &Blocks, light: &[u8], out: &mut Vec<u8>) {
@@ -360,6 +383,17 @@ mod tests {
         assert_eq!(&out[0..8], &[0, 0, 0, 0, 2, 0, 0, 0]);
         assert_eq!(&out[8..14], &[3, 3, 4, 5, 0, 0]);
         assert_eq!(out[14], 7);
+    }
+
+    #[test]
+    fn a_boxed_block_reports_its_place_and_state() {
+        let table: [u8; 10] = [0, 0, 0, 0, 0, 2 | 8, 0, 7, 7, 7];
+        let v = view(|x, y, z| ((x, y, z) == (3, 4, 5)) as u16);
+        let mut with_state = v;
+        with_state.states[(4 * 32 + 5) * 32 + 3] = 2;
+        let out = with_state.mesh(&Blocks(&table));
+        assert_eq!(&out[0..8], &[1, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(&out[8..15], &[7, 3, 4, 5, 2, 1, 0]);
     }
 
     #[test]

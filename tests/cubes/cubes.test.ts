@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { makeStack } from '../../src/items/Items';
 import { createEntity } from '../../src/world/BlockEntities';
 import { BlockType } from '../../src/blocks/BlockTypes';
+import { mirrorValue } from '../../src/cubes/form';
 import { affectedBy } from '../../src/cubes/edit';
 import { canonical, formNumber, FORMS, mirrorCells, parseShape } from '../../src/cubes/form';
 import { cubeIndex, instantiateCubes, CUBE_CELLS } from '../../src/kern/cube';
@@ -150,4 +151,14 @@ describe('Statik in der Würfelwelt', () => {
     expect(fallen).toEqual([-33, -32]);
   });
 
+});
+
+describe('Spiegeln', () => {
+  it('dreht Treppen quer zur Spiegelachse um und lässt alles andere', () => {
+    const stairs = (state: number) => BlockType.STAIRS_N | (state << 16);
+    expect(mirrorValue(stairs(1), true, false)).toBe(stairs(3));
+    expect(mirrorValue(stairs(1), false, true)).toBe(stairs(1));
+    expect(mirrorValue(stairs(0), false, true)).toBe(stairs(2));
+    expect(mirrorValue(BlockType.STONE | (1 << 16), true, true)).toBe(BlockType.STONE | (1 << 16));
+  });
 });
