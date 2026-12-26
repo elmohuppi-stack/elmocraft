@@ -15,7 +15,7 @@ interface ViewExports {
   kern_view_mesh(view: number, table: number, len: number): number;
   kern_lod(
     seed: bigint, form: number, sizeX: number, sizeZ: number, size: number, tx: number, ty: number, tz: number,
-    table: number, tableLen: number, patch: number, patchLen: number,
+    table: number, tableLen: number, patch: number, patchLen: number, smooth: number,
   ): number;
 }
 
@@ -140,6 +140,38 @@ export async function instantiateView(bytes: BufferSource): Promise<(around: Sur
   };
 }
 
+/**
+ * Die Dreiecke der 45°-Sicht (kern/src/terrain/slopes.rs): je Ecke x, y, z in halben Zellen (um 8 verschoben)
+ * und die Kachel. Helligkeit und Kachelkoordinaten folgen aus der Richtung der Fläche.
+ */
+function triangleArrays(bytes: Uint8Array): MeshArrays | null {
+  const n = bytes.length / 4;
+  if (n === 0) return null;
+  const position = new Float32Array(n * 3), uv = new Float32Array(n * 2), layer = new Float32Array(n);
+  const shade = new Float32Array(n), light = new Float32Array(n).fill(0xf0), index = new Uint32Array(n);
+  for (let v = 0; v < n; v++) {
+    for (let d = 0; d < 3; d++) position[v * 3 + d] = (bytes[v * 4 + d] - 8) / 2;
+    layer[v] = bytes[v * 4 + 3];
+    index[v] = v;
+  }
+  for (let t = 0; t < n; t += 3) {
+    const p = position.subarray(t * 3, t * 3 + 9);
+    const a = [p[3] - p[0], p[4] - p[1], p[5] - p[2]], b = [p[6] - p[0], p[7] - p[1], p[8] - p[2]];
+    const x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0];
+    const sum = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1;
+    // Wie bei den Würfelseiten, für Schrägen gemischt
+    const s = (Math.abs(x) * 0.8 + Math.abs(z) * 0.68 + Math.abs(y) * (y > 0 ? 1 : 0.55)) / sum;
+    const flat = Math.abs(y) >= Math.max(Math.abs(x), Math.abs(z));
+    for (let c = 0; c < 3; c++) {
+      const at = c * 3;
+      shade[t + c] = s;
+      uv[(t + c) * 2] = flat ? p[at] : Math.abs(x) > Math.abs(z) ? p[at + 2] : p[at];
+      uv[(t + c) * 2 + 1] = flat ? p[at + 2] : p[at + 1];
+    }
+  }
+  return { position, uv, layer, shade, light, index };
+}
+
 /** Ein grober Würfel der Fernsicht: 16³ Zellen zu je `size` Blöcken an der Stelle (tx, ty, tz) · 16 · size. */
 export interface LodTile {
   size: number;
@@ -148,6 +180,8 @@ export interface LodTile {
   tz: number;
   /** Paare aus Zellenindex (samt Rand, siehe `lodIndex`) und Block: was dort verändert wurde. */
   patch: Uint32Array;
+  /** 45°-Flächen statt Klötzchen. */
+  smooth?: boolean;
 }
 
 export const LOD_CELLS = 16;
@@ -165,13 +199,13 @@ export async function instantiateLod(
     const tablePtr = k.kern_alloc(table.length), patchPtr = k.kern_alloc(patch.length);
     new Uint8Array(k.memory.buffer).set(table, tablePtr);
     new Uint8Array(k.memory.buffer).set(patch, patchPtr);
-    const out = k.kern_lod(w.seed, w.form, w.sizeX, w.sizeZ, t.size, t.tx, t.ty, t.tz, tablePtr, table.length, patchPtr, patch.length / 8);
+    const out = k.kern_lod(w.seed, w.form, w.sizeX, w.sizeZ, t.size, t.tx, t.ty, t.tz, tablePtr, table.length, patchPtr, patch.length / 8, t.smooth ? 1 : 0);
     const len = new DataView(k.memory.buffer).getUint32(out, true);
     const quads = new Uint8Array(k.memory.buffer.slice(out + 12, out + 4 + len));
     k.kern_free(out, len + 4);
     k.kern_free(tablePtr, table.length);
     k.kern_free(patchPtr, patch.length);
-    const mesh = toArrays(quads);
+    const mesh = t.smooth ? triangleArrays(quads) : toArrays(quads);
     // Die Kachel wiederholt sich je Block, nicht je Zelle
     mesh?.uv.forEach((v, i) => { mesh.uv[i] = v * t.size; });
     // Das nahe Wasser ist durchsichtig und über tiefem Grund dunkler als seine Kachel: ferne Flächen angleichen

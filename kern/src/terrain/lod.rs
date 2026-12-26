@@ -6,15 +6,16 @@
 
 use super::*;
 use crate::view::Blocks;
+use super::slopes;
 
 /** Zellen je Kante. */
-const T: i64 = 16;
+pub(super) const T: i64 = 16;
 /** Mit einer Zelle Rand ringsum, oben drei für die Schürzen. */
 const G: i64 = T + 2;
 const H: i64 = T + 4;
 const SKY: u8 = 0xF0;
 
-fn at(x: i64, y: i64, z: i64) -> usize {
+pub(super) fn at(x: i64, y: i64, z: i64) -> usize {
     (((y + 1) * G + z + 1) * G + x + 1) as usize
 }
 
@@ -143,8 +144,9 @@ fn forest(w: &World, s: i64, ox: i64, oy: i64, oz: i64, ids: &mut [u32]) {
 }
 
 /// Flächen eines groben Würfels in der Form von `View::mesh`. `patch` sind Paare aus Zellenindex (samt Rand)
-/// und Block: der veränderte Stand, der das Erzeugte ersetzt.
-pub fn mesh(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patch: &[(u32, u16)], b: &Blocks) -> Vec<u8> {
+/// und Block: der veränderte Stand, der das Erzeugte ersetzt. Mit `smooth` kommen statt Vierecken die Dreiecke
+/// der 45°-Sicht (`slopes`), im selben Kopf.
+pub fn mesh(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patch: &[(u32, u16)], smooth: bool, b: &Blocks) -> Vec<u8> {
     let mut out = vec![0u8; 8];
     let Some(mut ids) = cells(w, s, tx, ty, tz, !patch.is_empty()) else {
         return out;
@@ -154,8 +156,14 @@ pub fn mesh(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patch: &[(u32, u16)], 
             *cell = id as u32;
         }
     }
-    quads(&ids, b, &mut out);
-    let count = ((out.len() - 8) / 8) as u32;
+    let size = if smooth {
+        slopes::mesh(&ids, b, &mut out);
+        12
+    } else {
+        quads(&ids, b, &mut out);
+        8
+    };
+    let count = ((out.len() - 8) / size) as u32;
     out[0..4].copy_from_slice(&count.to_le_bytes());
     out
 }
@@ -242,7 +250,7 @@ mod tests {
     #[test]
     fn deep_rock_and_high_air_have_no_faces() {
         for ty in [-20, 30] {
-            assert_eq!(count(&mesh(&W, 2, 3, ty, 5, &[], &Blocks(&TABLE))), 0);
+            assert_eq!(count(&mesh(&W, 2, 3, ty, 5, &[], false, &Blocks(&TABLE))), 0);
         }
     }
 
@@ -250,7 +258,7 @@ mod tests {
     fn every_level_shows_the_ground() {
         for s in [2, 4, 8, 16, 32] {
             let ground = column(&W, 40, 40).height as i64;
-            let out = mesh(&W, s, 0, ground.div_euclid(16 * s), 0, &[], &Blocks(&TABLE));
+            let out = mesh(&W, s, 0, ground.div_euclid(16 * s), 0, &[], false, &Blocks(&TABLE));
             assert!(count(&out) > 0, "Stufe {s}");
             assert_eq!(out.len(), 8 + count(&out) * 8);
         }
@@ -258,7 +266,17 @@ mod tests {
 
     #[test]
     fn a_changed_cell_in_the_air_appears() {
-        let out = mesh(&W, 2, 3, 30, 5, &[(at(4, 4, 4) as u32, 3)], &Blocks(&TABLE));
+        let out = mesh(&W, 2, 3, 30, 5, &[(at(4, 4, 4) as u32, 3)], false, &Blocks(&TABLE));
         assert_eq!(count(&out), 6);
+    }
+
+    #[test]
+    fn the_smooth_view_shows_the_ground_too() {
+        for s in [2, 32] {
+            let ground = column(&W, 40, 40).height as i64;
+            let out = mesh(&W, s, 0, ground.div_euclid(16 * s), 0, &[], true, &Blocks(&TABLE));
+            assert!(count(&out) > 0, "Stufe {s}");
+            assert_eq!(out.len(), 8 + count(&out) * 12);
+        }
     }
 }

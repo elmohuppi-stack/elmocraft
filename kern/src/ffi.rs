@@ -156,7 +156,7 @@ pub extern "C" fn kern_cube_generate(seed: u64, form: u32, lx: u32, lz: u32, cx:
 #[no_mangle]
 pub unsafe extern "C" fn kern_lod(
     seed: u64, form: u32, lx: u32, lz: u32, size: u32, tx: i32, ty: i32, tz: i32,
-    table: *const u8, table_len: usize, patch: *const u8, patch_len: usize,
+    table: *const u8, table_len: usize, patch: *const u8, patch_len: usize, smooth: u32,
 ) -> *mut u8 {
     let word = |b: &[u8]| u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
     let patch: Vec<(u32, u16)> = std::slice::from_raw_parts(patch, patch_len * 8)
@@ -165,7 +165,7 @@ pub unsafe extern "C" fn kern_lod(
         .collect();
     let data = terrain::lod::mesh(
         &world(seed, form, lx, lz), size as i64, tx as i64, ty as i64, tz as i64,
-        &patch, &Blocks(std::slice::from_raw_parts(table, table_len)),
+        &patch, smooth != 0, &Blocks(std::slice::from_raw_parts(table, table_len)),
     );
     let mut out = (data.len() as u32).to_le_bytes().to_vec();
     out.extend_from_slice(&data);

@@ -26,6 +26,13 @@ const SPLIT = 2.5;
 const LOW = -64, HIGH = 448;
 const JOBS = 3;
 
+/** Versuch: ab welcher Stufe 45°-Flächen statt Klötzchen gezeigt werden. */
+export const LOD_STYLES = [
+  { name: 'Ferne: Klötze', from: 99 },
+  { name: 'Ferne: 45° ab der mittleren Entfernung', from: 3 },
+  { name: 'Ferne: 45° überall', from: 1 },
+];
+
 interface Tile {
   l: number; x: number; y: number; z: number;
   wanted: boolean;
@@ -56,6 +63,7 @@ export class CubeFarView {
   private near = { x: 0, y: 0, z: 0 };
   private hidden = false;
   private wait = 0;
+  private style = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -76,6 +84,15 @@ export class CubeFarView {
       return w;
     });
     world.onCubeChanged = (cx, cy, cz) => this.changed(cx, cy, cz);
+  }
+
+  /** Schaltet zur nächsten Darstellung und gibt ihren Namen zurück. Das Alte bleibt, bis das Neue da ist. */
+  nextStyle(): string {
+    this.style = (this.style + 1) % LOD_STYLES.length;
+    for (const t of this.tiles.values()) if (t.ready || t.busy) t.stale = true;
+    // Neu einreihen, von nah nach fern; `pending` zählt damit sofort richtig
+    this.select();
+    return LOD_STYLES[this.style].name;
   }
 
   get stats() {
@@ -172,7 +189,7 @@ export class CubeFarView {
   private build(t: Tile): void {
     t.busy = true;
     t.stale = false;
-    const tile: LodTile = { size: 1 << t.l, tx: t.x, ty: t.y, tz: t.z, patch: this.patch(t) };
+    const tile: LodTile = { size: 1 << t.l, tx: t.x, ty: t.y, tz: t.z, patch: this.patch(t), smooth: t.l >= LOD_STYLES[this.style].from };
     const id = this.jobId++;
     this.waiting.set(id, (mesh) => {
       t.busy = false;
@@ -303,7 +320,7 @@ export class CubeFarView {
     g.setAttribute('shade', new BufferAttribute(a.shade, 1));
     g.setAttribute('light', new BufferAttribute(a.light, 1));
     g.setIndex(new BufferAttribute(a.index, 1));
-    g.boundingSphere = new Sphere(new Vector3(T / 2, T / 2, T / 2), (Math.sqrt(3) * T) / 2 + 1);
+    g.boundingSphere = new Sphere(new Vector3(T / 2, T / 2, T / 2), (Math.sqrt(3) * T) / 2 + 3);
     const m = new Mesh(g, this.materials.opaque);
     m.scale.setScalar(1 << t.l);
     const e = edge(t.l);

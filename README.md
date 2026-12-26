@@ -45,6 +45,7 @@ URL-Parameter:
 | G | Flugmodus (Space hoch, C runter) |
 | M | Hintergrundmusik an oder aus |
 | H | Tastenübersicht |
+| V | Ferne umschalten: Klötze, 45° ab der Mitte, 45° überall (Versuch) |
 | F3 | Debug-Anzeige |
 | ESC | Pause / Maus freigeben |
 

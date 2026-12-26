@@ -131,6 +131,13 @@ test('Würfelwelt: Fernsicht aus groben Würfeln, die Gebautes zeigt', async ({ 
   }, before);
   expect(seen).toBe(true);
   expect(errors).toEqual([]);
+  // V: dieselbe Ferne in 45°-Flächen
+  for (let i = 0; i < 2; i++) await page.evaluate(() => (window as any).game.chunks.nextViewStyle());
+  // Dreiecke ohne gemeinsame Ecken: so viele Indizes wie Ecken
+  await expect.poll(() => page.evaluate(() => (window as any).game.scene.children.some(
+    (m: any) => m.visible && m.scale.x >= 2 && m.geometry?.index?.count === m.geometry.attributes.position.count)), { timeout: 90_000 }).toBe(true);
+  await expect.poll(async () => (await far()).pending, { timeout: 90_000 }).toBe(0);
+  expect((await far()).shown).toBeGreaterThan(50);
 });
 
 test('Ohne Angaben startet die Würfelwelt; die alten Welten bleiben erreichbar', async ({ page }) => {
