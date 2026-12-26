@@ -148,11 +148,28 @@ pub extern "C" fn kern_cube_generate(seed: u64, form: u32, lx: u32, lz: u32, cx:
     Box::into_raw(Box::new(terrain::cube(&world(seed, form, lx, lz), cx as i64, cy as i64, cz as i64)))
 }
 
-/// Für die Fernsicht: (Höhe + 1024) · 256 + oberster Block.
+/// Flächen eines groben Würfels für die Fernsicht (`terrain::lod`). `patch` sind je Eintrag zwei 32-Bit-Zahlen:
+/// Zellenindex und Block. Ergebnis wie bei `kern_view_mesh`.
+///
+/// # Safety
+/// `table` zeigt auf `table_len` lesbare Bytes, `patch` auf `8 · patch_len` lesbare Bytes.
 #[no_mangle]
-pub extern "C" fn kern_surface(seed: u64, form: u32, lx: u32, lz: u32, x: i32, z: i32) -> u32 {
-    let (y, block) = terrain::surface(&world(seed, form, lx, lz), x as i64, z as i64);
-    (y + 1024) as u32 * 256 + block
+pub unsafe extern "C" fn kern_lod(
+    seed: u64, form: u32, lx: u32, lz: u32, size: u32, tx: i32, ty: i32, tz: i32,
+    table: *const u8, table_len: usize, patch: *const u8, patch_len: usize,
+) -> *mut u8 {
+    let word = |b: &[u8]| u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+    let patch: Vec<(u32, u16)> = std::slice::from_raw_parts(patch, patch_len * 8)
+        .chunks_exact(8)
+        .map(|e| (word(&e[0..4]), word(&e[4..8]) as u16))
+        .collect();
+    let data = terrain::lod::mesh(
+        &world(seed, form, lx, lz), size as i64, tx as i64, ty as i64, tz as i64,
+        &patch, &Blocks(std::slice::from_raw_parts(table, table_len)),
+    );
+    let mut out = (data.len() as u32).to_le_bytes().to_vec();
+    out.extend_from_slice(&data);
+    Box::into_raw(out.into_boxed_slice()) as *mut u8
 }
 
 /// Höhe des Geländes an einer Spalte, für den Startplatz.

@@ -50,7 +50,7 @@ URL-Parameter:
 
 ## Die Welt
 
-Die Welt besteht aus Würfeln von 32³ Blöcken: ohne Höhengrenze, mit Höhlen, Überhängen und schwebenden Inseln, wahlweise als Torus, Kleinsche Flasche oder projektive Ebene (Menü „Neue Welt“). L schaltet eine Lampe ein. Die Fernsicht zeigt nur das Grundgelände, ohne Inseln und Gebautes.
+Die Welt besteht aus Würfeln von 32³ Blöcken: ohne Höhengrenze, mit Höhlen, Überhängen und schwebenden Inseln, wahlweise als Torus, Kleinsche Flasche oder projektive Ebene (Menü „Neue Welt“). L schaltet eine Lampe ein. Die Fernsicht ist in 3D: Auch ferne Inseln, Berge, Wälder und größere Bauten sind zu sehen, in gröberen Blöcken.
 
 Die frühere flache Welt mit ihren Spielständen ist über „Welten → Alte flache Welten“ (`?alt=1`) weiter erreichbar.
 

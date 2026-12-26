@@ -2,6 +2,7 @@
  * Licht und Flächen eines Würfels aus dem Rust-Kern (kern/src/view.rs). Läuft im Worker.
  */
 import { BLOCK_COUNT, CROSS_LAYER, FACE_LAYER, IS_BOXED, IS_CROSS, IS_OPAQUE, LIGHT_EMIT } from '../blocks/BlockRegistry';
+import { BlockType } from '../blocks/BlockTypes';
 import { boxMesh, joinArrays, type BoxCell, type ChunkMeshData, type MeshArrays } from '../meshing/GreedyMesher';
 
 interface ViewExports {
@@ -12,6 +13,10 @@ interface ViewExports {
   kern_view_cube(view: number, dx: number, dy: number, dz: number, ptr: number, len: number): number;
   kern_view_floor(view: number, dx: number, level: number, dz: number, ptr: number): void;
   kern_view_mesh(view: number, table: number, len: number): number;
+  kern_lod(
+    seed: bigint, form: number, sizeX: number, sizeZ: number, size: number, tx: number, ty: number, tz: number,
+    table: number, tableLen: number, patch: number, patchLen: number,
+  ): number;
 }
 
 /** Umgebung eines Würfels: 27 kodierte Würfel (Reihenfolge y, z, x) und 18 Böden darüber (Ebene, z, x). */
@@ -132,5 +137,45 @@ export async function instantiateView(bytes: BufferSource): Promise<(around: Sur
       opaque: withBoxes(data.subarray(8, 8 + opaque * 8)),
       transparent: toArrays(data.subarray(8 + opaque * 8, 8 + (opaque + transparent) * 8)),
     };
+  };
+}
+
+/** Ein grober Würfel der Fernsicht: 16³ Zellen zu je `size` Blöcken an der Stelle (tx, ty, tz) · 16 · size. */
+export interface LodTile {
+  size: number;
+  tx: number;
+  ty: number;
+  tz: number;
+  /** Paare aus Zellenindex (samt Rand, siehe `lodIndex`) und Block: was dort verändert wurde. */
+  patch: Uint32Array;
+}
+
+export const LOD_CELLS = 16;
+export const lodIndex = (x: number, y: number, z: number): number =>
+  ((y + 1) * (LOD_CELLS + 2) + z + 1) * (LOD_CELLS + 2) + x + 1;
+
+export async function instantiateLod(
+  bytes: BufferSource,
+): Promise<(world: { seed: bigint; form: number; sizeX: number; sizeZ: number }, tile: LodTile) => MeshArrays | null> {
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  const k = instance.exports as unknown as ViewExports;
+  const table = blockTable();
+  return (w, t) => {
+    const patch = new Uint8Array(t.patch.buffer, t.patch.byteOffset, t.patch.byteLength);
+    const tablePtr = k.kern_alloc(table.length), patchPtr = k.kern_alloc(patch.length);
+    new Uint8Array(k.memory.buffer).set(table, tablePtr);
+    new Uint8Array(k.memory.buffer).set(patch, patchPtr);
+    const out = k.kern_lod(w.seed, w.form, w.sizeX, w.sizeZ, t.size, t.tx, t.ty, t.tz, tablePtr, table.length, patchPtr, patch.length / 8);
+    const len = new DataView(k.memory.buffer).getUint32(out, true);
+    const quads = new Uint8Array(k.memory.buffer.slice(out + 12, out + 4 + len));
+    k.kern_free(out, len + 4);
+    k.kern_free(tablePtr, table.length);
+    k.kern_free(patchPtr, patch.length);
+    const mesh = toArrays(quads);
+    // Die Kachel wiederholt sich je Block, nicht je Zelle
+    mesh?.uv.forEach((v, i) => { mesh.uv[i] = v * t.size; });
+    // Das nahe Wasser ist durchsichtig und über tiefem Grund dunkler als seine Kachel: ferne Flächen angleichen
+    mesh?.layer.forEach((l, i) => { if (l === FACE_LAYER[BlockType.WATER * 3]) mesh.shade[i] *= 0.75; });
+    return mesh;
   };
 }

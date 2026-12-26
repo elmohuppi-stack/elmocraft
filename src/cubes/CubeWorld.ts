@@ -60,6 +60,8 @@ export class CubeWorld extends World {
   readonly stats = { meshed: 0, generating: 0, meshing: 0, queued: 0 };
   /** Wird nach jeder Änderung gerufen, damit bald gespeichert wird. */
   onChanged: (() => void) | null = null;
+  /** Wird für jeden geladenen Würfel gerufen, dessen Inhalt sich geändert hat (für die Fernsicht). */
+  onCubeChanged: ((cx: number, cy: number, cz: number) => void) | null = null;
 
   private readonly entries = new Map<string, Entry>();
   /** Veränderte Würfel im Grundrechteck: `stored` aus dem Speicher, `edited` sobald einer gebraucht wurde. */
@@ -353,6 +355,23 @@ export class CubeWorld extends World {
   /** Wächst, wenn Würfel erstmals gezeichnet oder entladen werden. */
   coverVersion = 0;
 
+  /** Alle Würfel, die zu sehen sind. */
+  forEachDrawn(visit: (cx: number, cy: number, cz: number) => void): void {
+    for (const e of this.entries.values()) if (e.drawn) visit(e.cx, e.cy, e.cz);
+  }
+
+  /** Gibt es irgendwo veränderte Würfel? */
+  get changed(): boolean {
+    return this.stored.size > 0 || this.edited.size > 0;
+  }
+
+  /** Die veränderten Zellen dieses Würfels, wie er hier liegt; null, wenn unverändert. */
+  editsAt(cx: number, cy: number, cz: number): Uint32Array | null {
+    const h = this.home(cx, cy, cz);
+    const cube = this.editedCube(h.key);
+    return cube ? mirrorCells(cube.cells, h.mirrorX, h.mirrorZ) : null;
+  }
+
   /** Ist dieser Würfel zu sehen (auch wenn er keine Flächen hat)? */
   drawn(cx: number, cy: number, cz: number): boolean {
     return this.entries.get(keyOf(cx, cy, cz))?.drawn ?? false;
@@ -527,6 +546,7 @@ export class CubeWorld extends World {
       if (!cells) continue;
       const before = e.cube;
       e.cube = this.fromEdits(e.cx, e.cy, e.cz)!;
+      this.onCubeChanged?.(e.cx, e.cy, e.cz);
       const floorChanged = e.cube.floor.some((v, i) => v !== before.floor[i]);
       for (const cell of cells) {
         const lx = cell % S, ly = Math.floor(cell / (S * S)), lz = Math.floor(cell / S) % S;

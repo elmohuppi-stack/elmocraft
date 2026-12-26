@@ -98,12 +98,38 @@ test('Würfelwelt: neue Welt und Weltliste im Menü', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('Würfelwelt: Fernsicht über der Erde', async ({ page }) => {
+test('Würfelwelt: Fernsicht aus groben Würfeln, die Gebautes zeigt', async ({ page }) => {
   const errors = await play(page, '&seed=weit');
-  await expect.poll(() => page.evaluate(() => {
+  const far = () => page.evaluate(() => (window as any).game.chunks.far as { shown: number; pending: number });
+  await expect.poll(async () => (await far()).shown, { timeout: 90_000 }).toBeGreaterThan(50);
+  await expect.poll(async () => (await far()).pending, { timeout: 90_000 }).toBe(0);
+  // Ein Block hoch über der Welt, dann so weit weg, dass nur noch die Fernsicht ihn zeigt
+  const before = await page.evaluate(() => {
     const g = (window as any).game;
-    return g.scene.fog.far > 1000 && g.chunks.stats.meshed > 0 && g.scene.children.filter((m: any) => m.geometry?.attributes.color?.count > 500).length;
-  }), { timeout: 60_000 }).toBeGreaterThan(5);
+    const x = Math.floor(g.player.pos[0]), z = Math.floor(g.player.pos[2]), y = Math.floor(g.player.pos[1]) + 20;
+    for (let dx = 0; dx < 8; dx++) for (let dy = 0; dy < 8; dy++) for (let dz = 0; dz < 8; dz++) g.world.setBlock(x + dx, y + dy, z + dz, 3);
+    g.player.flying = true;
+    g.player.pos = [x + 700, y, z];
+    g.player.snap();
+    return { x, y, z };
+  });
+  await page.waitForTimeout(1000);
+  await expect.poll(async () => (await far()).pending, { timeout: 90_000 }).toBe(0);
+  const seen = await page.evaluate(({ x, y, z }) => {
+    const g = (window as any).game;
+    // Die Meshes liegen relativ zum Bezugspunkt, die Kamera auch
+    const ox = g.player.pos[0] - g.camera.position.x, oz = g.player.pos[2] - g.camera.position.z;
+    return g.scene.children.some((m: any) => {
+      if (!m.visible || !(m.scale.x >= 2) || !m.geometry) return false;
+      const p = m.geometry.attributes.position.array, s = m.scale.x;
+      for (let i = 0; i < p.length; i += 3) {
+        const vx = m.position.x + p[i] * s + ox, vy = m.position.y + p[i + 1] * s, vz = m.position.z + p[i + 2] * s + oz;
+        if (vx >= x - s && vx <= x + 8 + s && vz >= z - s && vz <= z + 8 + s && vy >= y + 4 && vy <= y + 8 + s) return true;
+      }
+      return false;
+    });
+  }, before);
+  expect(seen).toBe(true);
   expect(errors).toEqual([]);
 });
 

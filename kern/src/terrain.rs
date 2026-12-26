@@ -32,6 +32,8 @@ const CRYSTAL: u32 = 22;
 const SPRUCE_LOG: u32 = 25;
 const SPRUCE_LEAVES: u32 = 26;
 
+pub mod lod;
+
 const N: i64 = SIZE as i64;
 /** Abstand der Stützstellen für das räumliche Rauschen, waagrecht und senkrecht. */
 const STEP: i64 = 8;
@@ -224,18 +226,6 @@ fn ore(w: &World, x: i64, y: i64, z: i64) -> u32 {
         21 if y < -40 => CRYSTAL,
         _ => STONE,
     }
-}
-
-/** Geländehöhe und oberster Block einer Spalte, für die Fernsicht. Wald erscheint als Laub. */
-pub fn surface(w: &World, x: i64, z: i64) -> (i64, u32) {
-    let c = column(w, x, z);
-    let y = c.height as i64;
-    if y < SEA {
-        return (y, WATER);
-    }
-    let block = soil(&c, y, 1);
-    let forest = block == GRASS && c.moisture > 0.15 && c.mountain <= 0.3;
-    (y, if forest { LEAVES } else { block })
 }
 
 /** Würfel im Grundrechteck. */
