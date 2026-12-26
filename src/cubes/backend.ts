@@ -28,6 +28,7 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
       let setting = 0;
       return {
         stats: world.stats,
+        nextViewStyle: () => view.nextStyle(),
         get far() { return view.stats; },
         // Würfel sind doppelt so breit wie die Chunks, nach denen die Einstellung zählt
         get viewDistance() { return setting; },

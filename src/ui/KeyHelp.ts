@@ -13,6 +13,7 @@ export const KEY_ROWS: [string, string][] = [
   ['G', 'Flugmodus'],
   ['Q', 'Gegenstand fallen lassen'],
   ['M', 'Musik an / aus'],
+  ['V', 'Ferne: Klötze oder 45° (Versuch)'],
   ['F3', 'Debug-Anzeige'],
   ['Esc', 'Pause'],
   ['H', 'diese Übersicht ein / aus'],
