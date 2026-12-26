@@ -12,7 +12,7 @@ test(`Abnahme 1c: Speicher bleibt begrenzt, ${SECONDS} Sekunden Betrieb`, async 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await page.goto('/?seed=abnahme-1c');
+  await page.goto('/?alt=1&seed=abnahme-1c');
   await page.waitForFunction(() => (window as any).game?.ready === true, null, { timeout: 120_000 });
   await page.evaluate(() => { (window as any).game.player.flying = true; });
 

@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Die Würfelwelt (`?cubes=1`) als Untergrund des Spiels.
+// Die Würfelwelt als Untergrund des Spiels (der normale Weg).
 
 /** Wartet, bis der Spieler steht, und tut so, als wäre die Maus gefangen, damit die Spiellogik läuft. */
 async function play(page: Page, query: string): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`/?cubes=1&rd=3${query}`);
+  await page.goto(`/?rd=3${query}`);
   await page.waitForFunction(() => (window as any).game?.ready, null, { timeout: 100_000 });
   await page.evaluate(() => Object.defineProperty((window as any).game.input, 'locked', { get: () => true }));
   return errors;
@@ -105,4 +105,19 @@ test('Würfelwelt: Fernsicht über der Erde', async ({ page }) => {
     return g.scene.fog.far > 1000 && g.chunks.stats.meshed > 0 && g.scene.children.filter((m: any) => m.geometry?.attributes.color?.count > 500).length;
   }), { timeout: 60_000 }).toBeGreaterThan(5);
   expect(errors).toEqual([]);
+});
+
+test('Ohne Angaben startet die Würfelwelt; die alten Welten bleiben erreichbar', async ({ page }) => {
+  await play(page, '');
+  expect(await page.evaluate(() => (window as any).game.world.shape?.form)).toBeTruthy();
+  await page.reload();
+  await page.click('#menu [data-go="worlds"]');
+  await page.click('#otherworlds');
+  await page.waitForURL(/alt=1/);
+  await page.waitForFunction(() => (window as any).game?.ready, null, { timeout: 100_000 });
+  expect(await page.evaluate(() => (window as any).game.world.shape)).toBeUndefined();
+  // Ein alter Link mit Welt-ID führt ebenfalls dorthin
+  await page.goto('/?world=alte-welt&seed=alte-welt');
+  await page.waitForFunction(() => (window as any).game?.ready, null, { timeout: 100_000 });
+  expect(await page.evaluate(() => (window as any).game.world.shape)).toBeUndefined();
 });

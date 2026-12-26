@@ -62,7 +62,7 @@ async function run(name, rd, round, frei) {
   const cdp = await page.context().newCDPSession(page); await cdp.send('Performance.enable');
   const busy = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value;
   const t0 = Date.now();
-  await page.goto(`http://localhost:${4401 + names.indexOf(name)}/?seed=messung&mode=creative&rd=${rd}`);
+  await page.goto(`http://localhost:${4401 + names.indexOf(name)}/?alt=1&seed=messung&mode=creative&rd=${rd}`);
   await page.waitForFunction(() => (window.__game ?? window.game)?.ready === true, null, { timeout: 120000 });
   const readyMs = Date.now() - t0;
   // warten, bis die Sichtweite fertig geladen ist

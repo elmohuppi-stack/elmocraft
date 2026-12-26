@@ -171,9 +171,9 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - Synthetisch über Web Audio: Abbau, Platzieren, Essen, Treffer, Schaden, Tod eines Tieres. Ohne Web Audio bleibt das Spiel stumm, läuft aber weiter.
 - Musik und Effekte nutzen einen gemeinsamen Audiokontext (`audio/audioContext.ts`).
 
-## Würfelwelt (`cubes/`, im Aufbau)
+## Würfelwelt (`cubes/`, der normale Weg)
 
-`?cubes=1` startet **dasselbe Spiel** auf einem anderen Untergrund. `core/Backend.ts` nennt, was darunter liegt: eine Welt (`World`), wie sie geladen und gezeichnet wird, und wie sie gespeichert wird. `core/ColumnBackend.ts` ist die bisherige Säulenwelt, `cubes/backend.ts` die Würfelwelt. Abbauen, Inventar, Handwerk, Ofen, Truhe, Statik, Tiere, Gegner, Tag und Nacht sind damit derselbe Code.
+Seit dem 26.12. ist sie die Welt des Spiels; die Säulenwelt läuft noch mit `?alt=1` oder einem alten Link mit `?world=…`. Es ist **dasselbe Spiel** auf einem anderen Untergrund. `core/Backend.ts` nennt, was darunter liegt: eine Welt (`World`), wie sie geladen und gezeichnet wird, und wie sie gespeichert wird. `core/ColumnBackend.ts` ist die bisherige Säulenwelt, `cubes/backend.ts` die Würfelwelt. Abbauen, Inventar, Handwerk, Ofen, Truhe, Statik, Tiere, Gegner, Tag und Nacht sind damit derselbe Code.
 
 - `CubeWorld.ts` erweitert `World`: Würfel 32³ im Umkreis, ohne Höhengrenze und ohne Umbruch der Koordinaten (`Unbounded` in `world/Torus.ts`). Jenseits eines Randes liegt der gespiegelte Würfel des Grundrechtecks; Änderungen, Truhen und Öfen stehen nur dort. Öfen laufen nur in geladenen Würfeln des Grundrechtecks.
 - Licht und Flächen rechnet `kern/src/view.rs` im Worker. Für die Regeln der Gegner gibt es nur eine Näherung (`lightAt`: Dach über der Stelle, Fackeln in der Nähe ohne Wände).

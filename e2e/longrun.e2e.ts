@@ -34,7 +34,7 @@ test(`Speicherverbrauch bleibt über ${MINUTES} Minuten stabil`, async ({ page }
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await page.goto('/?seed=langzeit');
+  await page.goto('/?alt=1&seed=langzeit');
   await page.waitForFunction(() => (window as any).game?.ready === true, null, { timeout: 120_000 });
 
   const cdp = await page.context().newCDPSession(page);

@@ -48,17 +48,19 @@ URL-Parameter:
 | F3 | Debug-Anzeige |
 | ESC | Pause / Maus freigeben |
 
-## Würfelwelt (im Aufbau)
+## Die Welt
 
-Mit `?cubes=1` an der Adresse läuft das Spiel auf der künftigen Welt aus Würfeln: ohne Höhengrenze, mit Höhlen, und als Torus, Kleinsche Flasche oder projektive Ebene (Menü „Neue Welt“). L schaltet eine Lampe ein. Die Fernsicht zeigt nur das Grundgelände, ohne Inseln und Gebautes. Eigene Spielstände, die des normalen Spiels bleiben unberührt.
+Die Welt besteht aus Würfeln von 32³ Blöcken: ohne Höhengrenze, mit Höhlen, Überhängen und schwebenden Inseln, wahlweise als Torus, Kleinsche Flasche oder projektive Ebene (Menü „Neue Welt“). L schaltet eine Lampe ein. Die Fernsicht zeigt nur das Grundgelände, ohne Inseln und Gebautes.
+
+Die frühere flache Welt mit ihren Spielständen ist über „Welten → Alte flache Welten“ (`?alt=1`) weiter erreichbar.
 
 ## Spielstände
 
-Welten liegen im Browser (IndexedDB). Im Menü unter „Welten“ lässt sich jede Welt als Datei exportieren und wieder importieren. Eine Welt kann nur in einem Tab gleichzeitig offen sein.
+Welten liegen im Browser (IndexedDB). Export und Import als Datei gibt es bisher nur für die alten flachen Welten. Eine Welt kann nur in einem Tab gleichzeitig offen sein.
 
 ## Stand
 
-Enthalten: seed-basierte Welt mit 5 Biomen, Höhlen, Erzen und Bäumen, Fernsicht, Voxel-Licht, Tag und Nacht, Gesundheit und Hunger, Tiere und Nachtgegner, Inventar, Rezepte, Werkbank, Ofen, Truhe, Werkzeuge, Schwerter, Rüstung, Bett, Türen, Treppen und Stufen, Bau-Statik, Speichern, Hauptmenü mit Einstellungen (auch „Friedlich“).
+Enthalten: seed-basierte Welt mit Gebirgen, Höhlen, Erzen und Bäumen, Fernsicht, Voxel-Licht, Tag und Nacht, Gesundheit und Hunger, Tiere und Nachtgegner, Inventar, Rezepte, Werkbank, Ofen, Truhe, Werkzeuge, Schwerter, Rüstung, Bett, Türen, Treppen und Stufen, Bau-Statik, Speichern, Hauptmenü mit Einstellungen (auch „Friedlich“).
 
 Noch nicht enthalten: fließendes Wasser, Landwirtschaft, Strukturen, Wetter, Koop, Smooth Lighting und Ambient Occlusion.
 
