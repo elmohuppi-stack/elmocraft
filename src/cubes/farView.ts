@@ -24,25 +24,31 @@ export const LOD_REACH = 2560;
 /**
  * Versuch (ROADMAP, Schritt 3): gleich viel Detail je Grad. Ein Würfel wird geteilt, solange er näher ist als
  * `ratio` mal die Größe seiner Zellen. Eine Zelle erscheint damit höchstens unter dem Winkel 1/ratio.
- * Die erste Stufe ist der bisherige Stand (bis 2,9° je Zelle).
  */
 export const LOD_DETAILS = [
-  { name: 'Detail: wie bisher', ratio: 20 },
   { name: 'Detail: 2° je Zelle', ratio: 29 },
   { name: 'Detail: 1° je Zelle', ratio: 57 },
   { name: 'Detail: ½° je Zelle', ratio: 115 },
 ];
 const DETAIL_KEY = 'elmo.cubes.detail';
+
+/** Versuch: die drei Formen der Ferne. Ab Stufe `from` (Zellen zu 2^from Blöcken) freie Polygone statt Klötzen. */
+export const LOD_STYLES = [
+  { name: 'Ferne: nur Klötze', from: 99 },
+  { name: 'Ferne: Klötze, dann Polygone', from: 2 },
+  { name: 'Ferne: nur Polygone', from: 1 },
+];
+const STYLE_KEY = 'elmo.cubes.form';
+
 /** Darunter ist nur Fels, darüber nur Luft. */
 const LOW = -64, HIGH = 448;
 const JOBS = 3;
 
-/** Versuch: ab welcher Stufe 45°-Flächen statt Klötzchen gezeigt werden. */
-export const LOD_STYLES = [
-  { name: 'Ferne: Klötze', from: 99 },
-  { name: 'Ferne: 45° ab der mittleren Entfernung', from: 3 },
-  { name: 'Ferne: 45° überall', from: 1 },
-];
+/** Die gewählte Einstellung: aus der Adresse, sonst wie zuletzt. */
+function chosen(list: unknown[], param: string, key: string): number {
+  const n = Number(new URLSearchParams(location.search).get(param) ?? localStorage.getItem(key) ?? 0);
+  return list[n] ? n : 0;
+}
 
 interface Tile {
   l: number; x: number; y: number; z: number;
@@ -99,8 +105,8 @@ export class CubeFarView {
       return w;
     });
     world.onCubeChanged = (cx, cy, cz) => this.changed(cx, cy, cz);
-    const chosen = Number(new URLSearchParams(location.search).get('fein') ?? localStorage.getItem(DETAIL_KEY) ?? 0);
-    this.detail = LOD_DETAILS[chosen] ? chosen : 0;
+    this.detail = chosen(LOD_DETAILS, 'fein', DETAIL_KEY);
+    this.style = chosen(LOD_STYLES, 'form', STYLE_KEY);
   }
 
   /** Schaltet zur nächsten Feinheit und gibt ihren Namen zurück. */
@@ -114,6 +120,7 @@ export class CubeFarView {
   /** Schaltet zur nächsten Darstellung und gibt ihren Namen zurück. Das Alte bleibt, bis das Neue da ist. */
   nextStyle(): string {
     this.style = (this.style + 1) % LOD_STYLES.length;
+    localStorage.setItem(STYLE_KEY, String(this.style));
     for (const t of this.tiles.values()) if (t.ready || t.busy) t.stale = true;
     // Neu einreihen, von nah nach fern; `pending` zählt damit sofort richtig
     this.select();
@@ -123,7 +130,7 @@ export class CubeFarView {
   get stats() {
     let shown = 0;
     for (const t of this.tiles.values()) if (t.seen) shown++;
-    return { detail: this.detail, tiles: this.tiles.size, shown, pending: this.queue.length + this.running };
+    return { style: this.style, detail: this.detail, tiles: this.tiles.size, shown, pending: this.queue.length + this.running };
   }
 
   /** Für die Tests: Ist in der Säule (x, z) irgendetwas zu sehen? */

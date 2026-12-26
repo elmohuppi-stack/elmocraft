@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::view::Blocks;
-use super::slopes;
+use super::surface;
 
 /** Zellen je Kante. */
 pub(super) const T: i64 = 16;
@@ -19,8 +19,16 @@ pub(super) fn at(x: i64, y: i64, z: i64) -> usize {
     (((y + 1) * G + z + 1) * G + x + 1) as usize
 }
 
-/** Die Zellen des Würfels (tx, ty, tz) samt Rand; leer (`None`), wenn er sicher keine Fläche hat. */
-fn cells(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patched: bool) -> Option<Vec<u32>> {
+/** Die Zellen eines Würfels samt Rand: je Zelle der Block und, für die Polygone, wie tief ihre Mitte im Fels liegt. */
+struct Cells {
+    ids: Vec<u32>,
+    density: Vec<f32>,
+    /** Je Spalte (z · T + x): Liegt hier oder daneben der Grund unter dem Meer? */
+    wet: Vec<bool>,
+}
+
+/** Die Zellen des Würfels (tx, ty, tz); leer (`None`), wenn er sicher keine Fläche hat. */
+fn cells(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patched: bool, smooth: bool) -> Option<Cells> {
     let size = T * s;
     let (ox, oy, oz) = (tx * size, ty * size, tz * size);
     let mut columns = Vec::with_capacity((G * G) as usize);
@@ -43,6 +51,7 @@ fn cells(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patched: bool) -> Option<
     }
 
     let mut ids = vec![AIR; (G * G * H) as usize];
+    let mut density = vec![-1.0f32; (G * G * H) as usize];
     for z in -1..=T {
         for x in -1..=T {
             let (c, isle) = columns[((z + 1) * G + x + 1) as usize];
@@ -52,17 +61,30 @@ fn cells(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patched: bool) -> Option<
                 let y0 = oy + y * s;
                 let middle = y0 + s / 2;
                 let depth = c.height - middle as f64;
-                let mut solid = depth > 0.0;
+                let mut deep = depth;
                 if depth.abs() < 1.5 * reach {
                     let (nx, ny, nz) = (wx as f64, middle as f64, wz as f64);
                     let bulge = w.noise3(nx, ny, nz, 64, 40, 70) + 0.5 * w.noise3(nx, ny, nz, 32, 20, 71);
-                    solid = depth + bulge * reach > 0.0;
+                    deep += bulge * reach;
                 }
-                // Die Schicht unter dem Meeresspiegel ist über tieferem Grund immer Wasser
-                if c.height < SEA as f64 && y0 < SEA && y0 + s >= SEA {
-                    solid = false;
+                let mut solid = deep > 0.0;
+                let mut floating = false;
+                if smooth {
+                    // Die Polygone zeigen die wahre Form, auch die der Inseln
+                    if let Some((a, b)) = isle {
+                        let inside = (middle - a).min(b + 1 - middle) as f64;
+                        floating = inside > 0.0;
+                        deep = deep.max(inside);
+                        solid = deep > 0.0;
+                    }
+                    density[at(x, y, z)] = deep as f32;
+                } else {
+                    // Die Schicht unter dem Meeresspiegel ist über tieferem Grund immer Wasser
+                    if c.height < SEA as f64 && y0 < SEA && y0 + s >= SEA {
+                        solid = false;
+                    }
+                    floating = isle.is_some_and(|(a, b)| 2 * ((b + 1).min(y0 + s) - a.max(y0)) >= s);
                 }
-                let floating = isle.is_some_and(|(a, b)| 2 * ((b + 1).min(y0 + s) - a.max(y0)) >= s);
                 ids[at(x, y, z)] = if solid || floating {
                     STONE
                 } else if y0 < SEA && c.height < (SEA + 40) as f64 {
@@ -103,8 +125,23 @@ fn cells(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patched: bool) -> Option<
 
     if s <= 4 {
         forest(w, s, ox, oy, oz, &mut ids);
+        if smooth {
+            // Baumkronen werden zu Buckeln
+            for (id, deep) in ids.iter().zip(density.iter_mut()) {
+                if *id == LEAVES && *deep <= 0.0 {
+                    *deep = 0.35 * s as f32;
+                }
+            }
+        }
     }
-    Some(ids)
+    let low_ground = |x: i64, z: i64| {
+        let c = columns[((z + 1) * G + x + 1) as usize].0;
+        c.height < SEA as f64
+    };
+    let wet = (0..T * T)
+        .map(|i| (-1..=1).any(|dz| (-1..=1).any(|dx| low_ground(i % T + dx, i / T + dz))))
+        .collect();
+    Some(Cells { ids, density, wet })
 }
 
 /** Bäume wie in `trees`, auf die groben Zellen gerundet. */
@@ -144,20 +181,26 @@ fn forest(w: &World, s: i64, ox: i64, oy: i64, oz: i64, ids: &mut [u32]) {
 }
 
 /// Flächen eines groben Würfels in der Form von `View::mesh`. `patch` sind Paare aus Zellenindex (samt Rand)
-/// und Block: der veränderte Stand, der das Erzeugte ersetzt. Mit `smooth` kommen statt Vierecken die Dreiecke
-/// der 45°-Sicht (`slopes`), im selben Kopf.
+/// und Block: der veränderte Stand, der das Erzeugte ersetzt. Mit `smooth` kommen statt Vierecken die freien
+/// Dreiecke (`surface`), im selben Kopf.
 pub fn mesh(w: &World, s: i64, tx: i64, ty: i64, tz: i64, patch: &[(u32, u16)], smooth: bool, b: &Blocks) -> Vec<u8> {
     let mut out = vec![0u8; 8];
-    let Some(mut ids) = cells(w, s, tx, ty, tz, !patch.is_empty()) else {
+    let Some(Cells { mut ids, mut density, wet }) = cells(w, s, tx, ty, tz, !patch.is_empty(), smooth) else {
         return out;
     };
     for &(i, id) in patch {
         if let Some(cell) = ids.get_mut(i as usize) {
             *cell = id as u32;
+            let deep = &mut density[i as usize];
+            if (id as u32 == AIR) == (*deep > 0.0) {
+                *deep = if id as u32 == AIR { -0.5 } else { 0.5 } * s as f32;
+            }
         }
     }
     let size = if smooth {
-        slopes::mesh(&ids, b, &mut out);
+        let level = (SEA - ty * T * s) as f64 / s as f64;
+        let water = (level > 0.0 && level <= T as f64).then_some((level, wet.as_slice()));
+        surface::mesh(&ids, &density, b, water, &mut out);
         12
     } else {
         quads(&ids, b, &mut out);

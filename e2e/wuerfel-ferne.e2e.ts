@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 
 // Beim Fliegen darf keine Landschaft verschwinden, während eine andere Stufe noch berechnet wird.
 
-for (const fein of [0, 2]) test(`im Flug bleibt jede Stelle zu sehen, bis ihr Ersatz da ist (Feinheit ${fein})`, async ({ page }) => {
+for (const [form, fein] of [[0, 1], [2, 0]]) test(`im Flug bleibt jede Stelle zu sehen, bis ihr Ersatz da ist (Form ${form}, Feinheit ${fein})`, async ({ page }) => {
   test.setTimeout(240_000);
-  await page.goto(`/?seed=flug&mode=creative&rd=4&fein=${fein}`);
+  await page.goto(`/?seed=flug&mode=creative&rd=4&form=${form}&fein=${fein}`);
   await page.waitForFunction(() => (window as any).game?.ready === true, null, { timeout: 100_000 });
   const settled = () => page.waitForFunction(() => {
     const g = (window as any).game;

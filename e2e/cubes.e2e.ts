@@ -131,7 +131,7 @@ test('Würfelwelt: Fernsicht aus groben Würfeln, die Gebautes zeigt', async ({ 
   }, before);
   expect(seen).toBe(true);
   expect(errors).toEqual([]);
-  // V: dieselbe Ferne in 45°-Flächen
+  // V zweimal: dieselbe Ferne als freie Polygone
   for (let i = 0; i < 2; i++) await page.evaluate(() => (window as any).game.chunks.nextViewStyle());
   // Dreiecke ohne gemeinsame Ecken: so viele Indizes wie Ecken
   await expect.poll(() => page.evaluate(() => (window as any).game.scene.children.some(
