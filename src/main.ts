@@ -21,8 +21,12 @@ import { acquireWorldLock, isWorldOpen, releaseWorldLock } from './persistence/W
 import { runKernCheck } from './kern/kernCheck';
 
 const params = new URLSearchParams(location.search);
-/** `?cubes=1`: dasselbe Spiel auf der Würfelwelt (cubes/). Eine Welt ist dort Seed, Form und Größe. */
-const cubes = params.get('cubes') === '1';
+/**
+ * Das Spiel läuft auf der Würfelwelt (cubes/); eine Welt ist dort Seed, Form und Größe. Die frühere flache Welt
+ * bleibt mit `?alt=1` erreichbar, auch über alte Links mit `?world=…`.
+ */
+const linked = params.get('world');
+const cubes = params.get('alt') !== '1' && !(linked && !shapeOfId(linked) && params.get('cubes') !== '1');
 // Ohne Angaben öffnet sich die zuletzt besuchte Würfelwelt
 const last = cubes && !['seed', 'form', 'size'].some((n) => params.has(n)) ? readLast() : null;
 // Welt-ID und Seed sind getrennt (D7). Ältere Links mit ?seed=… meinen Welt-ID und Seed zugleich.
@@ -324,6 +328,11 @@ async function renderWorlds(store: SaveStore): Promise<void> {
     box.append(row);
   }
 }
+
+// Zwischen der Würfelwelt und den Welten von früher wechseln
+const otherWorlds = $<HTMLAnchorElement>('otherworlds');
+otherWorlds.textContent = cubes ? 'Alte flache Welten' : 'Zurück zur Würfelwelt';
+otherWorlds.href = cubes ? '?alt=1' : location.pathname;
 
 // Speicherstand laden, bevor die Schleife startet: sonst entstehen Chunks ohne gespeicherte Änderungen
 const { store, persistent } = cubes

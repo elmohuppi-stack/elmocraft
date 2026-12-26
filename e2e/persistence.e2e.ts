@@ -8,7 +8,7 @@ const AIR = 0;
 
 /** Lädt eine Welt und wartet, bis der Spieler gespawnt ist. */
 async function openWorld(page: Page, seed: string): Promise<void> {
-  await page.goto(`/?seed=${encodeURIComponent(seed)}`);
+  await page.goto(`/?alt=1&seed=${encodeURIComponent(seed)}`);
   await page.waitForFunction(() => (window as any).game?.ready === true, null, { timeout: 90_000 });
 }
 
@@ -31,7 +31,7 @@ test('Startseite lädt ohne Fehler und zeigt das Menü', async ({ page }) => {
     if (m.type() === 'error') errors.push(`console: ${m.text()}`);
   });
 
-  await page.goto('/');
+  await page.goto('/?alt=1');
   await expect(page.locator('#play')).toBeVisible();
   await expect(page.locator('#worlds')).toContainText('Noch keine gespeicherte Welt');
   expect(errors).toEqual([]);
@@ -144,7 +144,7 @@ test('eine gespeicherte Welt lässt sich aus dem Menü öffnen und löschen', as
 });
 
 test('ein neuer Seed im Formular startet die passende Welt', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?alt=1');
   await page.locator('[data-go="new"]').click();
   await page.locator('#seedinput').fill('e2e-formular');
   await page.locator('#newworld button[type="submit"]').click();
@@ -154,7 +154,7 @@ test('ein neuer Seed im Formular startet die passende Welt', async ({ page }) =>
 });
 
 test('die Sichtweite aus den Einstellungen wirkt sofort und bleibt erhalten', async ({ page }) => {
-  await page.goto('/?seed=e2e-einstellungen');
+  await page.goto('/?alt=1&seed=e2e-einstellungen');
   await page.waitForFunction(() => (window as any).game?.ready === true, null, { timeout: 90_000 });
 
   await page.locator('[data-go="options"]').click();

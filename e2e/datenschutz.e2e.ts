@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 const ready = () => (window as any).game?.ready === true;
 
 test('liegende Gegenstände überstehen das Verlassen der Seite', async ({ page }) => {
-  await page.goto('/?seed=e2e-items');
+  await page.goto('/?alt=1&seed=e2e-items');
   await page.waitForFunction(ready, null, { timeout: 90_000 });
   await page.evaluate(() => {
     const g = (window as any).game;
@@ -19,7 +19,7 @@ test('liegende Gegenstände überstehen das Verlassen der Seite', async ({ page 
 });
 
 test('Items am Mauszeiger gehen beim Verlassen nicht verloren', async ({ page }) => {
-  await page.goto('/?seed=e2e-zeiger');
+  await page.goto('/?alt=1&seed=e2e-zeiger');
   await page.waitForFunction(ready, null, { timeout: 90_000 });
   await page.evaluate(() => {
     const g = (window as any).game;
@@ -38,16 +38,16 @@ test('Items am Mauszeiger gehen beim Verlassen nicht verloren', async ({ page })
 });
 
 test('eine Welt lässt sich nicht in zwei Tabs spielen', async ({ context, page }) => {
-  await page.goto('/?seed=e2e-tabs');
+  await page.goto('/?alt=1&seed=e2e-tabs');
   await page.waitForFunction(ready, null, { timeout: 90_000 });
   const second = await context.newPage();
-  await second.goto('/?seed=e2e-tabs');
+  await second.goto('/?alt=1&seed=e2e-tabs');
   await expect(second.locator('#loading')).toContainText('anderen Tab', { timeout: 60_000 });
   await expect(second.locator('#play')).toBeDisabled();
 });
 
 test('eine Welt lässt sich exportieren und wieder importieren', async ({ page }) => {
-  await page.goto('/?seed=e2e-export');
+  await page.goto('/?alt=1&seed=e2e-export');
   await page.waitForFunction(ready, null, { timeout: 90_000 });
   await page.evaluate(() => (window as any).game.save());
   await page.reload();
