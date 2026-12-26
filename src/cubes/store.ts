@@ -10,12 +10,21 @@ import type { SavedCube } from '../persistence/cubeStorage';
 import { MemorySaveStore, summarize, type LooseState, type PlayerSave, type SaveStore, type WorldMeta, type WorldSummary } from '../persistence/SaveStore';
 import { seedToNumber } from '../world/WorldSeed';
 import type { CubeWorld } from './CubeWorld';
+import { CUBE_GENERATOR } from './save';
 
 const DB_NAME = 'voxel-cubes';
 const CUBES = 'cubes';
 const META = 'meta';
-/** Stand des Geländeerzeugers beim Speichern, damit man spätere Änderungen an ihm erkennen kann. */
-const GENERATOR = 1;
+/** Kantenlänge einer Region in Würfeln: 16 × 16 Würfelsäulen, also 512 × 512 Blöcke (E4). */
+const REGION = 16;
+
+/** Ablage der Würfelwelten: wie die des Spiels, dazu die veränderten Würfel. */
+export interface CubeSaves extends SaveStore {
+  /** Alle gespeicherten Würfel der Welt nach Würfelschlüssel. */
+  readCubes(worldId: string): Promise<Map<string, SavedCube>>;
+  /** Metadaten und Würfel zusammen, damit etwa Truhe und Inventar nie auseinanderlaufen. */
+  writeWorld(worldId: string, meta: WorldMeta, cubes: [string, SavedCube][]): Promise<void>;
+}
 
 interface CubeRecord {
   id: string; // `${worldId}|${Würfelschlüssel}`
@@ -45,7 +54,7 @@ function req<T>(r: IDBRequest<T>): Promise<T> {
 }
 
 /** Die Weltliste im Menü arbeitet damit wie mit dem Speicher des Spiels; Säulen gibt es hier keine. */
-export class CubeStore extends MemorySaveStore implements SaveStore {
+export class CubeStore extends MemorySaveStore implements CubeSaves {
   private constructor(private readonly db: IDBDatabase) {
     super();
   }
@@ -65,20 +74,18 @@ export class CubeStore extends MemorySaveStore implements SaveStore {
     return rec?.meta ?? null;
   }
 
-  /** Alle gespeicherten Würfel der Welt nach Würfelschlüssel. */
   async readCubes(worldId: string): Promise<Map<string, SavedCube>> {
     const index = this.db.transaction(CUBES, 'readonly').objectStore(CUBES).index('byWorld');
     const recs = await req(index.getAll(IDBKeyRange.only(worldId)) as IDBRequest<CubeRecord[]>);
     return new Map(recs.map((c) => [c.id.slice(worldId.length + 1), c.cube]));
   }
 
-  /** Metadaten und Würfel zusammen, damit etwa Truhe und Inventar nie auseinanderlaufen. */
   writeWorld(worldId: string, meta: WorldMeta, cubes: [string, SavedCube][]): Promise<void> {
     const tx = this.db.transaction([META, CUBES], 'readwrite');
     const finished = done(tx);
     tx.objectStore(META).put({ id: worldId, meta } satisfies MetaRecord);
     for (const [key, cube] of cubes) {
-      tx.objectStore(CUBES).put({ id: `${worldId}|${key}`, worldId, generator: GENERATOR, cube } satisfies CubeRecord);
+      tx.objectStore(CUBES).put({ id: `${worldId}|${key}`, worldId, generator: CUBE_GENERATOR, cube } satisfies CubeRecord);
     }
     // Sofort abschließen: so übersteht der Auftrag auch ein Neuladen direkt danach
     tx.commit?.();
@@ -103,6 +110,36 @@ export class CubeStore extends MemorySaveStore implements SaveStore {
   }
 }
 
+/** Ersatz, wenn der Browser keine IndexedDB anbietet: spielen geht, aber nichts bleibt. */
+export class MemoryCubeStore extends MemorySaveStore implements CubeSaves {
+  private readonly cubes = new Map<string, Map<string, SavedCube>>();
+
+  async readCubes(worldId: string): Promise<Map<string, SavedCube>> {
+    return structuredClone(this.cubes.get(worldId) ?? new Map());
+  }
+
+  async writeWorld(worldId: string, meta: WorldMeta, cubes: [string, SavedCube][]): Promise<void> {
+    await this.write(worldId, meta, []);
+    const map = this.cubes.get(worldId) ?? new Map<string, SavedCube>();
+    for (const [key, cube] of structuredClone(cubes)) map.set(key, cube);
+    this.cubes.set(worldId, map);
+  }
+
+  override async deleteWorld(worldId: string): Promise<void> {
+    await super.deleteWorld(worldId);
+    this.cubes.delete(worldId);
+  }
+}
+
+export async function createCubeStore(): Promise<{ store: CubeSaves; persistent: boolean }> {
+  try {
+    return { store: await CubeStore.open(), persistent: true };
+  } catch (e) {
+    console.warn('IndexedDB nicht verfügbar, Spielstand nur im Speicher', e);
+    return { store: new MemoryCubeStore(), persistent: false };
+  }
+}
+
 /** Die Spielerstelle aus der Zeit, als die Würfelwelt noch ihre eigene Oberfläche hatte (Augenhöhe, ohne Inventar). */
 function earlierPlayer(worldId: string): PlayerSave | null {
   try {
@@ -119,17 +156,26 @@ export class CubePersistence {
   looseProvider: (() => LooseState) | null = null;
   orphanedLoose: LooseState | null = null;
   private backups = 0;
+  private regions: Record<string, number> = {};
+  private anomalies: unknown[] = [];
 
   constructor(
     private readonly world: CubeWorld,
-    private readonly store: CubeStore,
+    private readonly store: CubeSaves,
     readonly worldId: string,
     private readonly identity: { seed: string; name: string },
   ) {}
 
   async load(): Promise<WorldMeta | null> {
     const [meta, cubes] = await Promise.all([this.store.readMeta(this.worldId), this.store.readCubes(this.worldId)]);
+    // Gespeicherte Würfel passen nur in ihr Gelände: lieber nichts laden und nichts überschreiben
+    const generator = meta?.cubeGenerator ?? CUBE_GENERATOR;
+    if (generator !== CUBE_GENERATOR) {
+      throw new Error(`Diese Welt stammt von Geländeversion ${generator}, das Spiel hat Version ${CUBE_GENERATOR}. Sie bleibt unverändert.`);
+    }
     this.world.setStored(cubes);
+    this.regions = { ...meta?.regions };
+    this.anomalies = meta?.anomalies ?? [];
     seedStreams(meta?.rngState ?? seedToNumber(this.identity.seed), meta?.rngStates);
     const player = readPendingPlayer(this.worldId);
     const loose = readPendingLoose(this.worldId);
@@ -151,11 +197,19 @@ export class CubePersistence {
     const cubes = this.world.takeDirty();
     const loose = this.looseProvider?.();
     const backupsBefore = this.backups;
+    const savedAt = Date.now();
+    for (const [key] of cubes) {
+      const [cx, , cz] = key.split(',').map(Number);
+      this.regions[`${Math.floor(cx / REGION)},${Math.floor(cz / REGION)}`] = savedAt;
+    }
     const meta: WorldMeta = {
       seed: this.identity.seed,
       name: this.identity.name,
       generatorVersion: GENERATOR_VERSION,
-      savedAt: Date.now(),
+      savedAt,
+      cubeGenerator: CUBE_GENERATOR,
+      regions: this.regions,
+      anomalies: this.anomalies,
       dayTime,
       player,
       gameMode,

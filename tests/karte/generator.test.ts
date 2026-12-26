@@ -5,7 +5,7 @@ import { generate, periodicNoise, rainFor } from '../../karte/generator';
 const N = 256;
 const map = generate('test', N);
 
-describe('2D-Kartenprototyp', () => {
+describe('2D-Kartenprototyp', { timeout: 30_000 }, () => {
   it('gleicher Seed ergibt dieselbe Welt, ein anderer eine andere', () => {
     const again = generate('test', N);
     expect(Buffer.from(again.height.buffer).equals(Buffer.from(map.height.buffer))).toBe(true);

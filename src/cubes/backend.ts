@@ -5,7 +5,7 @@ import { instantiateCubes } from '../kern/cube';
 import { CubeWorld } from './CubeWorld';
 import { CubeFarView } from './farView';
 import type { WorldShape } from './form';
-import { CubePersistence, CubeStore } from './store';
+import { CubePersistence, type CubeSaves } from './store';
 
 export async function cubeBackend(shape: WorldShape): Promise<Backend> {
   const res = await fetch(new URL('kern/elmo_kern.wasm', document.baseURI));
@@ -55,7 +55,7 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
     },
     findSpawn: () => findSpawn(world),
     startY: (x, z) => Math.max(64, world.height(x, z)) + 4,
-    persistence: (store, worldId, identity) => new CubePersistence(world, store as CubeStore, worldId, identity),
+    persistence: (store, worldId, identity) => new CubePersistence(world, store as CubeSaves, worldId, identity),
   };
 }
 

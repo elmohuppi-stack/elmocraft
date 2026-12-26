@@ -13,6 +13,10 @@ export const FORMS = [
 export type FormId = (typeof FORMS)[number]['id'];
 
 export const SIZES = [8192, 65536, 524288, 4194304];
+/** Größe neuer Welten (E15): einmal herum etwa 4 Stunden zu Fuß. */
+export const DEFAULT_SIZE = 65536;
+/** So groß waren neue Welten bis zum 26.12.; gespeicherte Welten ohne Größe in der Adresse sind so groß. */
+export const FORMER_DEFAULT_SIZE = 4194304;
 
 export interface WorldShape {
   seed: bigint;
@@ -24,13 +28,14 @@ export interface WorldShape {
 
 export const formNumber = (f: FormId): number => FORMS.findIndex((x) => x.id === f);
 
+export const validSize = (n: number): boolean => Number.isInteger(n) && n >= 4096 && n <= 4194304 && n % 4096 === 0;
+
 /** Liest `?form=` und `?size=` (eine Zahl oder „8192x65536“). Unbrauchbares wird zum Standard. */
 export function parseShape(form: string | null, size: string | null): { form: FormId; sizeX: number; sizeZ: number } {
   const [x, z = x] = (size ?? '').split('x').map(Number);
-  const ok = (n: number) => Number.isInteger(n) && n >= 4096 && n <= 4194304 && n % 4096 === 0;
   return {
     form: FORMS.find((f) => f.id === form)?.id ?? 'torus',
-    ...(ok(x) && ok(z) ? { sizeX: x, sizeZ: z } : { sizeX: 4194304, sizeZ: 4194304 }),
+    ...(validSize(x) && validSize(z) ? { sizeX: x, sizeZ: z } : { sizeX: DEFAULT_SIZE, sizeZ: DEFAULT_SIZE }),
   };
 }
 

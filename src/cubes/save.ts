@@ -9,6 +9,13 @@ import { createEntity, type BlockEntity } from '../world/BlockEntities';
 import { CUBE_FORMAT, type SavedCube } from '../persistence/cubeStorage';
 import type { WorldShape } from './form';
 
+/**
+ * Version des Geländeerzeugers (kern/src/terrain.rs, `VERSION`). Gespeicherte Würfel passen nur in das Gelände,
+ * mit dem sie entstanden sind: Jede Änderung, die andere Blöcke erzeugt, braucht eine neue Nummer. Die
+ * Prüfsummen in kern/golden.txt schlagen sonst fehl.
+ */
+export const CUBE_GENERATOR = 1;
+
 /** Ein veränderter Würfel im Grundrechteck. `placed` sind gebaute Zellen, für die spätere Statik. */
 export interface EditedCube {
   cells: Uint32Array;
@@ -70,16 +77,20 @@ export function fromSaved(kern: CubeFactory, saved: SavedCube): EditedCube {
   return { cells, placed: new Set(saved.placed), entities };
 }
 
-export const worldId = (s: WorldShape): string => `${s.seed}|${s.form}|${s.sizeX}x${s.sizeZ}`;
+/**
+ * Welt-ID: Seed (als Zahl), Form, Größe und für Welten aus dem Menü eine eigene Kennung (D7). Ohne Kennung ist
+ * es die eine Welt, die ein Link wie `?seed=abc` meint.
+ */
+export const worldId = (s: WorldShape, tag?: string): string => `${s.seed}|${s.form}|${s.sizeX}x${s.sizeZ}${tag ? `|${tag}` : ''}`;
 
-/** Form und Größe aus der Welt-ID; null, wenn sie keine Würfelwelt bezeichnet. */
-export function shapeOfId(id: string): { form: string; size: string } | null {
-  const [, form, size] = id.split('|');
-  return form && size ? { form, size } : null;
+/** Seed, Form und Größe aus der Welt-ID; null, wenn sie keine Würfelwelt bezeichnet. */
+export function shapeOfId(id: string): { seed: bigint; form: string; size: string } | null {
+  const m = /^(\d+)\|([a-z]+)\|(\d+x\d+)(?:\|.+)?$/.exec(id);
+  return m ? { seed: BigInt(m[1]), form: m[2], size: m[3] } : null;
 }
 
 /** Die zuletzt geöffnete Welt, als Werte wie in der Adresse. */
-export type LastWorld = { seed: string; form: string; size: string };
+export type LastWorld = { seed: string; form: string; size: string; id?: string };
 const LAST = 'elmo.cubes.last';
 
 export function readLast(): LastWorld | null {

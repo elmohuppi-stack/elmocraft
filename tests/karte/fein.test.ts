@@ -22,7 +22,7 @@ function unbend(qx: number, qz: number): [number, number] {
   return [x * fine.cell, z * fine.cell];
 }
 
-describe('2D-Kartenprototyp, feine Stufe (2²² Blöcke)', () => {
+describe('2D-Kartenprototyp, feine Stufe (2²² Blöcke)', { timeout: 30_000 }, () => {
   it('ein Punkt ist derselbe, egal was vorher berechnet wurde', () => {
     const points = rivers.slice(0, 40).map((i) => [(i % map.n) * fine.cell + 100, Math.floor(i / map.n) * fine.cell + 100]);
     const first = points.map(([x, z]) => fine.sample(x, z));

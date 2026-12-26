@@ -57,7 +57,7 @@ Die frühere flache Welt mit ihren Spielständen ist über „Welten → Alte fl
 
 ## Spielstände
 
-Welten liegen im Browser (IndexedDB). Export und Import als Datei gibt es bisher nur für die alten flachen Welten. Eine Welt kann nur in einem Tab gleichzeitig offen sein.
+Welten liegen im Browser (IndexedDB). Unter „Welten“ lassen sie sich als Datei exportieren und wieder importieren. Eine Welt kann nur in einem Tab gleichzeitig offen sein. Neue Welten haben 65 536 Blöcke Umfang, größere sind wählbar.
 
 ## Stand
 

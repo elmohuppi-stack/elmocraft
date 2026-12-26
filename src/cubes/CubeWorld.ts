@@ -44,6 +44,8 @@ interface Entry {
   /** Zählt die Aufträge: nur das Ergebnis des neuesten wird angezeigt. */
   version: number;
   meshes: Mesh[];
+  /** Schlüssel des Würfels im Grundrechteck, dessen Abbild das hier ist. */
+  home: string;
 }
 
 type Reply = { id: number; cube: Packed; mesh: ChunkMeshData };
@@ -64,6 +66,8 @@ export class CubeWorld extends World {
   onCubeChanged: ((cx: number, cy: number, cz: number) => void) | null = null;
 
   private readonly entries = new Map<string, Entry>();
+  /** Zu jedem Würfel im Grundrechteck seine geladenen Abbilder. */
+  private readonly images = new Map<string, Set<Entry>>();
   /** Veränderte Würfel im Grundrechteck: `stored` aus dem Speicher, `edited` sobald einer gebraucht wurde. */
   private readonly edited = new Map<string, EditedCube>();
   private stored = new Map<string, SavedCube>();
@@ -86,7 +90,7 @@ export class CubeWorld extends World {
   private scene: Scene | null = null;
   private materials: ChunkMaterials | null = null;
 
-  constructor(private readonly kern: CubeFactory, wasm: ArrayBuffer, readonly shape: WorldShape) {
+  constructor(readonly kern: CubeFactory, wasm: ArrayBuffer, readonly shape: WorldShape) {
     super();
     this.air = pack(kern, new Uint32Array(S * S * S));
     this.workers = Array.from({ length: Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)) }, () => {
@@ -318,11 +322,18 @@ export class CubeWorld extends World {
   override forEachEntity(visit: (x: number, y: number, z: number, e: BlockEntity) => void): void {
     for (const [key, cube] of this.edited) {
       if (!cube.entities.size) continue;
-      const [cx, cy, cz] = key.split(',').map(Number);
-      // Nur was geladen ist, läuft; die Stelle im Grundrechteck steht für alle Abbilder
-      if (!this.entries.has(key)) continue;
+      // Läuft, sobald irgendein Abbild geladen ist, und dann genau einmal; gemeldet wird die Stelle dort
+      const image = this.images.get(key)?.values().next().value;
+      if (!image) continue;
+      const { mirrorX, mirrorZ } = this.home(image.cx, image.cy, image.cz);
       for (const [cell, e] of [...cube.entities]) {
-        visit(cx * S + (cell % S), cy * S + Math.floor(cell / (S * S)), cz * S + (Math.floor(cell / S) % S), e);
+        const lx = cell % S, lz = Math.floor(cell / S) % S;
+        visit(
+          image.cx * S + (mirrorX ? S - 1 - lx : lx),
+          image.cy * S + Math.floor(cell / (S * S)),
+          image.cz * S + (mirrorZ ? S - 1 - lz : lz),
+          e,
+        );
       }
     }
   }
@@ -449,6 +460,9 @@ export class CubeWorld extends World {
       if (keep.has(key)) continue;
       this.drop(e);
       this.entries.delete(key);
+      const images = this.images.get(e.home);
+      images?.delete(e);
+      if (images && !images.size) this.images.delete(e.home);
       this.coverVersion++;
     }
   }
@@ -470,8 +484,11 @@ export class CubeWorld extends World {
 
   private generate(cx: number, cy: number, cz: number): void {
     const key = keyOf(cx, cy, cz);
-    const e: Entry = { cx, cy, cz, cube: null, meshed: false, drawn: false, version: 0, meshes: [] };
+    const e: Entry = { cx, cy, cz, cube: null, meshed: false, drawn: false, version: 0, meshes: [], home: this.home(cx, cy, cz).key };
     this.entries.set(key, e);
+    let images = this.images.get(e.home);
+    if (!images) this.images.set(e.home, (images = new Set()));
+    images.add(e);
     const changed = this.fromEdits(cx, cy, cz);
     if (changed || cy * S >= SKY_TOP) {
       e.cube = changed ?? this.air;

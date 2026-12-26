@@ -38,6 +38,8 @@ Zwei Dinge sind dabei zurückgeblieben:
 
 ## Schritt 1: Fehler
 
+**Erledigt am 26.12.** (B13 bis B19, K26, K27, der E4-Teil aus K30), Tests in `e2e/wuerfel-schutz.e2e.ts`, `tests/cubes/archive.test.ts` und `tests/kern/terrain.test.ts`. Dabei entschieden: E15, neue Welten haben 65 536 Blöcke (Empfehlung, vom Projektleiter nicht widersprochen).
+
 | Nr. | Problem | Beleg |
 | --- | --- | --- |
 | B13 | Öfen laufen nur im Grundrechteck. Westlich von x = 0, nördlich von z = 0 und jenseits der anderen Ränder stehen sie still, und der Start liegt nahe an 0. | nachgestellt: Glas bei x = 100, nichts bei x = −300 |
@@ -46,6 +48,7 @@ Zwei Dinge sind dabei zurückgeblieben:
 | B16 | Ohne IndexedDB bleibt das Spiel bei „Welt wird generiert …“ stehen, ohne Meldung. | nachgestellt |
 | B17 | Würfelwelten haben keinen Export, das Menü nennt ihn aber als Sicherung. Auch die Vorschläge („Wüste und Gebirge“) beschreiben noch den alten Generator. | Code |
 | B18 | `elmo_kern.wasm` hat keinen Hash im Namen und keine Cache-Regel. Nach einem Deploy kann neuer Code auf einen alten Kern treffen. | Antwort des Servers geprüft |
+| B19 | Ließ sich ein Spielstand nicht laden, lief das Spiel trotzdem an; die erste Änderung überschrieb ihn. | Code |
 
 ## Befunde zur Architektur
 
@@ -120,7 +123,6 @@ Fragen beim Ansehen: Fühlt sich die Ferne wie dieselbe Welt an? Erkennt man Ort
 | Nr. | Frage | Empfehlung | Nötig vor |
 | --- | --- | --- | --- |
 | E14 | Was geschieht mit Würfelwelten beim neuen Generator? | Einmal bewusst neu anfangen, mit Ankündigung und Export. Danach wird jede veröffentlichte Version eingefroren. | Schritt 4 |
-| E15 | Standardgröße neuer Welten? Heute sind es 4 194 304 Blöcke, einmal herum etwa 265 Stunden zu Fuß (4,4 Blöcke je Sekunde). | 65 536 Blöcke, einmal herum etwa 4 Stunden. Größere bleiben wählbar. | Schritt 1 (mit B14) |
 | E16 | Säulenwelt entfernen? | Ja, am Ende von Schritt 2. Der Tag `Prototyp-01` bleibt. Alte Welten vorher exportierbar halten. | Ende Schritt 2 |
 | E17 | Welche Form hat die Ferne, und wie fein ist sie? | Keine. Entscheidung nach dem Vergleich. | Ende Schritt 3 |
 | E18 | Wie hoch ist die Welt, wie weit reicht die Sicht? | Höhen der Karte stauchen statt 3000 m hohe Berge zu bauen. Die Sichtweite nach dem LOD-Vergleich festlegen. | Schritt 4 |

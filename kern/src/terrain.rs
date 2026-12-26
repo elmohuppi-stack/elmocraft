@@ -10,6 +10,8 @@ use std::rc::Rc;
 use crate::cube::{Cube, SIZE};
 use crate::world::{Form, World};
 
+/** Version des Geländes, wie `CUBE_GENERATOR` in src/cubes/save.ts. Ändern sich erzeugte Blöcke, wird sie erhöht. */
+pub const VERSION: u32 = 1;
 pub const SEA: i64 = 64;
 /** Ab dieser Höhe ist nur noch Luft. */
 pub const SKY_TOP: i64 = 416;
