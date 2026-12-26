@@ -141,7 +141,7 @@ export async function instantiateView(bytes: BufferSource): Promise<(around: Sur
 }
 
 /**
- * Die Dreiecke der 45°-Sicht (kern/src/terrain/slopes.rs): je Ecke x, y, z in halben Zellen (um 8 verschoben)
+ * Die freien Dreiecke der Fernsicht (kern/src/terrain/surface.rs): je Ecke x, y, z in Achtelzellen (um 4 verschoben)
  * und die Kachel. Helligkeit und Kachelkoordinaten folgen aus der Richtung der Fläche.
  */
 function triangleArrays(bytes: Uint8Array): MeshArrays | null {
@@ -150,7 +150,7 @@ function triangleArrays(bytes: Uint8Array): MeshArrays | null {
   const position = new Float32Array(n * 3), uv = new Float32Array(n * 2), layer = new Float32Array(n);
   const shade = new Float32Array(n), light = new Float32Array(n).fill(0xf0), index = new Uint32Array(n);
   for (let v = 0; v < n; v++) {
-    for (let d = 0; d < 3; d++) position[v * 3 + d] = (bytes[v * 4 + d] - 8) / 2;
+    for (let d = 0; d < 3; d++) position[v * 3 + d] = bytes[v * 4 + d] / 8 - 4;
     layer[v] = bytes[v * 4 + 3];
     index[v] = v;
   }
@@ -180,7 +180,7 @@ export interface LodTile {
   tz: number;
   /** Paare aus Zellenindex (samt Rand, siehe `lodIndex`) und Block: was dort verändert wurde. */
   patch: Uint32Array;
-  /** 45°-Flächen statt Klötzchen. */
+  /** Freie Polygone statt Klötzchen. */
   smooth?: boolean;
 }
 

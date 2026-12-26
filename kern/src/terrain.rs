@@ -35,7 +35,7 @@ const SPRUCE_LOG: u32 = 25;
 const SPRUCE_LEAVES: u32 = 26;
 
 pub mod lod;
-pub mod slopes;
+pub mod surface;
 
 const N: i64 = SIZE as i64;
 /** Abstand der Stützstellen für das räumliche Rauschen, waagrecht und senkrecht. */
