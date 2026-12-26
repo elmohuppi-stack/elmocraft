@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { Falling } from '../../src/cubes/falling';
 import { analyze } from '../../src/world/Stability';
 import { fromSaved, toSaved, worldId } from '../../src/cubes/save';
 import { describe, expect, it } from 'vitest';
+import { makeStack } from '../../src/items/Items';
+import { createEntity } from '../../src/world/BlockEntities';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { affectedBy } from '../../src/cubes/edit';
 import { canonical, formNumber, FORMS, mirrorCells, parseShape } from '../../src/cubes/form';
@@ -105,7 +106,9 @@ describe('Speichern', () => {
     const cells = new Uint32Array(CUBE_CELLS);
     cells[cubeIndex(1, 2, 3)] = BlockType.STONE;
     cells[cubeIndex(31, 31, 31)] = BlockType.TORCH;
-    return { cells, placed: new Set([cubeIndex(31, 31, 31)]) };
+    const chest = createEntity('chest');
+    chest.inv.set(3, makeStack('voxel:wool', 5));
+    return { cells, placed: new Set([cubeIndex(31, 31, 31)]), entities: new Map([[cubeIndex(4, 4, 4), chest]]) };
   };
 
   it('liest wieder, was es geschrieben hat', () => {
@@ -117,6 +120,8 @@ describe('Speichern', () => {
   it('wirft bei Unlesbarem, statt etwas zu erfinden', () => {
     const saved = toSaved(cubes, sample());
     expect(() => fromSaved(cubes, { ...saved, format: 99 })).toThrow();
+    const chest = { ...saved.entities[0], slots: [{ key: 'voxel:gibt_es_nicht', count: 1 }] };
+    expect(() => fromSaved(cubes, { ...saved, entities: [chest] })).toThrow();
     expect(() => fromSaved(cubes, { ...saved, palette: ['voxel:gibt_es_nicht'] })).toThrow();
     expect(() => fromSaved(cubes, { ...saved, data: saved.data.slice(0, 4) })).toThrow();
     expect(() => fromSaved(cubes, { ...saved, palette: saved.palette.slice(0, 1) })).toThrow();
@@ -145,21 +150,4 @@ describe('Statik in der Würfelwelt', () => {
     expect(fallen).toEqual([-33, -32]);
   });
 
-  it('lässt Gefallenes unten landen, auch übereinander', () => {
-    const built = new Map<string, number>();
-    const world = patchWorld(built);
-    const falling = new Falling();
-    falling.add([{ id: BlockType.SAND, x: 0, y: 5, z: 0 }, { id: BlockType.STONE, x: 0, y: 6, z: 0 }]);
-    for (let i = 0; i < 40 && falling.count; i++) {
-      for (const b of falling.update(0.07, world)) built.set(`${b.x},${b.y},${b.z}`, b.id);
-    }
-    expect([world.getBlock(0, 1, 0), world.getBlock(0, 2, 0)]).toEqual([BlockType.SAND, BlockType.STONE]);
-  });
-
-  it('wartet, solange der Grund darunter nicht geladen ist', () => {
-    const falling = new Falling();
-    falling.add([{ id: BlockType.SAND, x: 0, y: 5, z: 0 }]);
-    for (let i = 0; i < 10; i++) falling.update(0.07, { isKnown: () => false, getBlock: () => BlockType.AIR });
-    expect(falling.list()).toMatchObject([{ y: 5 }]);
-  });
 });

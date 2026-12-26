@@ -88,7 +88,7 @@ export class ItemDrops {
       }
       const b = d.body;
       b.beginTick();
-      if (this.world.isLoadedAt(b.pos[0], b.pos[2])) {
+      if (this.world.isLoadedAt(b.pos[0], b.pos[2], b.pos[1])) {
         b.vel[1] = Math.max(b.vel[1] - GRAVITY * dt, -TERMINAL);
         if (b.onGround) {
           const f = Math.max(0, 1 - FRICTION * dt);

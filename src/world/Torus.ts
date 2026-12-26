@@ -65,6 +65,21 @@ function shortestTo(from: number, to: number, size: number): number {
 export const WORLD_BLOCKS = 1 << 22;
 
 /**
+ * Ohne Umbruch: die Würfelwelt rechnet mit Koordinaten, die einfach weiterlaufen, und sagt selbst, was hinter
+ * einem Rand liegt (cubes/form.ts). Chunk-Schlüssel braucht sie nicht.
+ */
+export class Unbounded extends Torus {
+  constructor() {
+    super(WORLD_BLOCKS, WORLD_BLOCKS);
+  }
+  override wrapX(v: number): number { return v; }
+  override wrapZ(v: number): number { return v; }
+  override deltaX(from: number, to: number): number { return to - from; }
+  override deltaZ(from: number, to: number): number { return to - from; }
+}
+
+
+/**
  * Die Welt, die gerade gespielt wird. Eine Seite lädt genau eine Welt, deshalb genügt eine
  * aktive Topologie. Sie wird vor dem Erzeugen der Welt gesetzt (`configureWorld`).
  */

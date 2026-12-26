@@ -173,32 +173,14 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 
 ## Würfelwelt (`cubes/`, im Aufbau)
 
-`?cubes=1` startet statt des Spiels eine eigene kleine Anwendung (Weiche in `src/entry.ts`). Stand: laufen und fliegen (G), abbauen und setzen, mit Statik und Speichern; volle Blöcke und Fackeln (keine Stufen, Treppen, Türen).
+`?cubes=1` startet **dasselbe Spiel** auf einem anderen Untergrund. `core/Backend.ts` nennt, was darunter liegt: eine Welt (`World`), wie sie geladen und gezeichnet wird, und wie sie gespeichert wird. `core/ColumnBackend.ts` ist die bisherige Säulenwelt, `cubes/backend.ts` die Würfelwelt. Abbauen, Inventar, Handwerk, Ofen, Truhe, Statik, Tiere, Gegner, Tag und Nacht sind damit derselbe Code.
 
+- `CubeWorld.ts` erweitert `World`: Würfel 32³ im Umkreis, ohne Höhengrenze und ohne Umbruch der Koordinaten (`Unbounded` in `world/Torus.ts`). Jenseits eines Randes liegt der gespiegelte Würfel des Grundrechtecks; Änderungen, Truhen und Öfen stehen nur dort. Öfen laufen nur in geladenen Würfeln des Grundrechtecks.
+- Licht und Flächen rechnet `kern/src/view.rs` im Worker. Für die Regeln der Gegner gibt es nur eine Näherung (`lightAt`: Dach über der Stelle, Fackeln in der Nähe ohne Wände).
+- Speichern (`store.ts`, `save.ts`): eigene IndexedDB `voxel-cubes`, je Welt die Metadaten wie beim Spiel und die veränderten Würfel im Format 2, in einer Transaktion, kurz nach jeder Änderung. Eine Welt ist durch Seed, Form und Größe bestimmt. **Grenze:** Gespeichert sind ganze Würfel; ändert sich der Geländeerzeuger, passen sie an ihren Rändern nicht mehr zur Umgebung (jeder trägt dafür die Stufe `generator`). Kein Export.
 - `kern/src/terrain.rs` (Rust): Kontinente, Gebirge mit Überhängen, Meer (Höhe 64), Höhlen und Gänge ohne untere Grenze, schwebende Inseln um 336, Bäume, Erze. Keine Flüsse und noch nicht das Klima der Karte. Die Landschaftsebene wird je Würfelsäule zwischengespeichert, das räumliche Rauschen alle 8 (waagrecht) und 4 (senkrecht) Blöcke berechnet und dazwischen gemittelt. Gemessen am 26.12.: im Mittel 2,5 ms je Würfel.
 - `kern/src/world.rs` und `form.ts`: Form (Torus, Kleinsche Flasche, projektive Ebene) und Größe (Vielfaches von 4096, Standard 2²²). Gitterpunkte des Rauschens, die dieselbe Stelle sind, bekommen denselben, mitgespiegelten Gradienten. Würfel jenseits eines Randes sind gespiegelte Würfel des Grundrechtecks, Änderungen gelten für alle Abbilder. Die Spielerposition wird nie umgebrochen. Wahl oben rechts oder per `?form=klein&size=8192`. Die Regeln des Torus in „Weltgenerierung“ und das heutige Spiel sind davon unberührt.
-- `kern/src/view.rs` (Rust, R3), Anbindung `src/kern/view.ts`, läuft in `worker.ts`: Licht und Greedy-Meshing je Würfel aus allen 26 Nachbarn. Gerechnet wird mit 16 Blöcken Rand; Licht reicht höchstens 15 Schritte, deshalb passen die Grenzen ohne Nachrechnen zusammen.
-- Himmelslicht (E11): Ein Hindernis bis 48 Blöcke darüber wirft vollen Schatten, ab 64 keinen mehr, dazwischen verblasst er. Dafür wird je Würfel die unterste undurchsichtige Schicht gemerkt und bis drei Würfel nach oben geschaut. Wasser und Glas schwächen wie im Spiel.
-- `app.ts`: Würfel kodiert auf dem Haupt-Thread (mit dem Bauen werden daraus Würfel im Kern, E9), Laden von innen nach außen, Sichtweite 5 Würfel waagrecht, 6 senkrecht. Taste L: Lampe am Betrachter.
-- Bauen (Reichweite 8, sofort, Tasten 1–9 für neun Blöcke): Der geänderte Würfel wird neu kodiert und sofort gespeichert. `edit.ts` nennt die Würfel, die neu berechnet werden müssen; ihre neuen Flächen werden gemeinsam getauscht, damit an den Grenzen nichts aufklafft. Am 26.12. gemessen: rund 50 ms bis alles neu gezeichnet ist.
-
-Messung am 25.12. (Messrechner, 1280 × 800, Entwicklungsserver): 60 Bilder/s; 8 s Flug ohne Bild über 16,8 ms; die ersten 100 Würfel nach 2,5 s sichtbar, alles (2535 Würfel) nach 11 s. Mit Licht (Stufe 2) ebenso: 60 Bilder/s, Flug ohne Bild über 16,8 ms, erste 100 nach 3,7 s, alles (2873 Würfel) nach 10,5 s.
-
-## Licht je Würfel (R5, 25.12.)
-
-Einmalig mit einer Versuchsfassung in Node gemessen: Himmelslicht von oben und Ausbreitung in sechs Richtungen, ohne Licht aus Nachbarwürfeln, nur Würfel mit gemischtem Inhalt.
-
-| Einheit | Median | Höchstwert |
-| --- | --- | --- |
-| Würfel 16³ (36 Stück) | 0,18 ms | 0,39 ms |
-| Würfel 32³ (21 Stück) | 1,18 ms | 2,15 ms |
-| heute, Säule 16 × 16 × 256 | 1,71 ms (Mittel) | |
-
-32³ bleibt: Auch mit Nachbarlicht liegt ein Würfel voraussichtlich weit unter einem Bild (16,7 ms).
-- Speichern (`save.ts`): nur veränderte Würfel des Grundrechtecks, im Format 2 (Palette mit Blockschlüsseln, `placed` für die spätere Statik), in einer eigenen IndexedDB `voxel-cubes`; die Welten des Spiels bleiben unberührt. Eine Welt ist durch Seed, Form und Größe bestimmt. Stelle und Blickrichtung liegen in `localStorage`; `?cubes=1` ohne Angaben öffnet die zuletzt besuchte Welt. Nicht lesbare Würfel werden nie überschrieben, ein zweiter Tab auf derselben Welt kann nichts ändern. **Grenze:** Gespeichert sind ganze Würfel. Ändert sich der Geländeerzeuger, passen sie an ihren Rändern nicht mehr zur Umgebung; die Stufe des Erzeugers steht deshalb an jedem Würfel (`generator`). Kein Export, kein Löschen einzelner Welten.
-
-- Laufen (`body.ts`): dieselbe Bewegung wie im Spiel (`player/Player.ts`: Schwerkraft, Springen, Schwimmen, Ducken mit C, Rennen mit Umschalt), ohne Umbruch und ohne Höhengrenze. Solange der Boden nicht geladen ist, wird nicht gerechnet; wer in einem Block steckt, kommt nach oben heraus. Beim Fliegen gibt es keine Kollision.
-- Statik: die Regel des Spiels (`world/Stability.ts`, `analyze`), auf den geladenen Würfeln. Ungeladenes gilt als Anker und wird später nicht nachgeprüft, Gruppen über 16 384 Blöcke gelten als gestützt: K20 ist damit **nicht** behoben, und gerechnet wird in TypeScript. Eingestürzte Blöcke (`falling.ts`) fallen und landen wieder im Gitter; sie verletzen niemanden. Fallende stehen in `localStorage`, damit sie ein Neuladen überstehen.
+- **Es fehlt:** Türen, Stufen, Treppen und Bett werden noch nicht gezeichnet; keine Fernsicht.
 
 ## Speicherung (`persistence/`)
 

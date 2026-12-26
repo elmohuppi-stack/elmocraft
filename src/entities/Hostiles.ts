@@ -4,7 +4,6 @@ import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Scene
 import { FOLIAGE, IS_SOLID } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
 import { playSfx } from '../audio/SoundFx';
-import { CHUNK_HEIGHT } from '../core/Config';
 import { rayBox } from '../engine/rayBox';
 import { VoxelBody } from '../engine/VoxelBody';
 import { worldRandom } from '../core/Random';
@@ -190,7 +189,7 @@ export class Hostile extends VoxelBody {
   /** Bewegt den Gegner und prüft den Nahkampf. Gibt true zurück, wenn er in diesem Schritt zuschlägt. */
   update(dt: number, world: World, px: number, py: number, pz: number): boolean {
     this.beginTick();
-    if (!world.isLoadedAt(this.pos[0], this.pos[2])) return false;
+    if (!world.isLoadedAt(this.pos[0], this.pos[2], this.pos[1])) return false;
     const s = this.spec;
     this.attackCooldown -= dt;
     this.stagger -= dt;
@@ -343,7 +342,7 @@ export class Hostiles {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = SPAWN_EVERY;
-      for (let i = 0; i < SPAWN_TRIES && this.list.length < HOSTILE_CAP; i++) this.trySpawn(px, pz, viewDistance, daylight);
+      for (let i = 0; i < SPAWN_TRIES && this.list.length < HOSTILE_CAP; i++) this.trySpawn(px, pz, viewDistance, daylight, py);
     }
     for (const h of [...this.list]) {
       if (Math.hypot(deltaX(px, h.pos[0]), deltaZ(pz, h.pos[2])) > DESPAWN_DISTANCE) {
@@ -419,23 +418,24 @@ export class Hostiles {
   }
 
   /** Ein Spawnversuch: zufällige Stelle im Umkreis, eine freie Standfläche in der Säule (auch Höhlenböden). */
-  private trySpawn(px: number, pz: number, viewDistance: number, daylight: number): void {
+  private trySpawn(px: number, pz: number, viewDistance: number, daylight: number, py: number): void {
     const maxR = Math.min(viewDistance * 16 * 0.7, SPAWN_MAX);
     if (maxR <= SPAWN_MIN) return;
     const a = worldRandom.hostiles.next() * Math.PI * 2;
     const r = SPAWN_MIN + worldRandom.hostiles.next() * (maxR - SPAWN_MIN);
     const x = wrapX(Math.floor(px + Math.cos(a) * r)), z = wrapZ(Math.floor(pz + Math.sin(a) * r));
-    if (!this.world.isLoadedAt(x, z)) return;
+    if (!this.world.isLoadedAt(x, z, py)) return;
     // Gleichmäßig eine von mehreren möglichen Standflächen wählen (Reservoir-Auswahl mit einem Element)
-    let found = -1, seen = 0;
-    for (let y = 0; y < CHUNK_HEIGHT - 2; y++) {
+    let found = -Infinity, seen = 0;
+    const [low, high] = this.world.scanRange(x, z, py);
+    for (let y = low; y < high - 1; y++) {
       const id = this.world.getBlock(x, y, z);
       if (!IS_SOLID[id] || FOLIAGE.has(id)) continue;
       if (this.world.getBlock(x, y + 1, z) !== BlockType.AIR || this.world.getBlock(x, y + 2, z) !== BlockType.AIR) continue;
       seen++;
       if (worldRandom.hostiles.next() * seen < 1) found = y;
     }
-    if (found < 0) return;
+    if (found === -Infinity) return;
     const light = this.world.lightAt(x, found + 1, z);
     if (light === null) return;
     // Höhle: tief und ohne Himmelslicht. Dort erscheinen auch Schleime, unabhängig von der Tageszeit.

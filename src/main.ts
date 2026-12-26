@@ -6,8 +6,14 @@ import { AmbientMusic } from './audio/AmbientMusic';
 import { resumeAudio } from './audio/audioContext';
 import { setSfxEnabled } from './audio/SoundFx';
 import { createSaveStore } from './persistence/IndexedDbStore';
+import { cubeBackend } from './cubes/backend';
+import { CubeWorld } from './cubes/CubeWorld';
+import { FORMS, parseShape, SIZES } from './cubes/form';
+import { readLast, shapeOfId, worldId as cubeWorldId, writeLast } from './cubes/save';
+import { CubeStore } from './cubes/store';
+import { seedToNumber } from './world/WorldSeed';
 import type { SaveStore, WorldSummary } from './persistence/SaveStore';
-import { configureWorld, Torus, WORLD_BLOCKS } from './world/Torus';
+import { configureWorld, Torus, Unbounded, WORLD_BLOCKS } from './world/Torus';
 import { parseWorldSize, WORLD_SIZE_PRESETS } from './world/WorldSize';
 import { makeWorldId } from './persistence/WorldIdentity';
 import { exportWorld, importWorld } from './persistence/WorldArchive';
@@ -15,10 +21,16 @@ import { acquireWorldLock, isWorldOpen, releaseWorldLock } from './persistence/W
 import { runKernCheck } from './kern/kernCheck';
 
 const params = new URLSearchParams(location.search);
+/** `?cubes=1`: dasselbe Spiel auf der Würfelwelt (cubes/). Eine Welt ist dort Seed, Form und Größe. */
+const cubes = params.get('cubes') === '1';
+// Ohne Angaben öffnet sich die zuletzt besuchte Würfelwelt
+const last = cubes && !['seed', 'form', 'size'].some((n) => params.has(n)) ? readLast() : null;
 // Welt-ID und Seed sind getrennt (D7). Ältere Links mit ?seed=… meinen Welt-ID und Seed zugleich.
-const worldId = params.get('world') ?? params.get('seed') ?? 'voxel';
-const seed = params.get('seed') ?? worldId;
-const worldName = params.get('name') ?? worldId;
+const seed = params.get('seed') ?? last?.seed ?? params.get('world') ?? 'voxel';
+const shape = cubes ? { seed: BigInt(seedToNumber(seed)), ...parseShape(params.get('form') ?? last?.form ?? null, params.get('size') ?? last?.size ?? null) } : null;
+const worldId = shape ? cubeWorldId(shape) : params.get('world') ?? params.get('seed') ?? 'voxel';
+const worldName = params.get('name') ?? (cubes ? seed : worldId);
+if (shape) writeLast({ seed, form: shape.form, size: `${shape.sizeX}x${shape.sizeZ}` });
 /** Modus für eine neue Welt (?mode=creative); eine gespeicherte Welt behält ihren Modus. */
 const requestedMode = parseGameMode(params.get('mode'));
 const urlRd = Number(params.get('rd')) || 0;
@@ -32,9 +44,13 @@ const canvas = $<HTMLCanvasElement>('game');
 const overlay = $('overlay');
 const menu = $('menu');
 // Größe einer neuen Welt aus der URL; eine gespeicherte Welt behält ihren Umfang
-const newSize = parseWorldSize(params.get('size'));
+const newSize = cubes ? null : parseWorldSize(params.get('size'));
 if (newSize) configureWorld(new Torus(newSize.sizeX, newSize.sizeZ));
-const game = new Game(canvas, worldId, seed, rd);
+if (cubes) configureWorld(new Unbounded());
+const game = shape
+  ? new Game(canvas, worldId, seed, rd, await cubeBackend(shape))
+  : new Game(canvas, worldId, seed, rd);
+if (game.world instanceof CubeWorld) game.world.onChanged = () => game.saveShortly();
 // Nur im Entwicklungsserver und im Test-Build (`vite build --mode e2e`): Zugriff zum Testen, nie im ausgelieferten Build
 const testAccess = import.meta.env.DEV || import.meta.env.MODE === 'e2e';
 if (testAccess) (window as unknown as { game: Game }).game = game;
@@ -122,6 +138,12 @@ interface WorldTarget {
 function openWorld(target: WorldTarget, mode: GameMode = 'survival', size?: string): void {
   if (target.id === worldId) return play();
   const u = new URL(location.href);
+  if (cubes) {
+    // Form und Größe stecken in der Welt-ID, bei einer neuen Welt kommen sie aus dem Menü
+    const known = shapeOfId(target.id);
+    u.searchParams.set('form', known?.form ?? formSelect!.value);
+    size = known?.size ?? size ?? sizeSelect.value;
+  }
   u.searchParams.set('world', target.id);
   u.searchParams.set('seed', target.seed);
   u.searchParams.set('name', target.name);
@@ -135,7 +157,7 @@ function openWorld(target: WorldTarget, mode: GameMode = 'survival', size?: stri
 // Presets: feste Vorschläge für Welten
 document.querySelectorAll<HTMLButtonElement>('#seeds button').forEach((b) => {
   const s = b.dataset.seed!;
-  b.classList.toggle('cur', s === worldId);
+  b.classList.toggle('cur', s === (cubes ? seed : worldId));
   b.addEventListener('click', () => openWorld({ id: s, seed: s, name: s }));
 });
 
@@ -146,15 +168,31 @@ const randomSeed = () => `welt-${Math.random().toString(36).slice(2, 8)}`;
 const creativeInput = $<HTMLInputElement>('newcreative');
 creativeInput.checked = requestedMode === 'creative';
 const sizeSelect = $<HTMLSelectElement>('newsize');
-sizeSelect.innerHTML = WORLD_SIZE_PRESETS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('');
-sizeSelect.value = parseWorldSize(params.get('size'))
-  ? `${newSize!.sizeX}x${newSize!.sizeZ}` : `${WORLD_BLOCKS}x${WORLD_BLOCKS}`;
+let formSelect: HTMLSelectElement | null = null;
+if (shape) {
+  sizeSelect.innerHTML = SIZES.map((n) => `<option value="${n}x${n}">${n.toLocaleString('de')} Blöcke</option>`).join('');
+  sizeSelect.value = `${shape.sizeX}x${shape.sizeZ}`;
+  const label = document.createElement('label');
+  label.className = 'set';
+  label.append('Form ');
+  formSelect = document.createElement('select');
+  formSelect.id = 'newform';
+  for (const f of FORMS) formSelect.add(new Option(f.label, f.id, false, f.id === shape.form));
+  label.append(formSelect);
+  sizeSelect.closest('label')!.before(label);
+} else {
+  sizeSelect.innerHTML = WORLD_SIZE_PRESETS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('');
+  sizeSelect.value = parseWorldSize(params.get('size'))
+    ? `${newSize!.sizeX}x${newSize!.sizeZ}` : `${WORLD_BLOCKS}x${WORLD_BLOCKS}`;
+}
 $('randseed').addEventListener('click', () => { seedInput.value = randomSeed(); });
 $('newworld').addEventListener('submit', (e) => {
   e.preventDefault();
   const seedValue = seedInput.value.trim().slice(0, 32) || randomSeed();
   const name = nameInput.value.trim().slice(0, 32) || seedValue;
-  openWorld({ id: makeWorldId(name), seed: seedValue, name }, creativeInput.checked ? 'creative' : 'survival', sizeSelect.value);
+  // Eine Würfelwelt bekommt ihre ID erst aus Seed, Form und Größe
+  const id = cubes ? '' : makeWorldId(name);
+  openWorld({ id, seed: seedValue, name }, creativeInput.checked ? 'creative' : 'survival', sizeSelect.value);
 });
 
 // Einstellungen: Sichtweite und Maus wirken sofort, Ton und Musik ebenso
@@ -280,14 +318,18 @@ async function renderWorlds(store: SaveStore): Promise<void> {
       }
       await renderWorlds(store);
     });
-    actions.append(open, save, del);
+    // Würfelwelten lassen sich noch nicht exportieren
+    actions.append(open, ...(cubes ? [] : [save]), del);
     row.append(info, actions);
     box.append(row);
   }
 }
 
 // Speicherstand laden, bevor die Schleife startet: sonst entstehen Chunks ohne gespeicherte Änderungen
-const { store, persistent } = await createSaveStore();
+const { store, persistent } = cubes
+  ? await CubeStore.open().then((s) => ({ store: s as SaveStore, persistent: true }))
+  : await createSaveStore();
+if (cubes) $('importworld').style.display = 'none';
 const importFile = $<HTMLInputElement>('importfile');
 $('importworld').addEventListener('click', () => importFile.click());
 importFile.addEventListener('change', async () => {

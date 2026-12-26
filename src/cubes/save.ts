@@ -1,19 +1,20 @@
 /**
- * Speichern der Würfelwelt: nur veränderte Würfel, im Format 2 (persistence/cubeStorage.ts), in einer eigenen
- * Datenbank, damit die Welten des normalen Spiels unberührt bleiben. Die Spielerstelle liegt in localStorage,
- * weil sich nur das beim Verlassen der Seite sicher noch schreiben lässt.
+ * Speicherform der Würfelwelt: nur veränderte Würfel, im Format 2 (persistence/cubeStorage.ts).
  */
 import { blockKey } from '../blocks/BlockRegistry';
 import { CUBE_CELLS, type CubeFactory } from '../kern/cube';
-import { blockIdForKey } from '../persistence/chunkCodec';
+import { hasItem } from '../items/Items';
+import { blockIdForKey, type SavedEntity } from '../persistence/chunkCodec';
+import { createEntity, type BlockEntity } from '../world/BlockEntities';
 import { CUBE_FORMAT, type SavedCube } from '../persistence/cubeStorage';
-import type { FallingBlock } from './falling';
 import type { WorldShape } from './form';
 
 /** Ein veränderter Würfel im Grundrechteck. `placed` sind gebaute Zellen, für die spätere Statik. */
 export interface EditedCube {
   cells: Uint32Array;
   placed: Set<number>;
+  /** Truhen und Öfen nach Zellenindex. */
+  entities: Map<number, BlockEntity>;
 }
 
 export function toSaved(kern: CubeFactory, cube: EditedCube): SavedCube {
@@ -29,7 +30,11 @@ export function toSaved(kern: CubeFactory, cube: EditedCube): SavedCube {
   const packed = kern.fromCells(cells);
   const data = packed.encode();
   packed.free();
-  return { format: CUBE_FORMAT, palette, data, entities: [], placed: [...cube.placed].sort((a, b) => a - b) };
+  const entities: SavedEntity[] = [...cube.entities].map(([cell, e]) => ({
+    cell, kind: e.kind, slots: e.inv.slots.map((s) => (s ? { ...s } : null)),
+    burnLeft: e.burnLeft, burnTotal: e.burnTotal, cook: e.cook,
+  }));
+  return { format: CUBE_FORMAT, palette, data, entities, placed: [...cube.placed].sort((a, b) => a - b) };
 }
 
 /** Wirft, wenn der Würfel nicht vollständig lesbar ist: dann darf er nicht überschrieben werden (B9). */
@@ -49,101 +54,46 @@ export function fromSaved(kern: CubeFactory, saved: SavedCube): EditedCube {
     if (id === undefined) throw new Error('Zelle außerhalb der Palette');
     cells[i] = ((cells[i] & 0xffff0000) | id) >>> 0;
   }
-  return { cells, placed: new Set(saved.placed) };
+  const entities = new Map<number, BlockEntity>();
+  for (const se of saved.entities) {
+    if (se.kind !== 'chest' && se.kind !== 'furnace') throw new Error(`Unbekannter Inhalt ${se.kind}`);
+    const e = createEntity(se.kind);
+    se.slots.forEach((s, i) => {
+      if (s && !hasItem(s.key)) throw new Error(`Unbekannter Gegenstand ${s.key}`);
+      if (s) e.inv.set(i, { ...s });
+    });
+    e.burnLeft = se.burnLeft;
+    e.burnTotal = se.burnTotal;
+    e.cook = se.cook;
+    entities.set(se.cell, e);
+  }
+  return { cells, placed: new Set(saved.placed), entities };
 }
 
 export const worldId = (s: WorldShape): string => `${s.seed}|${s.form}|${s.sizeX}x${s.sizeZ}`;
 
-export interface SavedPlayer {
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  pitch: number;
-  /** Fliegen statt laufen; fehlt in älteren Ständen. */
-  flying?: boolean;
+/** Form und Größe aus der Welt-ID; null, wenn sie keine Würfelwelt bezeichnet. */
+export function shapeOfId(id: string): { form: string; size: string } | null {
+  const [, form, size] = id.split('|');
+  return form && size ? { form, size } : null;
 }
 
-/** Stand des Geländeerzeugers beim Speichern, damit man spätere Änderungen an ihm erkennen kann. */
-const GENERATOR = 1;
-const DB_NAME = 'voxel-cubes';
-const CUBES = 'cubes';
-
-interface CubeRecord {
-  id: string; // `${worldId}|${Würfelschlüssel}`
-  worldId: string;
-  generator: number;
-  cube: SavedCube;
-}
-
-export interface CubeDb {
-  /** Alle gespeicherten Würfel der Welt nach Würfelschlüssel. */
-  load(world: string): Promise<Map<string, SavedCube>>;
-  write(world: string, cubes: [string, SavedCube][]): Promise<void>;
-}
-
-export async function openCubeDb(): Promise<CubeDb> {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const r = indexedDB.open(DB_NAME, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(CUBES, { keyPath: 'id' }).createIndex('byWorld', 'worldId');
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-  return {
-    load: (world) => new Promise((resolve, reject) => {
-      const r = db.transaction(CUBES, 'readonly').objectStore(CUBES).index('byWorld').getAll(IDBKeyRange.only(world));
-      r.onsuccess = () => resolve(new Map((r.result as CubeRecord[]).map((c) => [c.id.slice(world.length + 1), c.cube])));
-      r.onerror = () => reject(r.error);
-    }),
-    write: (world, cubes) => new Promise((resolve, reject) => {
-      const tx = db.transaction(CUBES, 'readwrite');
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error ?? new Error('Speichern abgebrochen'));
-      for (const [key, cube] of cubes) {
-        tx.objectStore(CUBES).put({ id: `${world}|${key}`, worldId: world, generator: GENERATOR, cube } satisfies CubeRecord);
-      }
-      // Sofort abschließen: so übersteht der Auftrag auch ein Neuladen direkt danach
-      tx.commit?.();
-    }),
-  };
-}
-
-// localStorage kann fehlen oder gesperrt sein; dann merkt sich die Welt nur die Stelle nicht
-const PLAYER = 'elmo.cubes.player.';
+/** Die zuletzt geöffnete Welt, als Werte wie in der Adresse. */
+export type LastWorld = { seed: string; form: string; size: string };
 const LAST = 'elmo.cubes.last';
 
-function read<T>(key: string): T | null {
+export function readLast(): LastWorld | null {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
+    return JSON.parse(localStorage.getItem(LAST) ?? 'null') as LastWorld | null;
   } catch {
     return null;
   }
 }
 
-function put(key: string, value: unknown): void {
+export function writeLast(w: LastWorld): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    localStorage.setItem(LAST, JSON.stringify(w));
   } catch (e) {
-    console.warn('Nicht gemerkt', key, e);
+    console.warn('Letzte Welt nicht gemerkt', e);
   }
 }
-
-export function readPlayer(world: string): SavedPlayer | null {
-  const p = read<SavedPlayer>(PLAYER + world);
-  return p && [p.x, p.y, p.z, p.yaw, p.pitch].every(Number.isFinite) ? p : null;
-}
-export const writePlayer = (world: string, p: SavedPlayer): void => put(PLAYER + world, p);
-
-// Gerade fallende Blöcke sind nicht im Gitter; ohne das hier wären sie nach einem Neuladen weg (B10)
-const FALLING = 'elmo.cubes.falling.';
-export const readFalling = (world: string): FallingBlock[] => {
-  const list = read<FallingBlock[]>(FALLING + world);
-  return Array.isArray(list) ? list.filter((f) => [f.id, f.x, f.y, f.z].every(Number.isInteger)) : [];
-};
-export const writeFalling = (world: string, list: FallingBlock[]): void => put(FALLING + world, list);
-
-/** Die zuletzt geöffnete Welt, als Werte wie in der Adresse. */
-export type LastWorld = { seed: string; form: string; size: string };
-export const readLast = (): LastWorld | null => read<LastWorld>(LAST);
-export const writeLast = (w: LastWorld): void => put(LAST, w);

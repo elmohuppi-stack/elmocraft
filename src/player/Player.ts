@@ -1,4 +1,3 @@
-import { CHUNK_HEIGHT } from '../core/Config';
 import { BlockType } from '../blocks/BlockTypes';
 import { FOLIAGE, IS_SOLID, TREE_WOOD } from '../blocks/BlockRegistry';
 import { VoxelBody, type Solids } from '../engine/VoxelBody';
@@ -46,11 +45,8 @@ export class Player extends VoxelBody {
   /** Der Spieler bewegt sich gerade aktiv (für Hunger und Animation). */
   moving = false;
 
-  /** Wer tiefer fällt, wird zurückgesetzt (Sicherheitsnetz). */
-  protected voidFloor = -64;
-
-  update(dt: number, input: MoveInput, world: Solids & Pick<World, 'isLoadedAt'>): void {
-    if (!world.isLoadedAt(this.pos[0], this.pos[2])) return; // warten, bis der Boden geladen ist
+  update(dt: number, input: MoveInput, world: Solids & Pick<World, 'isLoadedAt' | 'minY'>): void {
+    if (!world.isLoadedAt(this.pos[0], this.pos[2], this.pos[1])) return; // warten, bis der Boden geladen ist
     dt = Math.min(dt, 0.05);
 
     this.sneaking = input.sneak && !this.flying;
@@ -88,7 +84,7 @@ export class Player extends VoxelBody {
     }
 
     this.sweep(dt, world);
-    if (this.pos[1] < this.voidFloor) { this.pos[1] = 100; this.vel[1] = 0; }
+    if (this.pos[1] < world.minY - 64) { this.pos[1] = 100; this.vel[1] = 0; } // Sicherheitsnetz
   }
 
   collides(world: World): boolean {
@@ -97,7 +93,7 @@ export class Player extends VoxelBody {
 
   /** Setzt das Spiel an der gespeicherten Stelle fort, auch unter der Erde. false, wenn dort jetzt Blöcke sind. */
   resumeAt(world: World, x: number, y: number, z: number): boolean {
-    if (!world.isLoadedAt(x, z) || this.overlapsSolid(world, x, y, z)) return false;
+    if (!world.isLoadedAt(x, z, y) || this.overlapsSolid(world, x, y, z)) return false;
     this.pos = [wrapX(x), y, wrapZ(z)];
     this.vel = [0, 0, 0];
     this.snap();
@@ -133,7 +129,8 @@ export class Player extends VoxelBody {
 
 /** Oberster fester Block einer Spalte; null, wenn vorher Wasser kommt oder es keinen gibt. */
 function findSurface(world: World, bx: number, bz: number): { y: number; id: number } | null {
-  for (let y = CHUNK_HEIGHT - 1; y > 0; y--) {
+  const [low, high] = world.scanRange(bx, bz);
+  for (let y = high; y > low; y--) {
     const id = world.getBlock(bx, y, bz);
     if (IS_SOLID[id]) return { y, id };
     if (id === BlockType.WATER) return null;

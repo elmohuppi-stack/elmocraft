@@ -44,6 +44,9 @@ const READ_ATTEMPTS = 3;
 
 /** Reine Blockdaten-Sicht auf die geladenen Chunks. */
 export class World {
+  /** Höhe der Welt: Blöcke liegen in [minY, maxY). Die Würfelwelt hat keine Grenzen. */
+  readonly minY: number = 0;
+  readonly maxY: number = CHUNK_HEIGHT;
   readonly chunks = new Map<number, Chunk>();
   /**
    * Veränderte Chunks, die noch nicht auf dem Datenträger stehen (Speicher begrenzen, Phase 1c). Nach dem
@@ -268,9 +271,34 @@ export class World {
     return this.chunks.get(chunkKey(cx, cz));
   }
 
-  isLoadedAt(wx: number, wz: number): boolean {
+  /** Ist dort, wo ein Körper steht, schon Welt? `y` braucht nur die Würfelwelt. */
+  isLoadedAt(wx: number, wz: number, _y?: number): boolean {
     const c = this.getChunk(Math.floor(wx / CHUNK_SIZE), Math.floor(wz / CHUNK_SIZE));
     return !!c && c.state === 'ready';
+  }
+
+  /** Bekannt und veränderbar. Außerhalb der Welthöhe liegt Luft, die man kennt. */
+  isKnown(x: number, y: number, z: number): boolean {
+    if (y < this.minY || y >= this.maxY) return true;
+    const c = this.getChunk(Math.floor(wrapX(x) / CHUNK_SIZE), Math.floor(wrapZ(z) / CHUNK_SIZE));
+    return !!c && c.state === 'ready' && !!c.blocks && !c.locked;
+  }
+
+  /** Höhen, in denen man in dieser Spalte nach einer Standfläche sucht (einschließlich). `y`: wo der Spieler ist. */
+  scanRange(_x: number, _z: number, _y?: number): [number, number] {
+    return [0, CHUNK_HEIGHT - 1];
+  }
+
+  /** Alle Block-Entities der geladenen Chunks. */
+  forEachEntity(visit: (x: number, y: number, z: number, e: BlockEntity) => void): void {
+    for (const c of this.chunks.values()) {
+      if (c.state !== 'ready' || c.entities.size === 0) continue;
+      for (const [index, e] of [...c.entities]) {
+        // Zellenindex in Koordinaten zurückrechnen (gleiche Indizierung wie `locate`)
+        const rem = index % (CHUNK_SIZE * CHUNK_SIZE);
+        visit(c.cx * CHUNK_SIZE + (rem % CHUNK_SIZE), Math.floor(index / (CHUNK_SIZE * CHUNK_SIZE)), c.cz * CHUNK_SIZE + Math.floor(rem / CHUNK_SIZE), e);
+      }
+    }
   }
 
   getBlock(x: number, y: number, z: number): number {

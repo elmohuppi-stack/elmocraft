@@ -2,7 +2,6 @@ import { localX, localZ } from '../core/RenderOrigin';
 import { BoxGeometry, Mesh, MeshLambertMaterial, Scene } from 'three';
 import { IS_SOLID } from '../blocks/BlockRegistry';
 import { BlockType } from '../blocks/BlockTypes';
-import { CHUNK_HEIGHT, CHUNK_SIZE } from '../core/Config';
 import type { World } from '../world/World';
 import { nextEntityId } from './EntityIds';
 import { blockKey } from '../blocks/BlockRegistry';
@@ -62,7 +61,7 @@ export class FallingBlocks {
       const f = this.items[i];
       f.timer += dt;
       if (f.timer >= FALL_STEP) {
-        if (!this.hasChunk(f.x, f.z)) {
+        if (!this.world.isKnown(f.x, f.y - 1, f.z)) {
           // Chunk nicht geladen: warten, damit der Block nicht verloren geht
           f.timer = FALL_STEP;
           this.placeMesh(f);
@@ -99,15 +98,9 @@ export class FallingBlocks {
     this.items = [];
   }
 
-  /** Nur ein fertig erzeugter Chunk zählt. Ein Chunk im Aufbau hat noch keine Blöcke. */
-  private hasChunk(x: number, z: number): boolean {
-    const c = this.world.getChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
-    return !!c && c.state === 'ready' && !!c.blocks && !c.locked;
-  }
-
   /** Darf der Block eine Zelle tiefer fallen? Ja über Luft und Wasser, nein auf massivem Block oder am Boden. */
   private canFallFrom(f: Falling): boolean {
-    if (f.y <= 0) return false;
+    if (f.y <= this.world.minY) return false;
     const below = f.y - 1;
     return IS_SOLID[this.world.getBlock(f.x, below, f.z)] === 0;
   }
@@ -115,7 +108,7 @@ export class FallingBlocks {
   /** Setzt den Block in das Gitter. Ist die Zelle inzwischen belegt, landet er eine Zelle darüber. */
   private land(f: Falling): void {
     let y = f.y;
-    while (y < CHUNK_HEIGHT - 1 && IS_SOLID[this.world.getBlock(f.x, y, f.z)] === 1) y++;
+    while (y < this.world.maxY - 1 && IS_SOLID[this.world.getBlock(f.x, y, f.z)] === 1) y++;
     // Nicht massive Blöcke (Fackel, Wasser) an der Landestelle werden ersetzt: sie melden sich vorher
     const displaced = this.world.getBlock(f.x, y, f.z);
     if (displaced !== BlockType.AIR) this.onDisplaced(displaced, f.x, y, f.z);
