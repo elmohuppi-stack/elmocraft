@@ -226,6 +226,18 @@ fn ore(w: &World, x: i64, y: i64, z: i64) -> u32 {
     }
 }
 
+/** Geländehöhe und oberster Block einer Spalte, für die Fernsicht. Wald erscheint als Laub. */
+pub fn surface(w: &World, x: i64, z: i64) -> (i64, u32) {
+    let c = column(w, x, z);
+    let y = c.height as i64;
+    if y < SEA {
+        return (y, WATER);
+    }
+    let block = soil(&c, y, 1);
+    let forest = block == GRASS && c.moisture > 0.15 && c.mountain <= 0.3;
+    (y, if forest { LEAVES } else { block })
+}
+
 /** Würfel im Grundrechteck. */
 fn canonical_cube(w: &World, cx: i64, cy: i64, cz: i64) -> Vec<u32> {
     let mut cells = vec![AIR; (N * N * N) as usize];

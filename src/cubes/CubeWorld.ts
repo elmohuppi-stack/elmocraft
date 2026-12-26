@@ -39,6 +39,8 @@ interface Entry {
   /** null, solange der Würfel noch erzeugt wird. */
   cube: Packed | null;
   meshed: boolean;
+  /** Die berechneten Flächen hängen in der Szene. */
+  drawn: boolean;
   /** Zählt die Aufträge: nur das Ergebnis des neuesten wird angezeigt. */
   version: number;
   meshes: Mesh[];
@@ -348,6 +350,14 @@ export class CubeWorld extends World {
 
   // ----- Laden und Zeichnen -----
 
+  /** Wächst, wenn Würfel erstmals gezeichnet oder entladen werden. */
+  coverVersion = 0;
+
+  /** Ist dieser Würfel zu sehen (auch wenn er keine Flächen hat)? */
+  drawn(cx: number, cy: number, cz: number): boolean {
+    return this.entries.get(keyOf(cx, cy, cz))?.drawn ?? false;
+  }
+
   /** Ist der Boden um die Stelle da und gezeichnet? */
   readyAt(x: number, y: number, z: number): boolean {
     return this.isLoadedAt(x, z, y) && !!this.entryAt(Math.floor(x), Math.floor(y), Math.floor(z))?.meshed;
@@ -420,6 +430,7 @@ export class CubeWorld extends World {
       if (keep.has(key)) continue;
       this.drop(e);
       this.entries.delete(key);
+      this.coverVersion++;
     }
   }
 
@@ -440,7 +451,7 @@ export class CubeWorld extends World {
 
   private generate(cx: number, cy: number, cz: number): void {
     const key = keyOf(cx, cy, cz);
-    const e: Entry = { cx, cy, cz, cube: null, meshed: false, version: 0, meshes: [] };
+    const e: Entry = { cx, cy, cz, cube: null, meshed: false, drawn: false, version: 0, meshes: [] };
     this.entries.set(key, e);
     const changed = this.fromEdits(cx, cy, cz);
     if (changed || cy * S >= SKY_TOP) {
@@ -478,6 +489,10 @@ export class CubeWorld extends World {
       if (data?.opaque) e.meshes.push(this.toMesh(e, data.opaque, false));
       if (data?.transparent) e.meshes.push(this.toMesh(e, data.transparent, true));
       for (const m of e.meshes) this.scene?.add(m);
+      if (!e.drawn) {
+        e.drawn = true;
+        this.coverVersion++;
+      }
     };
     if (group) group.open++;
     const done = (f: () => void) => (group ? group.finish(f) : f());

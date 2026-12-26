@@ -26,6 +26,7 @@ interface CubeExports {
   kern_cube_decode(ptr: number, len: number): number;
   kern_cube_generate(seed: bigint, form: number, sizeX: number, sizeZ: number, cx: number, cy: number, cz: number): number;
   kern_height(seed: bigint, form: number, sizeX: number, sizeZ: number, x: number, z: number): number;
+  kern_surface(seed: bigint, form: number, sizeX: number, sizeZ: number, x: number, z: number): number;
 }
 
 /** Ein Würfel im Kern. Nach `free()` nicht mehr benutzen; JavaScript räumt ihn nicht von selbst weg. */
@@ -80,6 +81,8 @@ export interface CubeFactory {
   generate(seed: bigint, form: number, sizeX: number, sizeZ: number, cx: number, cy: number, cz: number): Cube;
   /** Geländehöhe an einer Spalte. */
   height(seed: bigint, form: number, sizeX: number, sizeZ: number, x: number, z: number): number;
+  /** Geländehöhe und oberster Block an einer Spalte. */
+  surface(seed: bigint, form: number, sizeX: number, sizeZ: number, x: number, z: number): [height: number, block: number];
 }
 
 export async function instantiateCubes(bytes: BufferSource): Promise<CubeFactory> {
@@ -105,5 +108,9 @@ export async function instantiateCubes(bytes: BufferSource): Promise<CubeFactory
     },
     generate: (seed, form, sizeX, sizeZ, cx, cy, cz) => new Cube(k, k.kern_cube_generate(seed, form, sizeX, sizeZ, cx, cy, cz)),
     height: (seed, form, sizeX, sizeZ, x, z) => k.kern_height(seed, form, sizeX, sizeZ, x, z),
+    surface: (seed, form, sizeX, sizeZ, x, z) => {
+      const v = k.kern_surface(seed, form, sizeX, sizeZ, x, z) >>> 0;
+      return [(v >>> 8) - 1024, v & 0xff];
+    },
   };
 }

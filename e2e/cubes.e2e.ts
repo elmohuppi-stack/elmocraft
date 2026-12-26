@@ -97,3 +97,12 @@ test('Würfelwelt: neue Welt und Weltliste im Menü', async ({ page }) => {
   await expect(page.locator('#worlds .row', { hasText: 'erste' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('Würfelwelt: Fernsicht über der Erde', async ({ page }) => {
+  const errors = await play(page, '&seed=weit');
+  await expect.poll(() => page.evaluate(() => {
+    const g = (window as any).game;
+    return g.scene.fog.far > 1000 && g.chunks.stats.meshed > 0 && g.scene.children.filter((m: any) => m.geometry?.attributes.color?.count > 500).length;
+  }), { timeout: 60_000 }).toBeGreaterThan(5);
+  expect(errors).toEqual([]);
+});
