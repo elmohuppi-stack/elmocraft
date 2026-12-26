@@ -217,16 +217,22 @@ Messrechner ist der Linux-Entwicklungsrechner (Intel Iris Xe, 8 Threads), nicht 
 
 ### Würfelwelt (26.12.2026)
 
-Headless-Chromium mit der echten Grafikkarte, 2456 × 1380 bei Faktor 1,25, Kreativmodus, Seed `messung`, Median aus drei Läufen (Sichtweite 6 ohne Bildratengrenze: zwei). Je Zelle Median / p95 / Maximum der Bildzeit in ms, dahinter die Rechenzeit des Hauptthreads je Bild.
+Headless-Chromium mit der echten Grafikkarte, 2456 × 1380 bei Faktor 1,25, Kreativmodus, Seed `messung`, Median aus drei ungestörten Läufen. Je Zelle Median / p95 / Maximum der Bildzeit in ms, dahinter die Rechenzeit des Hauptthreads je Bild.
 
-| Sichtweite, Takt | Stehen | Bauen | Fliegen (20 Blöcke/s) | Alte Welt, Fliegen |
+| Welt, Sichtweite, Takt | Laden s | Stehen | Bauen | Fliegen (20 Blöcke/s) |
 | --- | --- | --- | --- | --- |
-| 6, 60 Hz | 16,7 / 16,7 / 17 · 5,9 | 16,7 / 16,8 / 17 · 5,7 | 16,7 / 16,8 / 33 · 8,4 | 16,7 / 16,8 / 33 · 4,6 |
-| 6, frei | 7,9 / 10,3 / 19 · 8,2 | 5,5 / 12,7 / 34 · 6,7 | 5,2 / 14,2 / 46 · 6,5 | 4,3 / 30,4 / 148 · 8,6 |
-| 10, 60 Hz | 16,7 / 16,8 / 17 · 7,4 | 16,7 / 16,7 / 17 · 7,5 | 16,7 / 16,8 / 17 · 8,5 | 16,7 / 33,4 / 133 · 19,8 |
-| 10, frei | 11,2 / 12,6 / 14 · 11,3 | 11,8 / 19,4 / 32 · 12,6 | 11,1 / 29,0 / 42 · 11,7 | 19,7 / 36,2 / 137 · 21,5 |
+| Würfel, 6, 60 Hz | 12,9 | 16,7 / 16,8 / 17 · 7,8 | 16,7 / 16,7 / 17 · 8,4 | 16,7 / 16,8 / 33 · 8,7 |
+| Alt, 6, 60 Hz | 9,2 | 16,7 / 16,7 / 17 · 3,4 | 16,7 / 16,7 / 17 · 3,9 | 16,7 / 16,8 / 67 · 8,0 |
+| Würfel, 6, frei | 5,6 | 4,2 / 5,7 / 21 · 4,3 | 4,4 / 7,0 / 17 · 4,7 | 4,7 / 11,0 / 31 · 5,5 |
+| Alt, 6, frei | 6,3 | 2,0 / 3,5 / 90 · 2,5 | 2,1 / 4,1 / 37 · 2,7 | 2,4 / 11,2 / 73 · 3,8 |
+| Würfel, 10, 60 Hz | 14,4 | 16,7 / 16,7 / 17 · 11,1 | 16,7 / 16,7 / 17 · 11,9 | 16,7 / 16,8 / 33 · 12,1 |
+| Alt, 10, 60 Hz | 21,3 | 16,7 / 16,7 / 17 · 5,1 | 16,7 / 16,7 / 17 · 5,6 | 16,7 / 16,8 / 67 · 12,1 |
+| Würfel, 10, frei | 11,3 | 7,6 / 10,8 / 16 · 7,8 | 8,3 / 12,9 / 31 · 9,0 | 9,3 / 30,9 / 55 · 12,1 |
+| Alt, 10, frei | 11,0 | 3,1 / 15,4 / 56 · 5,2 | 3,4 / 16,7 / 131 · 5,3 | 19,8 / 36,1 / 128 · 20,7 |
 
-Die Würfelwelt hält in diesen Läufen 60 Hz und hat bei Sichtweite 10 die kleineren Aussetzer. JavaScript-Speicher am Ende eines Laufs: meist 15 bis 50 MB (ohne Worker und Grafikkarte). **Aufbauen dauert länger:** bis alles geladen ist, vergehen 7 bis 56 s (Median 13 bis 48 s), in der alten Welt 2 bis 6 s. Die Werte streuen stark und sind nicht ganz vergleichbar, weil bei der Würfelwelt die ganze Fernsicht (2560 Blöcke) mitzählt.
+- Beide Welten halten mit 60 Hz im p95 60 Bilder/s. Die Würfelwelt braucht im Stehen und Bauen etwa doppelt so viel Rechenzeit, hat beim Fliegen aber die kleineren Aussetzer.
+- Geladen wird bis zur vollständigen Ferne (2560 Blöcke) gemessen; beide Welten sind ähnlich schnell. Einzelne Läufe streuen bis 45 s.
+- JavaScript-Speicher am Ende eines Laufs: unter 50 MB (ohne Worker und Grafikkarte).
 
 Statik (Zeit, um einen Block auf eine gebaute Gruppe zu setzen, ms, Spanne der Mediane aus sechs Läufen mit nebenher laufender Last):
 

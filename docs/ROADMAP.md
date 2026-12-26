@@ -54,7 +54,7 @@ Zwei Dinge sind dabei zurückgeblieben:
 
 ## Schritt 2: Messen
 
-**Erledigt am 26.12.** (K28, K29): Messung und Schutztests laufen auf der Würfelwelt, die Werte stehen in [IMPLEMENTATION.md](IMPLEMENTATION.md), veränderte Würfel weit weg verlassen den Arbeitsspeicher. Zu E19 zeigt die Messung keinen Grund, die Weltdaten in den Kern zu holen. Offen aufgefallen: Das Aufbauen der Ferne dauert 10 bis 50 s; im LOD-Vergleich mitmessen.
+**Erledigt am 26.12.** (K28, K29): Messung und Schutztests laufen auf der Würfelwelt, die Werte stehen in [IMPLEMENTATION.md](IMPLEMENTATION.md), veränderte Würfel weit weg verlassen den Arbeitsspeicher. Zu E19 zeigt die Messung keinen Grund, die Weltdaten in den Kern zu holen. Die Würfelwelt lädt samt Ferne in 6 bis 14 s, ähnlich wie die alte; die Ladezeit im LOD-Vergleich mitmessen.
 
 ## Befunde zur Architektur
 

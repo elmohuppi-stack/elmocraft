@@ -7,7 +7,7 @@
 // Nur Linux (liest /proc), Grafik über ANGLE/EGL.
 import { chromium } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -51,6 +51,12 @@ for (const ref of names) {
   writeFileSync(main, readFileSync(main, 'utf8')
     .replace('if (import.meta.env.DEV) (window', 'if (true) (window')
     .replace(/^const testAccess = .*$/m, 'const testAccess = true;'));
+  // Die Säulenwelt gibt den Stand ihrer Ferne nicht heraus: nur für die Messung nachgerüstet
+  const column = join(dir, 'src/core/ColumnBackend.ts');
+  if (existsSync(column)) {
+    writeFileSync(column, readFileSync(column, 'utf8')
+      .replace('stats: chunks.stats,', 'stats: chunks.stats,\n        get far() { return chunks.far; },'));
+  }
   execFileSync('node_modules/.bin/vite', ['build', '--logLevel', 'error'], { cwd: dir, stdio: 'inherit' });
 }
 const servers = names.map((n, i) => spawn('node_modules/.bin/vite', ['preview', '--port', String(4401 + i), '--strictPort'], { cwd: join(S, n.replaceAll('/', '_')), stdio: 'ignore' }));
@@ -67,14 +73,16 @@ async function run(name, rd, round, frei) {
   await page.goto(`http://localhost:${4401 + names.indexOf(name)}/?${alt ? 'alt=1&' : ''}seed=messung&mode=creative&rd=${rd}`);
   await page.waitForFunction(() => (window.__game ?? window.game)?.ready === true, null, { timeout: 120000 });
   const readyMs = Date.now() - t0;
-  // warten, bis die Sichtweite fertig geladen ist: Würfel und Fernsicht (bzw. die Zahl der Chunks bleibt gleich)
+  // warten, bis alles fertig geladen ist, in beiden Welten die nahen Stücke und die Ferne
   let last = -1, same = 0;
   while (same < 6 && Date.now() - t0 < 120000) {
     const n = await page.evaluate(() => {
       const g = window.__game ?? window.game;
-      if (!g.world.loadState) return g.world.chunks.size;
-      const s = g.world.loadState;
-      return g.chunks.stats.queued || s.running || g.chunks.far.pending ? NaN : s.loaded;
+      const s = g.world.loadState, c = g.chunks;
+      const far = c.far?.pending;
+      if (far === undefined) throw new Error('Stand der Ferne nicht lesbar');
+      const busy = far || c.stats.queued || (s ? s.running : c.stats.generating || c.stats.meshing);
+      return busy ? NaN : s ? s.loaded : g.world.chunks.size;
     });
     same = n === last ? same + 1 : 0; last = n; await sleep(500);
   }
