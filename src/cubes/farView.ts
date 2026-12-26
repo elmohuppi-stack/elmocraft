@@ -13,6 +13,7 @@ import { LOD_CELLS, lodIndex, type LodTile } from '../kern/view';
 import type { MeshArrays } from '../meshing/GreedyMesher';
 import type { ChunkMaterials } from '../world/ChunkMaterials';
 import type { CubeWorld } from './CubeWorld';
+import type { Fader } from './fade';
 import type { CubeRequest } from './worker';
 
 const S = CUBE_SIZE;
@@ -53,6 +54,8 @@ interface Tile {
   busy: boolean;
   queued: boolean;
   shown: boolean;
+  /** Das Mesh ist wirklich zu sehen: gezeigt, über Tage und nicht von vollen Würfeln verdeckt. */
+  seen: boolean;
   mesh: Mesh | null;
 }
 
@@ -81,6 +84,7 @@ export class CubeFarView {
     private readonly materials: ChunkMaterials,
     private readonly world: CubeWorld,
     wasm: ArrayBuffer,
+    private readonly fader: Fader,
   ) {
     this.workers = Array.from({ length: Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 4) - 2)) }, () => {
       const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -118,7 +122,7 @@ export class CubeFarView {
 
   get stats() {
     let shown = 0;
-    for (const t of this.tiles.values()) if (t.shown && t.mesh?.visible) shown++;
+    for (const t of this.tiles.values()) if (t.seen) shown++;
     return { detail: this.detail, tiles: this.tiles.size, shown, pending: this.queue.length + this.running };
   }
 
@@ -169,7 +173,7 @@ export class CubeFarView {
       }
       const key = keyOf(l, x, y, z);
       let t = this.tiles.get(key);
-      if (!t) this.tiles.set(key, (t = { l, x, y, z, wanted: true, ready: false, stale: false, busy: false, queued: false, shown: false, mesh: null }));
+      if (!t) this.tiles.set(key, (t = { l, x, y, z, wanted: true, ready: false, stale: false, busy: false, queued: false, shown: false, seen: false, mesh: null }));
       t.wanted = true;
       wanted.push({ t, d });
     };
@@ -215,11 +219,15 @@ export class CubeFarView {
     this.waiting.set(id, (mesh) => {
       t.busy = false;
       if (this.tiles.get(keyOf(t.l, t.x, t.y, t.z)) !== t) return;
-      const shown = t.shown;
-      this.drop(t);
+      // Derselbe Würfel neu berechnet: ohne Überblenden getauscht
+      const seen = t.seen;
+      this.drop(t, false);
       t.ready = true;
       if (mesh) t.mesh = this.toMesh(t, mesh);
-      if (shown) this.setShown(t, true);
+      if (seen && t.mesh) {
+        this.scene.add(t.mesh);
+        t.seen = true;
+      }
       if (t.stale) this.enqueue(t, true);
       this.dirty = true;
     });
@@ -298,7 +306,7 @@ export class CubeFarView {
         kept.add(key);
         up(t, (k) => above.add(k));
       } else {
-        this.drop(t);
+        this.drop(t, true);
         this.tiles.delete(key);
       }
     }
@@ -311,26 +319,35 @@ export class CubeFarView {
     for (const [key, t] of this.tiles) {
       let blocked = above.has(key);
       if (t.wanted) up(t, (k) => { blocked ||= kept.has(k); });
-      this.setShown(t, t.ready && !blocked);
-      if (t.mesh) t.mesh.visible = t.shown && !this.hidden && !covered.has(key);
+      t.shown = t.ready && !blocked;
+      this.setSeen(t, t.shown && !this.hidden && !covered.has(key));
       // Freigelegt, aber nie berechnet, weil bisher volle Würfel davor waren
       if (t.wanted && t.l === 1 && (!t.ready || t.stale) && !t.busy && !covered.has(key)) this.enqueue(t, true);
     }
   }
 
-  private setShown(t: Tile, on: boolean): void {
-    if (t.shown === on && (!t.mesh || !!t.mesh.parent === on)) return;
-    t.shown = on;
-    if (!t.mesh) return;
-    if (on) this.scene.add(t.mesh);
-    else this.scene.remove(t.mesh);
+  private setSeen(t: Tile, on: boolean): void {
+    if (!t.mesh || t.seen === on) return;
+    t.seen = on;
+    if (on) this.fader.in(t.mesh);
+    else this.fader.out(t.mesh, t.x * edge(t.l), t.y * edge(t.l), t.z * edge(t.l));
   }
 
-  private drop(t: Tile): void {
-    if (!t.mesh) return;
-    this.scene.remove(t.mesh);
-    t.mesh.geometry.dispose();
+  /** Das Mesh wegräumen, auf Wunsch ausblendend. */
+  private drop(t: Tile, fade: boolean): void {
+    const mesh = t.mesh;
+    if (!mesh) return;
     t.mesh = null;
+    const remove = () => {
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+    };
+    if (fade && t.seen) this.fader.out(mesh, t.x * edge(t.l), t.y * edge(t.l), t.z * edge(t.l), () => mesh.geometry.dispose());
+    else {
+      this.fader.end(mesh);
+      remove();
+    }
+    t.seen = false;
   }
 
   private toMesh(t: Tile, a: MeshArrays): Mesh {

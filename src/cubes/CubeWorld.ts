@@ -19,6 +19,7 @@ import { createEntity, type BlockEntity, type EntityKind } from '../world/BlockE
 import { packLight } from '../world/Lighting';
 import { World } from '../world/World';
 import { affectedBy } from './edit';
+import type { Fader } from './fade';
 import { LOD_REACH } from './farView';
 import { canonical, cubeNear, formNumber, mirrorCells, mirrorValue, type WorldShape } from './form';
 import { pack, type Packed } from './pack';
@@ -102,6 +103,7 @@ export class CubeWorld extends World {
   private center = '';
   private scene: Scene | null = null;
   private materials: ChunkMaterials | null = null;
+  private fader: Fader | null = null;
 
   constructor(readonly kern: CubeFactory, wasm: ArrayBuffer, readonly shape: WorldShape) {
     super();
@@ -121,7 +123,8 @@ export class CubeWorld extends World {
   }
 
   /** Wohin gezeichnet wird. Vor dem ersten `update` nötig. */
-  show(scene: Scene, materials: ChunkMaterials): void {
+  show(scene: Scene, materials: ChunkMaterials, fader: Fader): void {
+    this.fader = fader;
     this.scene = scene;
     this.materials = materials;
   }
@@ -578,7 +581,7 @@ export class CubeWorld extends World {
     this.wanted.sort((a, b) => a.d - b.d);
     for (const [key, e] of this.entries) {
       if (keep.has(key)) continue;
-      this.drop(e);
+      this.leave(e);
       this.entries.delete(key);
       const images = this.images.get(e.home);
       images?.delete(e);
@@ -587,8 +590,17 @@ export class CubeWorld extends World {
     }
   }
 
+  /** Entladen: die Flächen blenden aus, während die Ferne ihren Platz übernimmt. */
+  private leave(e: Entry): void {
+    for (const m of e.meshes) {
+      this.fader?.out(m, e.cx * S, e.cy * S, e.cz * S, () => m.geometry.dispose());
+    }
+    e.meshes = [];
+  }
+
   private drop(e: Entry): void {
     for (const m of e.meshes) {
+      this.fader?.end(m);
       this.scene?.remove(m);
       m.geometry.dispose();
     }
@@ -646,7 +658,11 @@ export class CubeWorld extends World {
       this.drop(e);
       if (data?.opaque) e.meshes.push(this.toMesh(e, data.opaque, false));
       if (data?.transparent) e.meshes.push(this.toMesh(e, data.transparent, true));
-      for (const m of e.meshes) this.scene?.add(m);
+      // Neu Erschienenes blendet ein, eine Änderung ist sofort da
+      for (const m of e.meshes) {
+        if (e.drawn) this.scene?.add(m);
+        else this.fader?.in(m);
+      }
       if (!e.drawn) {
         e.drawn = true;
         this.coverVersion++;
