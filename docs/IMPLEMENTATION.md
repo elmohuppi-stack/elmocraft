@@ -173,14 +173,14 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 
 ## Würfelwelt (`cubes/`, im Aufbau)
 
-`?cubes=1` startet statt des Spiels eine eigene kleine Anwendung (Weiche in `src/entry.ts`). Stufe 3: fliegen, abbauen und setzen, ohne Speichern, Kollision und Statik; volle Blöcke und Fackeln (keine Stufen, Treppen, Türen).
+`?cubes=1` startet statt des Spiels eine eigene kleine Anwendung (Weiche in `src/entry.ts`). Stand: fliegen, abbauen und setzen, mit Speichern; ohne Kollision und Statik; volle Blöcke und Fackeln (keine Stufen, Treppen, Türen).
 
 - `kern/src/terrain.rs` (Rust): Kontinente, Gebirge mit Überhängen, Meer (Höhe 64), Höhlen und Gänge ohne untere Grenze, schwebende Inseln um 336, Bäume, Erze. Keine Flüsse und noch nicht das Klima der Karte. Die Landschaftsebene wird je Würfelsäule zwischengespeichert, das räumliche Rauschen alle 8 (waagrecht) und 4 (senkrecht) Blöcke berechnet und dazwischen gemittelt. Gemessen am 26.12.: im Mittel 2,5 ms je Würfel.
 - `kern/src/world.rs` und `form.ts`: Form (Torus, Kleinsche Flasche, projektive Ebene) und Größe (Vielfaches von 4096, Standard 2²²). Gitterpunkte des Rauschens, die dieselbe Stelle sind, bekommen denselben, mitgespiegelten Gradienten. Würfel jenseits eines Randes sind gespiegelte Würfel des Grundrechtecks, Änderungen gelten für alle Abbilder. Die Spielerposition wird nie umgebrochen. Wahl oben rechts oder per `?form=klein&size=8192`. Die Regeln des Torus in „Weltgenerierung“ und das heutige Spiel sind davon unberührt.
 - `kern/src/view.rs` (Rust, R3), Anbindung `src/kern/view.ts`, läuft in `worker.ts`: Licht und Greedy-Meshing je Würfel aus allen 26 Nachbarn. Gerechnet wird mit 16 Blöcken Rand; Licht reicht höchstens 15 Schritte, deshalb passen die Grenzen ohne Nachrechnen zusammen.
 - Himmelslicht (E11): Ein Hindernis bis 48 Blöcke darüber wirft vollen Schatten, ab 64 keinen mehr, dazwischen verblasst er. Dafür wird je Würfel die unterste undurchsichtige Schicht gemerkt und bis drei Würfel nach oben geschaut. Wasser und Glas schwächen wie im Spiel.
 - `app.ts`: Würfel kodiert auf dem Haupt-Thread (mit dem Bauen werden daraus Würfel im Kern, E9), Laden von innen nach außen, Sichtweite 5 Würfel waagrecht, 6 senkrecht. Taste L: Lampe am Betrachter.
-- Bauen (Reichweite 8, sofort, Tasten 1–9 für neun Blöcke): Der geänderte Würfel wird neu kodiert und bleibt bis zum Neuladen im Speicher. `edit.ts` nennt die Würfel, die neu berechnet werden müssen; ihre neuen Flächen werden gemeinsam getauscht, damit an den Grenzen nichts aufklafft. Am 26.12. gemessen: rund 50 ms bis alles neu gezeichnet ist.
+- Bauen (Reichweite 8, sofort, Tasten 1–9 für neun Blöcke): Der geänderte Würfel wird neu kodiert und sofort gespeichert. `edit.ts` nennt die Würfel, die neu berechnet werden müssen; ihre neuen Flächen werden gemeinsam getauscht, damit an den Grenzen nichts aufklafft. Am 26.12. gemessen: rund 50 ms bis alles neu gezeichnet ist.
 
 Messung am 25.12. (Messrechner, 1280 × 800, Entwicklungsserver): 60 Bilder/s; 8 s Flug ohne Bild über 16,8 ms; die ersten 100 Würfel nach 2,5 s sichtbar, alles (2535 Würfel) nach 11 s. Mit Licht (Stufe 2) ebenso: 60 Bilder/s, Flug ohne Bild über 16,8 ms, erste 100 nach 3,7 s, alles (2873 Würfel) nach 10,5 s.
 
@@ -195,6 +195,7 @@ Einmalig mit einer Versuchsfassung in Node gemessen: Himmelslicht von oben und A
 | heute, Säule 16 × 16 × 256 | 1,71 ms (Mittel) | |
 
 32³ bleibt: Auch mit Nachbarlicht liegt ein Würfel voraussichtlich weit unter einem Bild (16,7 ms).
+- Speichern (`save.ts`): nur veränderte Würfel des Grundrechtecks, im Format 2 (Palette mit Blockschlüsseln, `placed` für die spätere Statik), in einer eigenen IndexedDB `voxel-cubes`; die Welten des Spiels bleiben unberührt. Eine Welt ist durch Seed, Form und Größe bestimmt. Stelle und Blickrichtung liegen in `localStorage`; `?cubes=1` ohne Angaben öffnet die zuletzt besuchte Welt. Nicht lesbare Würfel werden nie überschrieben, ein zweiter Tab auf derselben Welt kann nichts ändern. **Grenze:** Gespeichert sind ganze Würfel. Ändert sich der Geländeerzeuger, passen sie an ihren Rändern nicht mehr zur Umgebung; die Stufe des Erzeugers steht deshalb an jedem Würfel (`generator`). Kein Export, kein Löschen einzelner Welten.
 
 ## Speicherung (`persistence/`)
 

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fromSaved, toSaved, worldId } from '../../src/cubes/save';
 import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../src/blocks/BlockTypes';
 import { affectedBy } from '../../src/cubes/edit';
@@ -94,5 +95,34 @@ describe('Nach einer Änderung neu berechnen', () => {
   it('nimmt für Schatten auch die Würfel weiter unten, wenn sich der Boden ändert', () => {
     expect(has(affectedBy(3, 5, 3, false), 0, -3, 0)).toBe(false);
     expect(has(affectedBy(3, 5, 3, true), 0, -3, 0)).toBe(true);
+  });
+});
+
+describe('Speichern', () => {
+  const sample = () => {
+    const cells = new Uint32Array(CUBE_CELLS);
+    cells[cubeIndex(1, 2, 3)] = BlockType.STONE;
+    cells[cubeIndex(31, 31, 31)] = BlockType.TORCH;
+    return { cells, placed: new Set([cubeIndex(31, 31, 31)]) };
+  };
+
+  it('liest wieder, was es geschrieben hat', () => {
+    const saved = toSaved(cubes, sample());
+    expect(saved.palette).toContain('voxel:stone');
+    expect(fromSaved(cubes, saved)).toEqual(sample());
+  });
+
+  it('wirft bei Unlesbarem, statt etwas zu erfinden', () => {
+    const saved = toSaved(cubes, sample());
+    expect(() => fromSaved(cubes, { ...saved, format: 99 })).toThrow();
+    expect(() => fromSaved(cubes, { ...saved, palette: ['voxel:gibt_es_nicht'] })).toThrow();
+    expect(() => fromSaved(cubes, { ...saved, data: saved.data.slice(0, 4) })).toThrow();
+    expect(() => fromSaved(cubes, { ...saved, palette: saved.palette.slice(0, 1) })).toThrow();
+  });
+
+  it('trennt Welten nach Seed, Form und Größe', () => {
+    const base = { seed: 1n, form: 'torus' as const, sizeX: 8192, sizeZ: 8192 };
+    const ids = [base, { ...base, seed: 2n }, { ...base, form: 'klein' as const }, { ...base, sizeZ: 4096 }].map(worldId);
+    expect(new Set(ids).size).toBe(4);
   });
 });

@@ -205,7 +205,7 @@ Stand 25.12., vom Projektleiter bestätigt. E7 ist am 25.12. mit „noch nicht�
 
 Stufe 2, Licht (2c) samt Meshing (2b) in Rust, erledigt am 26.12. Stufe 3, Bauen und Abbauen, erledigt am 26.12. Stufe 4, vorgezogen am 26.12. auf Wunsch des Projektleiters: erster Teil von Schritt 3 in Rust, mit 3D-Gelände und Höhlen, nahtlos für Torus, Kleinsche Flasche und projektive Ebene (erledigt am 26.12.). Offen aus Schritt 3: Flüsse, Seen und Klima aus dem Kartenprototyp.
 
-Danach in der Würfelwelt, in dieser Reihenfolge: Speichern (Format 2), Statik und Laufen (2d). Kann sie alles, wird sie der normale Weg und der Säulen-Code fällt weg. Bis dahin kommen keine neuen Funktionen ins alte Spiel.
+Danach in der Würfelwelt, in dieser Reihenfolge: Speichern (Format 2, erledigt am 26.12.), Statik und Laufen (2d). Kann sie alles, wird sie der normale Weg und der Säulen-Code fällt weg. Bis dahin kommen keine neuen Funktionen ins alte Spiel.
 
 **Nachweise zu Schritt 1c:** `tests/world/abnahme-1c.test.ts` und `e2e/abnahme-1c.e2e.ts`. Messung vom 25.12. (drei Minuten, ein veränderter Block pro Sekunde): gehaltene Chunks steigen vor der Änderung auf 98, danach bleiben sie bei 0. Bildzeit in der Headless-Umgebung mit Software-GL: p95 133 ms, maximal 283 ms, nicht aussagekräftig für echte Hardware. Nicht begrenzt ist der Welt-Index: Er hält einen Eintrag je jemals erzeugtem Chunk im Speicher und wird beim Start ganz geladen (mit 2a lösen, Version je Region).
 

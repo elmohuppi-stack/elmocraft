@@ -1,9 +1,9 @@
 /**
- * Die Würfelwelt (`?cubes=1`): herumfliegen, abbauen und Blöcke setzen. Noch ohne Speichern und Kollision:
- * Änderungen bleiben nur, bis die Seite neu geladen wird.
+ * Die Würfelwelt (`?cubes=1`): herumfliegen, abbauen und Blöcke setzen, mit Speichern (save.ts). Noch ohne
+ * Kollision.
  *
  * Koordinaten werden nie umgebrochen: man läuft über jeden Rand einfach weiter. Was dort liegt, sagt die
- * Form der Welt (form.ts). Läuft neben dem Spiel und berührt keine gespeicherte Welt.
+ * Form der Welt (form.ts). Läuft neben dem Spiel und berührt dessen gespeicherte Welten nicht.
  */
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, EdgesGeometry, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import { BlockType } from '../blocks/BlockTypes';
@@ -11,16 +11,23 @@ import { raycast, type RayHit } from '../gameplay/Raycast';
 import { CUBE_SIZE, cubeIndex, instantiateCubes } from '../kern/cube';
 import { cubeSlot, floorSlot, type Surroundings } from '../kern/view';
 import type { ChunkMeshData, MeshArrays } from '../meshing/GreedyMesher';
+import { acquireWorldLock, releaseWorldLock } from '../persistence/WorldLock';
+import type { SavedCube } from '../persistence/cubeStorage';
 import { createChunkMaterials } from '../world/ChunkMaterials';
 import { seedToNumber } from '../world/WorldSeed';
 import { canonical, formNumber, FORMS, mirrorCells, parseShape, SIZES, type WorldShape } from './form';
 import { affectedBy } from './edit';
 import { pack, type Packed } from './pack';
+import { fromSaved, openCubeDb, readLast, readPlayer, toSaved, worldId, writeLast, writePlayer, type CubeDb, type EditedCube } from './save';
 import type { CubeRequest } from './worker';
 
 const params = new URLSearchParams(location.search);
-const seedText = params.get('seed') ?? 'voxel';
-const shape: WorldShape = { seed: BigInt(seedToNumber(seedText)), ...parseShape(params.get('form'), params.get('size')) };
+// Ohne Angaben in der Adresse öffnet sich die zuletzt besuchte Welt
+const lastOpened = ['seed', 'form', 'size'].some((n) => params.has(n)) ? null : readLast();
+const seedText = params.get('seed') ?? lastOpened?.seed ?? 'voxel';
+const shape: WorldShape = { seed: BigInt(seedToNumber(seedText)), ...parseShape(params.get('form') ?? lastOpened?.form ?? null, params.get('size') ?? lastOpened?.size ?? null) };
+const world = worldId(shape);
+writeLast({ seed: seedText, form: shape.form, size: `${shape.sizeX}x${shape.sizeZ}` });
 /** Ab dieser Höhe ist nur noch Luft (SKY_TOP in kern/src/terrain.rs). */
 const SKY_TOP = 416;
 /** Sichtweite in Würfeln, waagrecht und senkrecht. */
@@ -46,8 +53,57 @@ const wasm = await res.arrayBuffer();
 /** Hoch in der Luft gibt es nichts zu rechnen: alle diese Würfel sind derselbe leere. */
 const kern = await instantiateCubes(wasm);
 const air: Packed = pack(kern, new Uint32Array(S * S * S));
-/** Veränderte Würfel im Grundrechteck. Sie bleiben, auch wenn man wegfliegt, bis die Seite neu geladen wird. */
-const edited = new Map<string, Uint32Array>();
+/** Veränderte Würfel im Grundrechteck: `stored` aus dem Speicher, `edited` sobald einer gebraucht wurde. */
+const edited = new Map<string, EditedCube>();
+let stored = new Map<string, SavedCube>();
+/** Würfel, die sich nicht lesen ließen. Sie werden nie überschrieben (B9). */
+const broken = new Set<string>();
+/** Noch nicht bestätigt gespeichert. */
+const dirty = new Set<string>();
+/** Warum nichts geändert werden kann, bzw. warum das Speichern gerade nicht klappt. */
+let locked = '', saveError = '';
+let db: CubeDb | null = null;
+if (!(await acquireWorldLock(`cubes|${world}`))) {
+  locked = 'Diese Welt ist in einem anderen Tab offen: hier lässt sich nichts ändern.';
+}
+try {
+  db = await openCubeDb();
+  stored = await db.load(world);
+} catch (e) {
+  console.warn('Spielstand nicht erreichbar', e);
+  // Lieber nichts ändern lassen, als Gespeichertes mit einem Stand ohne es zu überschreiben
+  locked = 'Der Spielstand lässt sich nicht öffnen: hier lässt sich nichts ändern.';
+}
+
+function editedCube(key: string): EditedCube | undefined {
+  let cube = edited.get(key);
+  const saved = cube ? undefined : stored.get(key);
+  if (saved && !broken.has(key)) {
+    try {
+      edited.set(key, (cube = fromSaved(kern, saved)));
+    } catch (e) {
+      console.warn('Gespeicherter Würfel nicht lesbar', key, e);
+      broken.add(key);
+    }
+  }
+  return cube;
+}
+
+function save() {
+  if (!db || !dirty.size) return;
+  const keys = [...dirty];
+  dirty.clear();
+  const failed = (e: unknown) => {
+    console.warn('Speichern fehlgeschlagen', e);
+    for (const k of keys) dirty.add(k);
+    saveError = 'Speichern fehlgeschlagen, wird erneut versucht.';
+  };
+  try {
+    db.write(world, keys.map((k) => [k, toSaved(kern, edited.get(k)!)])).then(() => { saveError = ''; }, failed);
+  } catch (e) {
+    failed(e);
+  }
+}
 
 // Worker: Aufträge der Reihe nach verteilen
 const workers = Array.from({ length: Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)) }, () => {
@@ -117,10 +173,21 @@ function startSpot(): [number, number] {
   }
   return best;
 }
-const [spotX, spotZ] = params.has('x') || params.has('z') ? [8, 8] : startSpot();
+const given = ['x', 'y', 'z'].some((n) => params.has(n));
+const back = given ? null : readPlayer(world);
+const [spotX, spotZ] = back ? [back.x, back.z] : params.has('x') || params.has('z') ? [8, 8] : startSpot();
 const startX = num('x', spotX), startZ = num('z', spotZ);
 const ground = heightAt(Math.floor(startX), Math.floor(startZ));
-const player = { x: startX, y: num('y', Math.max(64, ground) + 28), z: startZ, yaw: 0, pitch: -0.35, speed: 30 };
+const player = { x: startX, y: back?.y ?? num('y', Math.max(64, ground) + 28), z: startZ, yaw: back?.yaw ?? 0, pitch: back?.pitch ?? -0.35, speed: 30 };
+
+const keep = () => {
+  if (!locked) writePlayer(world, { x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch });
+};
+setInterval(() => { keep(); save(); }, 2000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { keep(); save(); } });
+window.addEventListener('pagehide', () => { keep(); save(); releaseWorldLock(); });
+// Aus dem Zurück-Speicher des Browsers geholt: die Sperre ist weg, also neu laden
+window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 const keys = new Set<string>();
 let lamp = false;
 window.addEventListener('keydown', (e) => {
@@ -205,7 +272,7 @@ function toMesh(a: MeshArrays, transparent: boolean): Mesh {
 /** Der veränderte Stand dieses Würfels, so gespiegelt, wie er hier liegt; null, wenn unverändert. */
 function fromEdits(cx: number, cy: number, cz: number): Packed | null {
   const h = home(cx, cy, cz);
-  const cells = edited.get(h.key);
+  const cells = editedCube(h.key)?.cells;
   return cells ? pack(kern, mirrorCells(cells, h.mirrorX, h.mirrorZ)) : null;
 }
 
@@ -302,14 +369,22 @@ function blockAt(x: number, y: number, z: number): number {
   return cube ? cellsOf(cube)[cubeIndex(mod(x), mod(y), mod(z))] & 0xffff : BlockType.AIR;
 }
 
-/** Setzt einen Block und berechnet alles neu, was davon abhängt. false, wenn die Stelle nicht geladen ist. */
+/** Setzt einen Block und berechnet alles neu, was davon abhängt. false, wenn das hier gerade nicht geht. */
 function setBlock(x: number, y: number, z: number, id: number): boolean {
   const e = entryAt(x, y, z);
-  if (!e?.cube) return false;
+  if (!e?.cube || locked) return false;
+  const h = home(e.cx, e.cy, e.cz);
+  const before = editedCube(h.key);
+  if (broken.has(h.key)) return false;
   const cells = cellsOf(e.cube).slice();
   cells[cubeIndex(mod(x), mod(y), mod(z))] = id;
-  const h = home(e.cx, e.cy, e.cz);
-  edited.set(h.key, mirrorCells(cells, h.mirrorX, h.mirrorZ));
+  const placed = before?.placed ?? new Set<number>();
+  const cell = cubeIndex(h.mirrorX ? S - 1 - mod(x) : mod(x), mod(y), h.mirrorZ ? S - 1 - mod(z) : mod(z));
+  if (id === BlockType.AIR) placed.delete(cell);
+  else placed.add(cell);
+  edited.set(h.key, { cells: mirrorCells(cells, h.mirrorX, h.mirrorZ), placed });
+  dirty.add(h.key);
+  save();
   const group = new Group();
   // Derselbe Würfel kann mehrfach geladen sein, nahe den Drehpunkten der projektiven Ebene
   for (const copy of entries.values()) {
@@ -433,12 +508,21 @@ const current = shape.sizeX === shape.sizeZ ? `${shape.sizeX}` : `${shape.sizeX}
 const sizes: [string, string][] = SIZES.map((n) => [`${n}`, `${n.toLocaleString('de')} Blöcke`]);
 if (!sizes.some(([v]) => v === current)) sizes.push([current, current]);
 choice('size', sizes, current);
+const seedInput = document.createElement('input');
+seedInput.name = 'seed';
+seedInput.value = seedText;
+seedInput.title = 'Seed: ein anderer Text ergibt eine andere Welt';
+seedInput.style.width = '9em';
+// Tippen im Feld bewegt nicht die Spielfigur
+seedInput.addEventListener('keydown', (e) => e.stopPropagation());
+panel.prepend(seedInput);
 const go = document.createElement('button');
-go.textContent = 'Neue Welt';
+go.textContent = 'Welt öffnen';
 panel.append(go);
 panel.addEventListener('submit', (e) => {
   e.preventDefault();
-  const next = new URLSearchParams({ cubes: '1', seed: seedText });
+  keep();
+  const next = new URLSearchParams({ cubes: '1' });
   for (const [k, v] of new FormData(panel)) next.set(k, String(v));
   location.search = next.toString();
 });
@@ -464,7 +548,8 @@ function frame(now: number) {
   const t2 = performance.now();
   renderer.render(scene, camera);
   cost.stream = t1 - t0; cost.place = t2 - t1; cost.render = performance.now() - t2;
-  hud.textContent = `Würfelwelt (Probe: Änderungen werden noch nicht gespeichert)
+  const note = locked || saveError || (broken.size ? 'Ein Teil des Spielstands ist nicht lesbar und bleibt unangetastet.' : '');
+  hud.textContent = `Würfelwelt (Probe)${note ? `\n${note}` : ''}
 ${whereAmI()}
 Würfel ${entries.size} geladen, ${shown} sichtbar${missing || running ? ', lädt …' : ''}
 ${Math.round(fps)} Bilder/s · Tempo ${Math.round(player.speed)}
