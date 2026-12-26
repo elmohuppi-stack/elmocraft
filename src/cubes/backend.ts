@@ -4,7 +4,7 @@ import { FAR2_BLOCKS } from '../core/Config';
 import { instantiateCubes } from '../kern/cube';
 import { CubeWorld } from './CubeWorld';
 import { Fader } from './fade';
-import { CubeFarView } from './farView';
+import { CubeFarView, tallReach } from './farView';
 import type { WorldShape } from './form';
 import { CubePersistence, type CubeSaves } from './store';
 
@@ -14,8 +14,11 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
   const wasm = await res.arrayBuffer();
   const kern = await instantiateCubes(wasm);
   const world = new CubeWorld(kern, wasm, shape);
+  // Versuch mit hohen Bergen: sehr weite Sicht, dafür Tiefe im Logarithmus, sonst flackert die Ferne
+  const sight = shape.tall ? tallReach() : 0;
   return {
     world,
+    ...(sight ? { sight } : {}),
     terrain(scene, materials) {
       const fader = new Fader(scene, materials);
       world.show(scene, materials, fader);
@@ -52,13 +55,13 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
         fog: () => {
           const open = Math.max(0, Math.min(1, (height - 24) / 32));
           const mix = (a: number, b: number) => a + (b - a) * open;
-          return [mix(reach() - 48, reach() * 0.55), mix(reach(), FAR2_BLOCKS * 0.95)];
+          return [mix(reach() - 48, sight ? sight * 0.3 : reach() * 0.55), mix(reach(), sight ? sight * 1.15 : FAR2_BLOCKS * 0.95)];
         },
         dim: (y) => Math.max(0.04, Math.min(1, 1 + y / 32)),
         setFog: () => {},
       };
     },
-    findSpawn: () => findSpawn(world),
+    findSpawn: () => (shape.tall ? findTallSpawn(world) : findSpawn(world)),
     startY: (x, z) => Math.max(64, world.height(x, z)) + 4,
     persistence: (store, worldId, identity) => new CubePersistence(world, store as CubeSaves, worldId, identity),
   };
@@ -74,6 +77,22 @@ function findSpawn(world: CubeWorld): [number, number] {
     const near = [[150, 0], [-150, 0], [0, 150], [0, -150], [0, -300]].map(([dx, dz]) => world.height(x + dx, z + dz));
     const spread = Math.min(80, Math.max(...near) - Math.min(...near));
     if (spread > score) [best, score] = [[x, z], spread];
+  }
+  return best;
+}
+
+/** Start im Versuch mit hohen Bergen: flaches Land, von dem aus möglichst hohe Gipfel zu sehen sind. */
+function findTallSpawn(world: CubeWorld): [number, number] {
+  let best: [number, number] = [8, 8], score = -1;
+  for (let i = 0; i < 300; i++) {
+    const x = 8 + ((i * 3889) % world.shape.sizeX), z = 8 + ((i * 10133) % world.shape.sizeZ);
+    const h = world.height(x, z);
+    if (h < 68 || h > 160) continue;
+    // Nicht direkt vor einer Wand
+    if ([[400, 0], [-400, 0], [0, 400], [0, -400], [280, 280], [-280, -280]].some(([dx, dz]) => world.height(x + dx, z + dz) > h + 120)) continue;
+    let peak = 0;
+    for (const [dx, dz] of [[2500, 0], [-2500, 0], [0, 2500], [0, -2500], [0, -1200], [0, -4000]]) peak = Math.max(peak, world.height(x + dx, z + dz));
+    if (peak > score) [best, score] = [[x, z], peak];
   }
   return best;
 }

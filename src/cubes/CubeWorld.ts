@@ -21,14 +21,12 @@ import { World } from '../world/World';
 import { affectedBy } from './edit';
 import type { Fader } from './fade';
 import { LOD_REACH } from './farView';
-import { canonical, cubeNear, formNumber, mirrorCells, mirrorValue, type WorldShape } from './form';
+import { canonical, cubeNear, kernForm, mirrorCells, mirrorValue, skyTop, type WorldShape } from './form';
 import { pack, type Packed } from './pack';
 import { fromSaved, toSaved, type EditedCube } from './save';
 import type { CubeRequest } from './worker';
 
 const S = CUBE_SIZE;
-/** Ab dieser Höhe erzeugt der Generator nur noch Luft (SKY_TOP in kern/src/terrain.rs). */
-const SKY_TOP = 416;
 /** Senkrecht so weit, dass man von den Inseln den Boden sieht. */
 const RY = 6;
 /** Höchstzeit je Bild fürs Nachladen auf dem Haupt-Thread, damit es beim Fliegen nicht ruckelt. */
@@ -134,7 +132,7 @@ export class CubeWorld extends World {
   /** Geländehöhe der Spalte, ohne Überhänge und Bauten. */
   height(x: number, z: number): number {
     const s = this.shape;
-    return this.kern.height(s.seed, formNumber(s.form), s.sizeX, s.sizeZ, Math.floor(x), Math.floor(z));
+    return this.kern.height(s.seed, kernForm(s), s.sizeX, s.sizeZ, Math.floor(x), Math.floor(z));
   }
 
   // ----- Speicherstand -----
@@ -643,7 +641,7 @@ export class CubeWorld extends World {
     // Gespeichert, aber noch nicht gelesen: warten, sonst stünde hier unverändertes Gelände
     if (this.absent(e.home)) return;
     const changed = this.fromEdits(cx, cy, cz);
-    if (changed || cy * S >= SKY_TOP) {
+    if (changed || cy * S >= skyTop(this.shape)) {
       e.cube = changed ?? this.air;
       return;
     }

@@ -21,6 +21,8 @@ pub enum Form {
 pub struct World {
     pub seed: u64,
     pub form: Form,
+    /** Versuch: Berge bis etwa 3000 m (terrain.rs). */
+    pub tall: bool,
     /** Umfang in Blöcken, Vielfaches von 4096. */
     pub lx: i64,
     pub lz: i64,
@@ -85,7 +87,7 @@ impl World {
         crate::hash(self.seed ^ salt.wrapping_mul(0x9E37_79B9_7F4A_7C15), x ^ (y << 40), z)
     }
 
-    /// Gradientenrauschen in der Ebene, etwa −1 bis 1. `cell` ist eine Zweierpotenz bis 4096.
+    /// Gradientenrauschen in der Ebene, etwa −1 bis 1. `cell` ist eine Zweierpotenz, höchstens der Umfang.
     pub fn noise2(&self, x: f64, z: f64, cell: i64, salt: u64) -> f64 {
         // Jedes zweite Feld ist versetzt, sonst lägen alle Nullstellen aufeinander
         let s = (salt & 1) as i64;
@@ -137,7 +139,7 @@ mod tests {
     #[test]
     fn noise_repeats_the_way_the_form_says() {
         for form in FORMS {
-            let w = World { seed: 3, form, lx: 8192, lz: 4096 };
+            let w = World { seed: 3, form, lx: 8192, lz: 4096, tall: false };
             let (lx, lz) = (w.lx as f64, w.lz as f64);
             for i in 0..200 {
                 let (x, z) = (i as f64 * 41.3 - 900.0, i as f64 * 29.7 - 500.0);
@@ -156,7 +158,7 @@ mod tests {
     #[test]
     fn noise_has_no_step_at_any_edge() {
         for form in FORMS {
-            let w = World { seed: 5, form, lx: 4096, lz: 4096 };
+            let w = World { seed: 5, form, lx: 4096, lz: 4096, tall: false };
             for i in 0..4096 {
                 let t = i as f64 + 0.5;
                 for (cell, salt) in [(64, 1), (1024, 1), (64, 2), (1024, 2)] {
@@ -171,7 +173,7 @@ mod tests {
 
     #[test]
     fn canonical_columns_stay_inside_and_match_across_edges() {
-        let w = World { seed: 1, form: Form::Projective, lx: 4096, lz: 4096 };
+        let w = World { seed: 1, form: Form::Projective, lx: 4096, lz: 4096, tall: false };
         assert_eq!(w.canonical(5, 7, 100, 100), (5, 7, false, false));
         assert_eq!(w.canonical(105, 7, 100, 100), (5, 92, false, true));
         assert_eq!(w.canonical(5, -1, 100, 100), (94, 99, true, false));

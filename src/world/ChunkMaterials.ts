@@ -1,7 +1,10 @@
 import { Color, Vector3, DataArrayTexture, GLSL3, NearestFilter, NearestMipmapLinearFilter, RepeatWrapping, RGBAFormat, ShaderMaterial, UnsignedByteType } from 'three';
 import { generateAllTiles, TILE_NAMES, TILE_SIZE } from '../blocks/TextureAtlas';
 
+// Die logdepthbuf-Teile tun nur etwas, wenn der Renderer die Tiefe im Logarithmus rechnet (Versuch hohe Berge)
 const vertexShader = /* glsl */ `
+#include <common>
+#include <logdepthbuf_pars_vertex>
 in float layer;
 in float shade;
 in float light;
@@ -18,6 +21,7 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   vDepth = length(mv.xyz);
   gl_Position = projectionMatrix * mv;
+  #include <logdepthbuf_vertex>
 }`;
 
 // Licht: oberes Nibble Himmel (0-15), unteres Nibble Block (0-15), siehe world/Lighting.ts.
@@ -26,6 +30,7 @@ const fragmentShader = /* glsl */ `
 precision highp float;
 precision highp sampler2DArray;
 uniform sampler2DArray uTex;
+#include <logdepthbuf_pars_fragment>
 uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
@@ -40,6 +45,7 @@ in float vLight;
 in float vDepth;
 out highp vec4 pc_fragColor;
 void main() {
+  #include <logdepthbuf_fragment>
   if (uFade < 1.0) {
     // Festes Muster über die Bildpunkte: was kommt und was geht, ergänzt sich genau
     float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

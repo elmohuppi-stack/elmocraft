@@ -111,7 +111,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, readonly worldId: string, readonly seed: string, viewDistance = DEFAULT_VIEW_DISTANCE, backend: Backend = columnBackend(seed)) {
     this.backend = backend;
     this.world = backend.world;
-    this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', logarithmicDepthBuffer: !!backend.sight });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.background = this.skyColor;
     this.scene.add(this.ambient, this.sun);
@@ -295,7 +295,7 @@ export class Game {
   setViewDistance(r: number) {
     this.viewDistance = r;
     this.chunks.setViewDistance(r);
-    this.camera.far = FAR2_BLOCKS + 200;
+    this.camera.far = this.backend.sight ? this.backend.sight * 1.5 : FAR2_BLOCKS + 200;
     this.camera.updateProjectionMatrix();
   }
 

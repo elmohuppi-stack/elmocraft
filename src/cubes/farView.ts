@@ -14,11 +14,15 @@ import type { MeshArrays } from '../meshing/GreedyMesher';
 import type { ChunkMaterials } from '../world/ChunkMaterials';
 import type { CubeWorld } from './CubeWorld';
 import type { Fader } from './fade';
+import { skyTop } from './form';
 import type { CubeRequest } from './worker';
 
 const S = CUBE_SIZE;
 const T = LOD_CELLS;
-const TOP = 5;
+/** Gröbste Stufe: Zellen zu 32 Blöcken, im Versuch mit hohen Bergen zu 512. */
+const TOP = 5, TALL_TOP = 9;
+/** Bis zu dieser Stufe lässt sich Gebautes in die Zellen einrechnen (32 Blöcke, ein Würfel je Zelle). */
+const PATCHED = 5;
 /** So weit reicht die Sicht. */
 export const LOD_REACH = 2560;
 /**
@@ -40,13 +44,22 @@ export const LOD_STYLES = [
 ];
 const STYLE_KEY = 'elmo.cubes.form';
 
+/** Sichtweite im Versuch mit hohen Bergen: `?weit=` in Kilometern. */
+export function tallReach(): number {
+  const km = Number(new URLSearchParams(location.search).get('weit')) || 32;
+  return Math.max(2, Math.min(64, km)) * 1024;
+}
+
 /** Darunter ist nur Fels, darüber nur Luft. */
 const LOW = -64, HIGH = 448;
+/** Versuch mit hohen Bergen: Höhenband der schwebenden Inseln (TALL_ISLES in terrain.rs). */
+const ISLE_LOW = 2060, ISLE_HIGH = 2260;
+const SEA = 64;
 const JOBS = 3;
 
 /** Die gewählte Einstellung: aus der Adresse, sonst wie zuletzt. */
-function chosen(list: unknown[], param: string, key: string): number {
-  const n = Number(new URLSearchParams(location.search).get(param) ?? localStorage.getItem(key) ?? 0);
+function chosen(list: unknown[], param: string, key: string, otherwise = 0): number {
+  const n = Number(new URLSearchParams(location.search).get(param) ?? localStorage.getItem(key) ?? otherwise);
   return list[n] ? n : 0;
 }
 
@@ -84,6 +97,13 @@ export class CubeFarView {
   private wait = 0;
   private style = 0;
   private detail = 0;
+  private readonly tall: boolean;
+  private nearIsles = false;
+  private readonly top: number;
+  private readonly reach: number;
+  private readonly high: number;
+  /** Tiefste und höchste Stelle des Geländes je Grundfläche eines Würfels der Fernsicht. */
+  private readonly bands = new Map<string, [number, number]>();
 
   constructor(
     private readonly scene: Scene,
@@ -106,7 +126,12 @@ export class CubeFarView {
     });
     world.onCubeChanged = (cx, cy, cz) => this.changed(cx, cy, cz);
     this.detail = chosen(LOD_DETAILS, 'fein', DETAIL_KEY);
-    this.style = chosen(LOD_STYLES, 'form', STYLE_KEY);
+    this.tall = !!world.shape.tall;
+    this.top = this.tall ? TALL_TOP : TOP;
+    this.reach = this.tall ? tallReach() : LOD_REACH;
+    this.high = this.tall ? skyTop(world.shape) : HIGH;
+    // Grobe Klötze taugen für hohe Berge nicht, im Versuch ist die gemischte Form voreingestellt
+    this.style = chosen(LOD_STYLES, 'form', STYLE_KEY, this.tall ? 1 : 0);
   }
 
   /** Schaltet zur nächsten Feinheit und gibt ihren Namen zurück. */
@@ -168,6 +193,30 @@ export class CubeFarView {
     for (const t of this.tiles.values()) t.mesh?.position.set(localX(t.x * edge(t.l)), t.y * edge(t.l), localZ(t.z * edge(t.l)));
   }
 
+  /**
+   * Ist in diesem Würfel überhaupt Oberfläche möglich? Nur im Versuch mit hohen Bergen: Dort wäre es zu teuer,
+   * die ganze Säule aus Fels und Luft durchzurechnen. Geschätzt aus 5 × 5 Höhen mit reichlich Spielraum.
+   */
+  private surface(l: number, x: number, y: number, z: number): boolean {
+    const e = edge(l), lo = y * e, hi = lo + e;
+    // Inseln zeigt der Kern nur bis zu Zellen von 32 Blöcken; Gröberes wird dafür noch geteilt
+    if (lo < ISLE_HIGH && hi > ISLE_LOW && (l <= PATCHED || this.nearIsles)) return true;
+    const key = `${l},${x},${z}`;
+    let band = this.bands.get(key);
+    if (!band) {
+      let min = Infinity, max = SEA;
+      for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+        const h = this.world.height(x * e + (i * e) / 4, z * e + (j * e) / 4);
+        min = Math.min(min, h);
+        max = Math.max(max, h);
+      }
+      const margin = Math.min(1200, e * 0.6 + 30);
+      if (this.bands.size > 60000) this.bands.clear();
+      this.bands.set(key, (band = [min - margin, max + margin + 40]));
+    }
+    return lo <= band[1] && hi >= band[0];
+  }
+
   /** Welche Würfel gezeigt werden sollen. */
   private select(): void {
     for (const t of this.tiles.values()) t.wanted = false;
@@ -176,11 +225,14 @@ export class CubeFarView {
     const wanted: { t: Tile; d: number }[] = [];
     const visit = (l: number, x: number, y: number, z: number) => {
       const e = edge(l);
-      if ((y + 1) * e <= LOW || y * e >= HIGH) return;
+      if ((y + 1) * e <= LOW || y * e >= this.high) return;
       const gap = (p: number, lo: number) => Math.max(lo - p, 0, p - lo - e);
       const dx = gap(px, x * e), dy = gap(py, y * e), dz = gap(pz, z * e);
       const d = Math.hypot(dx, dy, dz);
-      if (l === TOP && d > LOD_REACH) return;
+      if (l === this.top && d > this.reach) return;
+      // Wo Gröberes als 32er-Zellen reicht, gibt es keine Inseln
+      this.nearIsles = d < (1 << PATCHED) * LOD_DETAILS[this.detail].ratio;
+      if (this.tall && !this.surface(l, x, y, z)) return;
       // Im Bereich der vollen Würfel immer bis zur feinsten Stufe, damit sie sich genau abwechseln
       if (l > 1 && (d < (1 << l) * LOD_DETAILS[this.detail].ratio || (dx < R && dz < R && dy < R + S))) {
         for (let i = 0; i < 8; i++) visit(l - 1, x * 2 + (i & 1), y * 2 + (i >> 1 & 1), z * 2 + (i >> 2));
@@ -192,10 +244,10 @@ export class CubeFarView {
       t.wanted = true;
       wanted.push({ t, d });
     };
-    const e = edge(TOP), n = Math.ceil(LOD_REACH / e);
+    const e = edge(this.top), n = Math.ceil(this.reach / e);
     const cx = Math.floor(px / e), cz = Math.floor(pz / e);
-    for (let y = Math.floor(LOW / e); y * e < HIGH; y++) {
-      for (let z = cz - n; z <= cz + n; z++) for (let x = cx - n; x <= cx + n; x++) visit(TOP, x, y, z);
+    for (let y = Math.floor(LOW / e); y * e < this.high; y++) {
+      for (let z = cz - n; z <= cz + n; z++) for (let x = cx - n; x <= cx + n; x++) visit(this.top, x, y, z);
     }
     for (const t of this.queue) t.queued = false;
     this.queue = [];
@@ -229,7 +281,7 @@ export class CubeFarView {
   private build(t: Tile): void {
     t.busy = true;
     t.stale = false;
-    const tile: LodTile = { size: 1 << t.l, tx: t.x, ty: t.y, tz: t.z, patch: this.patch(t), smooth: t.l >= LOD_STYLES[this.style].from };
+    const tile: LodTile = { size: 1 << t.l, tx: t.x, ty: t.y, tz: t.z, patch: this.patch(t), smooth: t.l >= LOD_STYLES[this.style].from || t.l > PATCHED };
     const id = this.jobId++;
     this.waiting.set(id, (mesh) => {
       t.busy = false;
@@ -252,7 +304,7 @@ export class CubeFarView {
 
   /** Veränderte Würfel in diesem Bereich, auf seine Zellen verkleinert: fest, wo ein Viertel belegt ist. */
   private patch(t: Tile): Uint32Array {
-    if (!this.world.changed) return new Uint32Array(0);
+    if (!this.world.changed || t.l > PATCHED) return new Uint32Array(0);
     const s = 1 << t.l, per = S / s, cubes = edge(t.l) / S;
     const out: number[] = [];
     for (let cy = -1; cy <= cubes; cy++) for (let cz = -1; cz <= cubes; cz++) for (let cx = -1; cx <= cubes; cx++) {
@@ -277,7 +329,7 @@ export class CubeFarView {
 
   private changed(cx: number, cy: number, cz: number): void {
     // Auch die Nachbarn zeigen den Rand dieses Würfels
-    for (let l = 1; l <= TOP; l++) {
+    for (let l = 1; l <= PATCHED; l++) {
       const cubes = edge(l) / S, step = 1 << (l - 1);
       const seen = new Set<string>();
       for (const dy of [-step, 0, step]) for (const dz of [-step, 0, step]) for (const dx of [-step, 0, step]) {
@@ -296,7 +348,7 @@ export class CubeFarView {
     // Alte Würfel bleiben, bis alles da ist, was ihren Platz einnimmt
     const waiting = new Set<string>();
     const up = (t: { l: number; x: number; y: number; z: number }, visit: (key: string) => void) => {
-      for (let l = t.l + 1, x = t.x, y = t.y, z = t.z; l <= TOP; l++) {
+      for (let l = t.l + 1, x = t.x, y = t.y, z = t.z; l <= this.top; l++) {
         x >>= 1; y >>= 1; z >>= 1;
         visit(keyOf(l, x, y, z));
       }
@@ -343,7 +395,7 @@ export class CubeFarView {
     // Entladene volle Würfel gehen erst, wenn das Stück Ferne an ihrer Stelle da ist (oder keines kommt)
     this.world.releaseLeaving((cx, cy, cz) => {
       if (this.hidden) return true;
-      for (let l = 1, x = cx, y = cy, z = cz; l <= TOP; l++, x >>= 1, y >>= 1, z >>= 1) {
+      for (let l = 1, x = cx, y = cy, z = cz; l <= this.top; l++, x >>= 1, y >>= 1, z >>= 1) {
         const t = this.tiles.get(keyOf(l, x, y, z));
         if (t?.wanted) return t.ready;
       }
