@@ -31,6 +31,8 @@ uniform float uFogNear;
 uniform float uFogFar;
 uniform float uDaylight;
 uniform float uLamp;
+// 1: ganz zu sehen. Zwischen 0 und 1 kommt das Mesh, unter 0 geht es (cubes/fade.ts)
+uniform float uFade;
 in vec2 vUv;
 in float vLayer;
 in float vShade;
@@ -38,6 +40,11 @@ in float vLight;
 in float vDepth;
 out highp vec4 pc_fragColor;
 void main() {
+  if (uFade < 1.0) {
+    // Festes Muster über die Bildpunkte: was kommt und was geht, ergänzt sich genau
+    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (uFade >= 0.0 ? n >= uFade : n < -uFade) discard;
+  }
   vec4 c = texture(uTex, vec3(vUv, vLayer));
   if (c.a < 0.02) discard;
   float sky = floor(vLight / 16.0) / 15.0;
@@ -55,6 +62,8 @@ export interface ChunkMaterials {
   opaque: ShaderMaterial;
   transparent: ShaderMaterial;
   texture: DataArrayTexture;
+  /** Eine Kopie für ein einzelnes Mesh mit eigenem `uFade`; wer sie holt, gibt sie mit `dispose` wieder frei. */
+  fading(base: ShaderMaterial): ShaderMaterial;
   setFog(color: [number, number, number], near: number, far: number): void;
   /** Faktor auf das Himmelslicht (Tag/Nacht), 0 bis 1. */
   setDaylight(factor: number): void;
@@ -80,6 +89,7 @@ export function createChunkMaterials(): ChunkMaterials {
     uFogFar: { value: 100 },
     uDaylight: { value: 1 },
     uLamp: { value: 0 },
+    uFade: { value: 1 },
   };
   const fog = new Color();
   const make = (transparent: boolean) =>
@@ -99,6 +109,17 @@ export function createChunkMaterials(): ChunkMaterials {
     opaque,
     transparent: transp,
     texture,
+    fading(base) {
+      return new ShaderMaterial({
+        glslVersion: GLSL3,
+        uniforms: { ...uniforms, uFade: { value: 1 } },
+        vertexShader,
+        fragmentShader,
+        transparent: base.transparent,
+        depthWrite: base.depthWrite,
+        side: base.side,
+      });
+    },
     setFog(color, near, far) {
       // Die Farbe kommt linear; der eigene Shader schreibt ohne Umrechnung, der Himmel mit
       fog.setRGB(color[0], color[1], color[2]).convertLinearToSRGB();

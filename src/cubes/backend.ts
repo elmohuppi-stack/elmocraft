@@ -3,6 +3,7 @@ import type { Backend } from '../core/Backend';
 import { FAR2_BLOCKS } from '../core/Config';
 import { instantiateCubes } from '../kern/cube';
 import { CubeWorld } from './CubeWorld';
+import { Fader } from './fade';
 import { CubeFarView } from './farView';
 import type { WorldShape } from './form';
 import { CubePersistence, type CubeSaves } from './store';
@@ -16,8 +17,9 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
   return {
     world,
     terrain(scene, materials) {
-      world.show(scene, materials);
-      const view = new CubeFarView(scene, materials, world, wasm);
+      const fader = new Fader(scene, materials);
+      world.show(scene, materials, fader);
+      const view = new CubeFarView(scene, materials, world, wasm, fader);
       let height = 64;
       // L: Lampe, um in Höhlen etwas zu sehen
       let lamp = false;
@@ -38,6 +40,7 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
           height = y;
           world.update(x, y, z);
           view.update(x, y, z, y > 24);
+          fader.update();
         },
         placeMeshes: () => {
           world.placeMeshes();
