@@ -20,8 +20,18 @@ const T = LOD_CELLS;
 const TOP = 5;
 /** So weit reicht die Sicht. */
 export const LOD_REACH = 2560;
-/** Ein Würfel wird geteilt, solange er näher ist als so viele seiner Kantenlängen. */
-const SPLIT = 2.5;
+/**
+ * Versuch (ROADMAP, Schritt 3): gleich viel Detail je Grad. Ein Würfel wird geteilt, solange er näher ist als
+ * `ratio` mal die Größe seiner Zellen. Eine Zelle erscheint damit höchstens unter dem Winkel 1/ratio.
+ * Die erste Stufe ist der bisherige Stand (bis 2,9° je Zelle).
+ */
+export const LOD_DETAILS = [
+  { name: 'Detail: wie bisher', ratio: 20 },
+  { name: 'Detail: 2° je Zelle', ratio: 29 },
+  { name: 'Detail: 1° je Zelle', ratio: 57 },
+  { name: 'Detail: ½° je Zelle', ratio: 115 },
+];
+const DETAIL_KEY = 'elmo.cubes.detail';
 /** Darunter ist nur Fels, darüber nur Luft. */
 const LOW = -64, HIGH = 448;
 const JOBS = 3;
@@ -64,6 +74,7 @@ export class CubeFarView {
   private hidden = false;
   private wait = 0;
   private style = 0;
+  private detail = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -84,6 +95,16 @@ export class CubeFarView {
       return w;
     });
     world.onCubeChanged = (cx, cy, cz) => this.changed(cx, cy, cz);
+    const chosen = Number(new URLSearchParams(location.search).get('fein') ?? localStorage.getItem(DETAIL_KEY) ?? 0);
+    this.detail = LOD_DETAILS[chosen] ? chosen : 0;
+  }
+
+  /** Schaltet zur nächsten Feinheit und gibt ihren Namen zurück. */
+  nextDetail(): string {
+    this.detail = (this.detail + 1) % LOD_DETAILS.length;
+    localStorage.setItem(DETAIL_KEY, String(this.detail));
+    this.select();
+    return LOD_DETAILS[this.detail].name;
   }
 
   /** Schaltet zur nächsten Darstellung und gibt ihren Namen zurück. Das Alte bleibt, bis das Neue da ist. */
@@ -98,7 +119,7 @@ export class CubeFarView {
   get stats() {
     let shown = 0;
     for (const t of this.tiles.values()) if (t.shown && t.mesh?.visible) shown++;
-    return { tiles: this.tiles.size, shown, pending: this.queue.length + this.running };
+    return { detail: this.detail, tiles: this.tiles.size, shown, pending: this.queue.length + this.running };
   }
 
   /** Einmal je Bild. Unter Tage (`visible` = false) ruht die Fernsicht. */
@@ -142,7 +163,7 @@ export class CubeFarView {
       const d = Math.hypot(dx, dy, dz);
       if (l === TOP && d > LOD_REACH) return;
       // Im Bereich der vollen Würfel immer bis zur feinsten Stufe, damit sie sich genau abwechseln
-      if (l > 1 && (d < e * SPLIT / 2 || (dx < R && dz < R && dy < R + S))) {
+      if (l > 1 && (d < (1 << l) * LOD_DETAILS[this.detail].ratio || (dx < R && dz < R && dy < R + S))) {
         for (let i = 0; i < 8; i++) visit(l - 1, x * 2 + (i & 1), y * 2 + (i >> 1 & 1), z * 2 + (i >> 2));
         return;
       }

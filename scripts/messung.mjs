@@ -1,7 +1,7 @@
 // Bildzeit-Messung: mehrere Stände (Git-Refs) abwechselnd auf diesem Rechner, mit echter Grafikkarte.
 //   npm run messung -- [Runden] [Ref,Ref,...] [Sichtweiten] [60,frei]
 //   npm run messung -- 3 Prototyp-01,HEAD 6,10
-// Gemessen wird die Würfelwelt; WELT=alt misst die alte Säulenwelt.
+// Gemessen wird die Würfelwelt; WELT=alt misst die alte Säulenwelt, ADRESSE=fein=2 hängt Angaben an die Adresse.
 // Jeder Stand wird aus Git ausgepackt und gebaut. Gemessen wird Stehen, Bauen und Fliegen, je einmal mit
 // 60 Hz und ohne Bildratenbegrenzung. Läufe mit mehr als 15 % Fremdlast werden wiederholt.
 // Nur Linux (liest /proc), Grafik über ANGLE/EGL.
@@ -70,12 +70,12 @@ async function run(name, rd, round, frei) {
   const cdp = await page.context().newCDPSession(page); await cdp.send('Performance.enable');
   const busy = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value;
   const t0 = Date.now();
-  await page.goto(`http://localhost:${4401 + names.indexOf(name)}/?${alt ? 'alt=1&' : ''}seed=messung&mode=creative&rd=${rd}`);
+  await page.goto(`http://localhost:${4401 + names.indexOf(name)}/?${alt ? 'alt=1&' : ''}seed=messung&mode=creative&rd=${rd}&${process.env.ADRESSE ?? ''}`);
   await page.waitForFunction(() => (window.__game ?? window.game)?.ready === true, null, { timeout: 120000 });
   const readyMs = Date.now() - t0;
   // warten, bis alles fertig geladen ist, in beiden Welten die nahen Stücke und die Ferne
   let last = -1, same = 0;
-  while (same < 6 && Date.now() - t0 < 120000) {
+  while (same < 6 && Date.now() - t0 < 300000) {
     const n = await page.evaluate(() => {
       const g = window.__game ?? window.game;
       const s = g.world.loadState, c = g.chunks;
@@ -86,7 +86,7 @@ async function run(name, rd, round, frei) {
     });
     same = n === last ? same + 1 : 0; last = n; await sleep(500);
   }
-  if (same < 6) throw new Error('nach 120 s nicht fertig geladen');
+  if (same < 6) throw new Error('nach 300 s nicht fertig geladen');
   const loadMs = Date.now() - t0 - 3000;
   const gpu = await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL); });
   const res = { gpu, frei, round, name, rd, quiet, readyMs, loadMs, chunks: last };
@@ -126,12 +126,13 @@ async function run(name, rd, round, frei) {
     worst = Math.max(worst, foreign(mark));
   }
   res.heapMB = Math.round((await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'JSHeapUsedSize').value / 1e6);
+  res.tris = await page.evaluate(() => (window.__game ?? window.game).renderer.info.render.triangles);
   res.errors = errors.slice(0, 3);
   res.foreign = +worst.toFixed(3);
   await browser.close();
   appendFileSync(`${S}/${out}`, JSON.stringify(res) + '\n');
   console.log('fremd', res.foreign, res.foreign > LIMIT ? 'GESTOERT' : 'ok');
-  console.log(name, rd, round, frei ? 'frei' : 'vsync', 'ruhe', quiet, 'laden', loadMs, 'heapMB', res.heapMB, ...['stehen', 'bauen', 'fliegen'].map((k) => `${k} ${res[k].med.toFixed(1)}/${res[k].p95.toFixed(1)}/${res[k].max.toFixed(0)} cpu ${res[k].cpu.toFixed(1)}`), errors[0] ?? '');
+  console.log(name, rd, round, frei ? 'frei' : 'vsync', 'ruhe', quiet, 'laden', loadMs, 'heapMB', res.heapMB, 'dreiecke', res.tris, ...['stehen', 'bauen', 'fliegen'].map((k) => `${k} ${res[k].med.toFixed(1)}/${res[k].p95.toFixed(1)}/${res[k].max.toFixed(0)} cpu ${res[k].cpu.toFixed(1)}`), errors[0] ?? '');
   return res.foreign;
 }
 try {

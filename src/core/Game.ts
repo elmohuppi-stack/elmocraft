@@ -559,6 +559,7 @@ export class Game {
       } else {
         if (inp.wasPressed('KeyH')) this.keyHelp.toggle();
         if (inp.wasPressed('KeyV')) { const style = this.chunks.nextViewStyle?.(); if (style) this.hud.notify(style); }
+        if (inp.wasPressed('KeyB')) { const detail = this.chunks.nextViewDetail?.(); if (detail) this.hud.notify(detail); }
         const sens = 0.0022 * this.mouseSensitivity;
         p.yaw -= inp.mouseDX * sens;
         p.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, p.pitch - inp.mouseDY * sens));
