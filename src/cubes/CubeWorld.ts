@@ -72,6 +72,8 @@ export class CubeWorld extends World {
   onCubeChanged: ((cx: number, cy: number, cz: number) => void) | null = null;
 
   private readonly entries = new Map<string, Entry>();
+  /** Entladene Würfel, deren Flächen noch stehen, bis die Ferne ihren Platz übernehmen kann. */
+  private readonly leaving = new Map<string, Entry>();
   /** Zu jedem Würfel im Grundrechteck seine geladenen Abbilder. */
   private readonly images = new Map<string, Set<Entry>>();
   /**
@@ -503,6 +505,28 @@ export class CubeWorld extends World {
     return cube ? mirrorCells(cube.cells, h.mirrorX, h.mirrorZ) : null;
   }
 
+  /** Liegt in dieser Würfelsäule irgendeine Fläche? */
+  visibleColumn(cx: number, cz: number): boolean {
+    for (const map of [this.entries, this.leaving]) {
+      for (const e of map.values()) if (e.cx === cx && e.cz === cz && e.meshes.length) return true;
+    }
+    return false;
+  }
+
+  /** Für die Tests: entladene Würfel, die noch stehen. */
+  get lingering(): number {
+    return this.leaving.size;
+  }
+
+  /** Blendet die entladenen Würfel aus, deren Ersatz laut `ready` da ist. */
+  releaseLeaving(ready: (cx: number, cy: number, cz: number) => boolean): void {
+    for (const [key, e] of this.leaving) {
+      if (!ready(e.cx, e.cy, e.cz)) continue;
+      for (const m of e.meshes) this.fader?.out(m, e.cx * S, e.cy * S, e.cz * S, () => m.geometry.dispose());
+      this.leaving.delete(key);
+    }
+  }
+
   /** Ist dieser Würfel zu sehen (auch wenn er keine Flächen hat)? */
   drawn(cx: number, cy: number, cz: number): boolean {
     return this.entries.get(keyOf(cx, cy, cz))?.drawn ?? false;
@@ -547,6 +571,9 @@ export class CubeWorld extends World {
   /** Alle Meshes relativ zum Bezugspunkt setzen. */
   placeMeshes(): void {
     let shown = 0;
+    for (const e of this.leaving.values()) {
+      for (const m of e.meshes) m.position.set(localX(e.cx * S), e.cy * S, localZ(e.cz * S));
+    }
     for (const e of this.entries.values()) {
       for (const m of e.meshes) m.position.set(localX(e.cx * S), e.cy * S, localZ(e.cz * S));
       if (e.meshes.length) shown++;
@@ -581,21 +608,13 @@ export class CubeWorld extends World {
     this.wanted.sort((a, b) => a.d - b.d);
     for (const [key, e] of this.entries) {
       if (keep.has(key)) continue;
-      this.leave(e);
+      if (e.meshes.length) this.leaving.set(key, e);
       this.entries.delete(key);
       const images = this.images.get(e.home);
       images?.delete(e);
       if (images && !images.size) this.images.delete(e.home);
       this.coverVersion++;
     }
-  }
-
-  /** Entladen: die Flächen blenden aus, während die Ferne ihren Platz übernimmt. */
-  private leave(e: Entry): void {
-    for (const m of e.meshes) {
-      this.fader?.out(m, e.cx * S, e.cy * S, e.cz * S, () => m.geometry.dispose());
-    }
-    e.meshes = [];
   }
 
   private drop(e: Entry): void {
@@ -655,12 +674,19 @@ export class CubeWorld extends World {
     const version = ++e.version;
     const apply = (data: ChunkMeshData | null) => () => {
       if (e.version !== version || this.entries.get(keyOf(e.cx, e.cy, e.cz)) !== e) return;
+      // Stand hier noch der entladene Würfel, löst der neue ihn ohne Überblenden ab
+      const at = keyOf(e.cx, e.cy, e.cz);
+      const old = this.leaving.get(at);
+      if (old) {
+        this.drop(old);
+        this.leaving.delete(at);
+      }
       this.drop(e);
       if (data?.opaque) e.meshes.push(this.toMesh(e, data.opaque, false));
       if (data?.transparent) e.meshes.push(this.toMesh(e, data.transparent, true));
       // Neu Erschienenes blendet ein, eine Änderung ist sofort da
       for (const m of e.meshes) {
-        if (e.drawn) this.scene?.add(m);
+        if (e.drawn || old) this.scene?.add(m);
         else this.fader?.in(m);
       }
       if (!e.drawn) {
