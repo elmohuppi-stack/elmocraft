@@ -74,3 +74,18 @@ export function mirrorCells(cells: Uint32Array, mirrorX: boolean, mirrorZ: boole
   }
   return out;
 }
+
+/**
+ * Liegt der Würfel `x, z` des Grundrechtecks höchstens `r` Würfel von der Stelle `px, pz`, gleich in welchem Abbild?
+ * Großzügig: In den Formen mit Spiegelung zählt auch die gespiegelte Lage.
+ */
+export function cubeNear(form: WorldShape['form'], x: number, z: number, px: number, pz: number, nx: number, nz: number, r: number): boolean {
+  const gap = (a: number, b: number, n: number) => {
+    const d = (((a - b) % n) + n) % n;
+    return Math.min(d, n - d);
+  };
+  const mirrored = form !== 'torus';
+  const dx = Math.min(gap(x, px, nx), mirrored ? gap(nx - 1 - x, px, nx) : Infinity);
+  const dz = Math.min(gap(z, pz, nz), mirrored ? gap(nz - 1 - z, pz, nz) : Infinity);
+  return Math.max(dx, dz) <= r;
+}

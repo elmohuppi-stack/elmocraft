@@ -177,6 +177,7 @@ Seit dem 26.12. ist sie die Welt des Spiels; die Säulenwelt läuft noch mit `?a
 
 - `CubeWorld.ts` erweitert `World`: Würfel 32³ im Umkreis, ohne Höhengrenze und ohne Umbruch der Koordinaten (`Unbounded` in `world/Torus.ts`). Jenseits eines Randes liegt der gespiegelte Würfel des Grundrechtecks; Änderungen, Truhen und Öfen stehen nur dort. Ein Ofen läuft, sobald irgendein Abbild seines Würfels geladen ist, und dann genau einmal.
 - Licht und Flächen rechnet `kern/src/view.rs` im Worker. Für die Regeln der Gegner gibt es nur eine Näherung (`lightAt`: Dach über der Stelle, Fackeln in der Nähe ohne Wände).
+- Speicher (K28): Beim Start sind nur die Schlüssel der veränderten Würfel bekannt. Im Arbeitsspeicher liegen die im Umkreis von 3584 Blöcken (Fernsicht plus Rand), ab 4096 Blöcken verlassen sie ihn wieder. Ein gespeicherter, noch nicht gelesener Würfel gilt als unbekannt und kann nicht überschrieben werden.
 - Speichern (`store.ts`, `save.ts`): eigene IndexedDB `voxel-cubes`, je Welt die Metadaten wie beim Spiel und die veränderten Würfel im Format 2, in einer Transaktion, kurz nach jeder Änderung. In den Metadaten stehen auch die Zeit der letzten Änderung je Region (512 × 512 Blöcke) und ein noch leeres Protokoll für Anomalien (E4). Ohne IndexedDB liegt alles nur im Speicher, das Spiel sagt das. Export und Import als Datei: `archive.ts`.
 - Welt-ID: Seed, Form und Größe; Welten aus dem Menü bekommen zusätzlich eine eigene Kennung (D7). Ein Link ohne Größe meint die Welt in der Standardgröße 65 536 (E15), oder die unter der früheren Standardgröße 2²² gespeicherte, falls es sie gibt.
 - **Geländeversion:** Gespeichert sind ganze Würfel; sie passen nur in das Gelände, mit dem sie entstanden sind. Die Version (`VERSION` in `kern/src/terrain.rs`, `CUBE_GENERATOR` in `cubes/save.ts`) steht im Spielstand. Weicht sie ab, wird die Welt weder gespielt noch überschrieben. `kern/golden.txt` hält Prüfsummen von zwölf Würfeln in allen drei Formen fest, nativ und als WebAssembly geprüft. Was mit alten Welten beim nächsten Gelände geschieht, ist noch offen (E14).
@@ -211,6 +212,33 @@ Seit dem 26.12. ist sie die Welt des Spiels; die Säulenwelt läuft noch mit `?a
 - `parseSettings` ist rein und begrenzt ungültige Werte auf die Standardwerte.
 
 ## Performance (Messung)
+
+Messrechner ist der Linux-Entwicklungsrechner (Intel Iris Xe, 8 Threads), nicht mehr das MacBook Air M2. Wiederholen mit `npm run messung -- 3 HEAD 6,10` (`scripts/messung.mjs`, gemessen wird die Würfelwelt, mit `WELT=alt` die alte): Läufe mit mehr als 15 % Fremdlast werden wiederholt.
+
+### Würfelwelt (26.12.2026)
+
+Headless-Chromium mit der echten Grafikkarte, 2456 × 1380 bei Faktor 1,25, Kreativmodus, Seed `messung`, Median aus drei Läufen (Sichtweite 6 ohne Bildratengrenze: zwei). Je Zelle Median / p95 / Maximum der Bildzeit in ms, dahinter die Rechenzeit des Hauptthreads je Bild.
+
+| Sichtweite, Takt | Stehen | Bauen | Fliegen (20 Blöcke/s) | Alte Welt, Fliegen |
+| --- | --- | --- | --- | --- |
+| 6, 60 Hz | 16,7 / 16,7 / 17 · 5,9 | 16,7 / 16,8 / 17 · 5,7 | 16,7 / 16,8 / 33 · 8,4 | 16,7 / 16,8 / 33 · 4,6 |
+| 6, frei | 7,9 / 10,3 / 19 · 8,2 | 5,5 / 12,7 / 34 · 6,7 | 5,2 / 14,2 / 46 · 6,5 | 4,3 / 30,4 / 148 · 8,6 |
+| 10, 60 Hz | 16,7 / 16,8 / 17 · 7,4 | 16,7 / 16,7 / 17 · 7,5 | 16,7 / 16,8 / 17 · 8,5 | 16,7 / 33,4 / 133 · 19,8 |
+| 10, frei | 11,2 / 12,6 / 14 · 11,3 | 11,8 / 19,4 / 32 · 12,6 | 11,1 / 29,0 / 42 · 11,7 | 19,7 / 36,2 / 137 · 21,5 |
+
+Die Würfelwelt hält in diesen Läufen 60 Hz und hat bei Sichtweite 10 die kleineren Aussetzer. JavaScript-Speicher am Ende eines Laufs: meist 15 bis 50 MB (ohne Worker und Grafikkarte). **Aufbauen dauert länger:** bis alles geladen ist, vergehen 7 bis 56 s (Median 13 bis 48 s), in der alten Welt 2 bis 6 s. Die Werte streuen stark und sind nicht ganz vergleichbar, weil bei der Würfelwelt die ganze Fernsicht (2560 Blöcke) mitzählt.
+
+Statik (Zeit, um einen Block auf eine gebaute Gruppe zu setzen, ms, Spanne der Mediane aus sechs Läufen mit nebenher laufender Last):
+
+| Blöcke in der Gruppe | Würfelwelt | Alte Welt |
+| --- | --- | --- |
+| 1 000 | 11 bis 30 | 9 bis 19 |
+| 4 000 | 18 bis 51 | 33 bis 60 |
+| 16 000 | 62 bis 107 | 63 bis 112 |
+
+Kein Unterschied zwischen den Welten, der über die Streuung hinausgeht. Ab einigen Tausend Blöcken kostet jedes Setzen mehrere Bilder (K31).
+
+### Alte Welt (25.12.2026 und davor)
 
 Messrechner ist der Linux-Entwicklungsrechner (Intel Iris Xe, 8 Threads), nicht mehr das MacBook Air M2. Wiederholen mit `npm run messung -- 3 Prototyp-01,HEAD 6,10` (`scripts/messung.mjs`): Die Stände laufen abwechselnd, Läufe mit mehr als 15 % Fremdlast werden wiederholt.
 

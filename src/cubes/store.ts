@@ -21,7 +21,10 @@ const REGION = 16;
 /** Ablage der Würfelwelten: wie die des Spiels, dazu die veränderten Würfel. */
 export interface CubeSaves extends SaveStore {
   /** Alle gespeicherten Würfel der Welt nach Würfelschlüssel. */
-  readCubes(worldId: string): Promise<Map<string, SavedCube>>;
+  /** Schlüssel aller gespeicherten Würfel. */
+  readCubeKeys(worldId: string): Promise<string[]>;
+  /** Alle Würfel, oder die genannten, soweit es sie gibt. */
+  readCubes(worldId: string, keys?: string[]): Promise<Map<string, SavedCube>>;
   /** Metadaten und Würfel zusammen, damit etwa Truhe und Inventar nie auseinanderlaufen. */
   writeWorld(worldId: string, meta: WorldMeta, cubes: [string, SavedCube][]): Promise<void>;
 }
@@ -74,10 +77,18 @@ export class CubeStore extends MemorySaveStore implements CubeSaves {
     return rec?.meta ?? null;
   }
 
-  async readCubes(worldId: string): Promise<Map<string, SavedCube>> {
+  async readCubeKeys(worldId: string): Promise<string[]> {
     const index = this.db.transaction(CUBES, 'readonly').objectStore(CUBES).index('byWorld');
-    const recs = await req(index.getAll(IDBKeyRange.only(worldId)) as IDBRequest<CubeRecord[]>);
-    return new Map(recs.map((c) => [c.id.slice(worldId.length + 1), c.cube]));
+    const ids = await req(index.getAllKeys(IDBKeyRange.only(worldId)));
+    return ids.map((id) => String(id).slice(worldId.length + 1));
+  }
+
+  async readCubes(worldId: string, keys?: string[]): Promise<Map<string, SavedCube>> {
+    const store = this.db.transaction(CUBES, 'readonly').objectStore(CUBES);
+    const recs = keys
+      ? await Promise.all(keys.map((k) => req(store.get(`${worldId}|${k}`) as IDBRequest<CubeRecord | undefined>)))
+      : await req(store.index('byWorld').getAll(IDBKeyRange.only(worldId)) as IDBRequest<CubeRecord[]>);
+    return new Map(recs.filter((c) => !!c).map((c) => [c.id.slice(worldId.length + 1), c.cube]));
   }
 
   writeWorld(worldId: string, meta: WorldMeta, cubes: [string, SavedCube][]): Promise<void> {
@@ -114,8 +125,13 @@ export class CubeStore extends MemorySaveStore implements CubeSaves {
 export class MemoryCubeStore extends MemorySaveStore implements CubeSaves {
   private readonly cubes = new Map<string, Map<string, SavedCube>>();
 
-  async readCubes(worldId: string): Promise<Map<string, SavedCube>> {
-    return structuredClone(this.cubes.get(worldId) ?? new Map());
+  async readCubeKeys(worldId: string): Promise<string[]> {
+    return [...(this.cubes.get(worldId)?.keys() ?? [])];
+  }
+
+  async readCubes(worldId: string, keys?: string[]): Promise<Map<string, SavedCube>> {
+    const all = this.cubes.get(worldId) ?? new Map<string, SavedCube>();
+    return structuredClone(keys ? new Map(keys.flatMap((k) => (all.has(k) ? [[k, all.get(k)!] as const] : []))) : all);
   }
 
   async writeWorld(worldId: string, meta: WorldMeta, cubes: [string, SavedCube][]): Promise<void> {
@@ -167,17 +183,19 @@ export class CubePersistence {
   ) {}
 
   async load(): Promise<WorldMeta | null> {
-    const [meta, cubes] = await Promise.all([this.store.readMeta(this.worldId), this.store.readCubes(this.worldId)]);
+    const [meta, keys] = await Promise.all([this.store.readMeta(this.worldId), this.store.readCubeKeys(this.worldId)]);
     // Gespeicherte Würfel passen nur in ihr Gelände: lieber nichts laden und nichts überschreiben
     const generator = meta?.cubeGenerator ?? CUBE_GENERATOR;
     if (generator !== CUBE_GENERATOR) {
       throw new Error(`Diese Welt stammt von Geländeversion ${generator}, das Spiel hat Version ${CUBE_GENERATOR}. Sie bleibt unverändert.`);
     }
-    this.world.setStored(cubes);
+    this.world.setSource(keys, (wanted) => this.store.readCubes(this.worldId, wanted));
     this.regions = { ...meta?.regions };
     this.anomalies = meta?.anomalies ?? [];
     seedStreams(meta?.rngState ?? seedToNumber(this.identity.seed), meta?.rngStates);
     const player = readPendingPlayer(this.worldId);
+    const at = player ?? meta?.player;
+    if (at) await this.world.fetchAround(at.x, at.z);
     const loose = readPendingLoose(this.worldId);
     if (meta) return { ...meta, ...(player && { player }), ...(loose && { loose }) };
     this.orphanedLoose = loose;
@@ -219,6 +237,7 @@ export class CubePersistence {
     };
     try {
       await this.store.writeWorld(this.worldId, meta, cubes);
+      this.world.confirmSaved(cubes);
       if (this.backups === backupsBefore) clearPending(this.worldId);
     } catch (e) {
       this.world.putBackDirty(cubes);

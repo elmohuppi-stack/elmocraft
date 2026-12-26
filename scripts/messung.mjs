@@ -1,6 +1,7 @@
 // Bildzeit-Messung: mehrere Stände (Git-Refs) abwechselnd auf diesem Rechner, mit echter Grafikkarte.
 //   npm run messung -- [Runden] [Ref,Ref,...] [Sichtweiten] [60,frei]
 //   npm run messung -- 3 Prototyp-01,HEAD 6,10
+// Gemessen wird die Würfelwelt; WELT=alt misst die alte Säulenwelt.
 // Jeder Stand wird aus Git ausgepackt und gebaut. Gemessen wird Stehen, Bauen und Fliegen, je einmal mit
 // 60 Hz und ohne Bildratenbegrenzung. Läufe mit mehr als 15 % Fremdlast werden wiederholt.
 // Nur Linux (liest /proc), Grafik über ANGLE/EGL.
@@ -15,6 +16,7 @@ const [rounds = '3', versions = 'HEAD', rds = '6,10', takte = '60,frei'] = proce
 const modes = takte.split(',').map((t) => t === 'frei');
 const S = mkdtempSync(join(tmpdir(), 'elmo-messung-'));
 const out = 'laeufe.jsonl';
+const alt = process.env.WELT === 'alt';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cpu = () => { const v = readFileSync('/proc/stat', 'utf8').split('\n')[0].split(/\s+/).slice(1, 9).map(Number); return [v[3] + v[4], v.reduce((a, b) => a + b)]; };
 async function idle() { const a = cpu(); await sleep(2000); const b = cpu(); return (b[0] - a[0]) / (b[1] - a[1]); }
@@ -62,12 +64,21 @@ async function run(name, rd, round, frei) {
   const cdp = await page.context().newCDPSession(page); await cdp.send('Performance.enable');
   const busy = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value;
   const t0 = Date.now();
-  await page.goto(`http://localhost:${4401 + names.indexOf(name)}/?alt=1&seed=messung&mode=creative&rd=${rd}`);
+  await page.goto(`http://localhost:${4401 + names.indexOf(name)}/?${alt ? 'alt=1&' : ''}seed=messung&mode=creative&rd=${rd}`);
   await page.waitForFunction(() => (window.__game ?? window.game)?.ready === true, null, { timeout: 120000 });
   const readyMs = Date.now() - t0;
-  // warten, bis die Sichtweite fertig geladen ist
+  // warten, bis die Sichtweite fertig geladen ist: Würfel und Fernsicht (bzw. die Zahl der Chunks bleibt gleich)
   let last = -1, same = 0;
-  while (same < 6 && Date.now() - t0 < 120000) { const n = await page.evaluate(() => (window.__game ?? window.game).world.chunks.size); same = n === last ? same + 1 : 0; last = n; await sleep(500); }
+  while (same < 6 && Date.now() - t0 < 120000) {
+    const n = await page.evaluate(() => {
+      const g = window.__game ?? window.game;
+      if (!g.world.loadState) return g.world.chunks.size;
+      const s = g.world.loadState;
+      return g.chunks.stats.queued || s.running || g.chunks.far.pending ? NaN : s.loaded;
+    });
+    same = n === last ? same + 1 : 0; last = n; await sleep(500);
+  }
+  if (same < 6) throw new Error('nach 120 s nicht fertig geladen');
   const loadMs = Date.now() - t0 - 3000;
   const gpu = await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL); });
   const res = { gpu, frei, round, name, rd, quiet, readyMs, loadMs, chunks: last };
@@ -78,14 +89,19 @@ async function run(name, rd, round, frei) {
     const r = await page.evaluate(async ([scene, seconds]) => {
       const g = window.__game ?? window.game;
       const p = g.player, start = [p.pos[0], p.pos[1], p.pos[2]];
-      if (scene === 'fliegen') p.flying = true;
+      let height = 125;
+      if (scene === 'fliegen') {
+        p.flying = true;
+        // über allem Gelände der Strecke, sonst zeigt die Kamera Fels von innen
+        for (let d = 0; d <= 20 * seconds; d += 8) height = Math.max(height, (g.world.height?.(start[0] + d, start[2]) ?? 0) + 20);
+      }
       const frames = []; let t0, prev, edit = 0, on = false;
       await new Promise((done) => {
         const tick = (t) => {
           if (t0 === undefined) t0 = t; else frames.push(t - prev);
           prev = t;
           const s = (t - t0) / 1000;
-          if (scene === 'fliegen') { p.pos[0] = start[0] + 20 * s; p.pos[1] = 125; p.pos[2] = start[2]; }
+          if (scene === 'fliegen') { p.pos[0] = start[0] + 20 * s; p.pos[1] = height; p.pos[2] = start[2]; }
           if (scene === 'bauen' && s - edit > 0.25) {
             edit = s; on = !on;
             for (let k = 0; k < 3; k++) g.world.setBlock(Math.floor(start[0]) + 4, Math.floor(start[1]) + k, Math.floor(start[2]) + 4, on ? 3 : 0);
@@ -101,12 +117,13 @@ async function run(name, rd, round, frei) {
     res[scene] = r;
     worst = Math.max(worst, foreign(mark));
   }
+  res.heapMB = Math.round((await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'JSHeapUsedSize').value / 1e6);
   res.errors = errors.slice(0, 3);
   res.foreign = +worst.toFixed(3);
   await browser.close();
   appendFileSync(`${S}/${out}`, JSON.stringify(res) + '\n');
   console.log('fremd', res.foreign, res.foreign > LIMIT ? 'GESTOERT' : 'ok');
-  console.log(name, rd, round, frei ? 'frei' : 'vsync', 'ruhe', quiet, 'laden', loadMs, ...['stehen', 'bauen', 'fliegen'].map((k) => `${k} ${res[k].med.toFixed(1)}/${res[k].p95.toFixed(1)}/${res[k].max.toFixed(0)} cpu ${res[k].cpu.toFixed(1)}`), errors[0] ?? '');
+  console.log(name, rd, round, frei ? 'frei' : 'vsync', 'ruhe', quiet, 'laden', loadMs, 'heapMB', res.heapMB, ...['stehen', 'bauen', 'fliegen'].map((k) => `${k} ${res[k].med.toFixed(1)}/${res[k].p95.toFixed(1)}/${res[k].max.toFixed(0)} cpu ${res[k].cpu.toFixed(1)}`), errors[0] ?? '');
   return res.foreign;
 }
 try {

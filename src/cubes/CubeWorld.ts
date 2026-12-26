@@ -19,7 +19,8 @@ import { createEntity, type BlockEntity, type EntityKind } from '../world/BlockE
 import { packLight } from '../world/Lighting';
 import { World } from '../world/World';
 import { affectedBy } from './edit';
-import { canonical, formNumber, mirrorCells, mirrorValue, type WorldShape } from './form';
+import { LOD_REACH } from './farView';
+import { canonical, cubeNear, formNumber, mirrorCells, mirrorValue, type WorldShape } from './form';
 import { pack, type Packed } from './pack';
 import { fromSaved, toSaved, type EditedCube } from './save';
 import type { CubeRequest } from './worker';
@@ -33,6 +34,10 @@ const RY = 6;
 const STREAM_MS = 6;
 /** So weit nach oben wird nach einem Dach gesucht (Himmelslicht für die Gegner). */
 const SKY_REACH = 48;
+/** Bis hierhin (Blöcke) liegen veränderte Würfel im Arbeitsspeicher, weil die Fernsicht sie zeigt (K28). */
+const HOLD = LOD_REACH + 1024;
+/** Erst jenseits davon verlassen sie ihn wieder, damit an der Grenze nichts hin und her geladen wird. */
+const FORGET = HOLD + 512;
 
 interface Entry {
   cx: number; cy: number; cz: number;
@@ -68,9 +73,17 @@ export class CubeWorld extends World {
   private readonly entries = new Map<string, Entry>();
   /** Zu jedem Würfel im Grundrechteck seine geladenen Abbilder. */
   private readonly images = new Map<string, Set<Entry>>();
-  /** Veränderte Würfel im Grundrechteck: `stored` aus dem Speicher, `edited` sobald einer gebraucht wurde. */
+  /**
+   * Veränderte Würfel im Grundrechteck: `indexed` nennt alle gespeicherten, `stored` hält die in der Nähe,
+   * `edited` die aufgeklappten.
+   */
   private readonly edited = new Map<string, EditedCube>();
   private stored = new Map<string, SavedCube>();
+  private indexed = new Set<string>();
+  private read: ((keys: string[]) => Promise<Map<string, SavedCube>>) | null = null;
+  private readonly loading = new Set<string>();
+  /** Gerade im Schreiben: Solange bleibt der Würfel im Speicher, falls das Schreiben fehlschlägt. */
+  private readonly saving = new Map<string, number>();
   /** Würfel, die sich nicht lesen ließen. Sie werden nie überschrieben (B9). */
   private readonly broken = new Set<string>();
   private readonly dirtyKeys = new Set<string>();
@@ -121,21 +134,111 @@ export class CubeWorld extends World {
 
   // ----- Speicherstand -----
 
-  setStored(cubes: Map<string, SavedCube>): void {
-    this.stored = cubes;
+  /** Welche Würfel gespeichert sind und wie man sie holt. Geladen wird nur, was in der Nähe liegt. */
+  setSource(keys: Iterable<string>, read: (keys: string[]) => Promise<Map<string, SavedCube>>): void {
+    this.indexed = new Set(keys);
+    this.read = read;
+    this.center = '';
+  }
+
+  /** Gespeichert, aber gerade nicht im Speicher: dann ist über den Würfel nichts bekannt. */
+  private absent(key: string): boolean {
+    return this.indexed.has(key) && !this.stored.has(key) && !this.edited.has(key);
+  }
+
+  private near(key: string, x: number, z: number, blocks: number): boolean {
+    const [cx, , cz] = key.split(',').map(Number);
+    const s = this.shape;
+    return cubeNear(s.form, cx, cz, Math.floor(x / S), Math.floor(z / S), s.sizeX / S, s.sizeZ / S, Math.ceil(blocks / S));
+  }
+
+  /** Holt die gespeicherten Würfel um die Stelle. */
+  async fetchAround(x: number, z: number): Promise<void> {
+    const keys = [...this.indexed].filter((k) => this.absent(k) && !this.loading.has(k) && this.near(k, x, z, HOLD));
+    if (!keys.length || !this.read) return;
+    for (const k of keys) this.loading.add(k);
+    try {
+      const cubes = await this.read(keys);
+      for (const [key, cube] of cubes) if (this.absent(key)) this.stored.set(key, cube);
+      // Fehlt einer doch, ist er nicht mehr gespeichert
+      for (const key of keys) if (!cubes.has(key)) this.indexed.delete(key);
+      this.arrived(new Set(keys), x, z);
+    } finally {
+      for (const k of keys) this.loading.delete(k);
+    }
+  }
+
+  /** Wartende Würfel füllen und die Fernsicht neu rechnen lassen. */
+  private arrived(keys: Set<string>, x: number, z: number): void {
+    for (const e of this.entries.values()) {
+      if (!e.cube && keys.has(e.home)) e.cube = this.fromEdits(e.cx, e.cy, e.cz);
+    }
+    const s = this.shape, nx = s.sizeX / S, nz = s.sizeZ / S;
+    const pcx = Math.floor(x / S), pcz = Math.floor(z / S);
+    for (const key of keys) {
+      const [cx, cy, cz] = key.split(',').map(Number);
+      // Alle Abbilder in der Umgebung: verschoben um die Weltgröße, in den gespiegelten Formen auch gespiegelt
+      const axis = (c: number, p: number, n: number) => [c, n - 1 - c].map((v) => v + Math.round((p - v) / n) * n);
+      for (const ix of new Set(axis(cx, pcx, nx))) for (const iz of new Set(axis(cz, pcz, nz))) {
+        if (this.home(ix, cy, iz).key === key) this.onCubeChanged?.(ix, cy, iz);
+      }
+    }
+  }
+
+  /** Was weit weg und gesichert ist, verlässt den Arbeitsspeicher. */
+  private forget(x: number, z: number): void {
+    const busy = (key: string) => this.dirtyKeys.has(key) || this.saving.has(key) || this.stale.has(key) || this.images.has(key);
+    for (const key of this.edited.keys()) {
+      if (busy(key)) continue;
+      // Aufgeklappt braucht ihn niemand mehr; gepackt liegt er in `stored`
+      if (this.stored.has(key)) {
+        this.edited.delete(key);
+        this.lamps.delete(key);
+      }
+    }
+    for (const key of this.stored.keys()) {
+      if (busy(key) || this.edited.has(key) || this.broken.has(key) || !this.indexed.has(key)) continue;
+      if (!this.near(key, x, z, FORGET)) this.stored.delete(key);
+    }
+  }
+
+  /** Für die Tests und die Anzeige: wie viele veränderte Würfel es gibt und wie viele im Speicher liegen. */
+  get held(): { known: number; packed: number; open: number } {
+    return { known: this.indexed.size, packed: this.stored.size, open: this.edited.size };
   }
 
   /** Die seit dem letzten Mal veränderten Würfel, fertig zum Schreiben. */
   takeDirty(): [string, SavedCube][] {
     const out: [string, SavedCube][] = [];
-    for (const key of this.dirtyKeys) out.push([key, toSaved(this.kern, this.edited.get(key)!)]);
+    for (const key of this.dirtyKeys) {
+      out.push([key, toSaved(this.kern, this.edited.get(key)!)]);
+      this.saving.set(key, (this.saving.get(key) ?? 0) + 1);
+    }
     this.dirtyKeys.clear();
     return out;
   }
 
+  /** Das Schreiben ist gelungen. */
+  confirmSaved(cubes: [string, SavedCube][]): void {
+    for (const [key, cube] of cubes) {
+      this.stored.set(key, cube);
+      this.indexed.add(key);
+      this.release(key);
+    }
+  }
+
   /** Macht `takeDirty` rückgängig, wenn das Schreiben fehlschlägt. */
   putBackDirty(cubes: [string, SavedCube][]): void {
-    for (const [key] of cubes) this.dirtyKeys.add(key);
+    for (const [key] of cubes) {
+      this.dirtyKeys.add(key);
+      this.release(key);
+    }
+  }
+
+  private release(key: string): void {
+    const open = (this.saving.get(key) ?? 1) - 1;
+    if (open) this.saving.set(key, open);
+    else this.saving.delete(key);
   }
 
   override hasDirty(): boolean {
@@ -218,6 +321,7 @@ export class CubeWorld extends World {
   override isKnown(x: number, y: number, z: number): boolean {
     if (!this.entryAt(x, y, z)?.cube) return false;
     const key = this.locateCell(x, y, z).key;
+    if (this.absent(key)) return false;
     this.editedCube(key);
     return !this.broken.has(key);
   }
@@ -373,13 +477,26 @@ export class CubeWorld extends World {
 
   /** Gibt es irgendwo veränderte Würfel? */
   get changed(): boolean {
-    return this.stored.size > 0 || this.edited.size > 0;
+    return this.indexed.size > 0 || this.edited.size > 0;
   }
 
   /** Die veränderten Zellen dieses Würfels, wie er hier liegt; null, wenn unverändert. */
   editsAt(cx: number, cy: number, cz: number): Uint32Array | null {
     const h = this.home(cx, cy, cz);
-    const cube = this.editedCube(h.key);
+    let cube = this.edited.get(h.key);
+    if (!cube) {
+      // Für die Fernsicht nicht aufgeklappt behalten: das wären 128 KB je Würfel
+      const saved = this.stored.get(h.key);
+      if (!saved || this.broken.has(h.key)) return null;
+      if (this.images.has(h.key)) cube = this.editedCube(h.key);
+      else {
+        try {
+          cube = fromSaved(this.kern, saved);
+        } catch {
+          return null;
+        }
+      }
+    }
     return cube ? mirrorCells(cube.cells, h.mirrorX, h.mirrorZ) : null;
   }
 
@@ -406,6 +523,9 @@ export class CubeWorld extends World {
     if (center !== this.center) {
       this.center = center;
       this.recenter(pcx, pcy, pcz);
+      this.forget(px, pz);
+      // Schlägt das Lesen fehl, wird es beim nächsten Würfelwechsel noch einmal versucht
+      this.fetchAround(px, pz).catch((e) => console.error('Gespeicherte Würfel nicht gelesen', e));
     }
     let missing = 0;
     for (const w of this.wanted) {
@@ -489,6 +609,8 @@ export class CubeWorld extends World {
     let images = this.images.get(e.home);
     if (!images) this.images.set(e.home, (images = new Set()));
     images.add(e);
+    // Gespeichert, aber noch nicht gelesen: warten, sonst stünde hier unverändertes Gelände
+    if (this.absent(e.home)) return;
     const changed = this.fromEdits(cx, cy, cz);
     if (changed || cy * S >= SKY_TOP) {
       e.cube = changed ?? this.air;
@@ -496,7 +618,7 @@ export class CubeWorld extends World {
     }
     this.submit({ type: 'gen', id: this.jobId++, cx, cy, cz }, ({ cube }) => {
       // Inzwischen entladen? Oder in einem anderen Abbild geändert, während dieser Würfel entstand?
-      if (this.entries.get(key) === e) e.cube = this.fromEdits(cx, cy, cz) ?? cube;
+      if (this.entries.get(key) === e && !this.absent(e.home)) e.cube = this.fromEdits(cx, cy, cz) ?? cube;
     });
   }
 
