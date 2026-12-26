@@ -115,7 +115,7 @@ Das Gitter bleibt in allen Formen die Wahrheit (A2). Es geht nur um die Darstell
 
 ### Ablauf
 
-1. **Regel einbauen:** ein Wert für das Detail je Grad, keine übersprungene Stufe, keine Obergrenze der Zellgröße.
+1. **Regel einbauen:** ein Wert für das Detail je Grad, keine übersprungene Stufe, keine Obergrenze der Zellgröße. *Stand 26.12.: Der Wert ist eingebaut (Taste B), ab „2° je Zelle“ wird keine Stufe mehr übersprungen. Die Obergrenze von 32 Blöcken besteht noch.*
 2. **Übergänge:** weiches Überblenden zwischen den Stufen, für alle Formen gleich.
 3. **Drei Formen mal drei Feinheiten** (etwa 0,5°, 1° und 2° je Zelle), im Spiel umschaltbar. Werden die Zellen im Bild sehr klein, sehen alle drei Formen fast gleich aus. Der Vergleich zeigt also auch, wie viel die Wahl der Form überhaupt ausmacht.
 4. **Gleiche Bedingungen:** gleicher Seed, gleiche Stellen (Ebene, Berggipfel, Küste, schwebende Insel, eigenes Bauwerk), dazu Gehen und Fliegen.

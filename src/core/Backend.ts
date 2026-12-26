@@ -12,6 +12,7 @@ import type { World } from '../world/World';
 export interface Terrain {
   /** Schaltet die Darstellung der Ferne um und nennt die neue (nur in der Würfelwelt). */
   nextViewStyle?(): string;
+  nextViewDetail?(): string;
   /** Sichtweite in Chunks zu 16 Blöcken, wie in den Einstellungen. */
   setViewDistance(chunks: number): void;
   readonly viewDistance: number;

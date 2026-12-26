@@ -46,6 +46,7 @@ URL-Parameter:
 | M | Hintergrundmusik an oder aus |
 | H | Tastenübersicht |
 | V | Ferne umschalten: Klötze, 45° ab der Mitte, 45° überall (Versuch) |
+| B | Feinheit der Ferne: wie bisher, 2°, 1°, ½° je Zelle (Versuch) |
 | F3 | Debug-Anzeige |
 | ESC | Pause / Maus freigeben |
 
