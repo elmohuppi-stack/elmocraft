@@ -17,7 +17,7 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
     world,
     terrain(scene, materials) {
       world.show(scene, materials);
-      const view = new CubeFarView(scene, kern, world);
+      const view = new CubeFarView(scene, materials, world, wasm);
       let height = 64;
       // L: Lampe, um in Höhlen etwas zu sehen
       let lamp = false;
@@ -28,15 +28,19 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
       let setting = 0;
       return {
         stats: world.stats,
+        get far() { return view.stats; },
         // Würfel sind doppelt so breit wie die Chunks, nach denen die Einstellung zählt
         get viewDistance() { return setting; },
         setViewDistance: (r) => { setting = r; world.radius = Math.max(2, Math.min(10, Math.ceil(r / 2) + 1)); },
         update: (x, y, z) => {
           height = y;
           world.update(x, y, z);
-          view.update(x, z);
+          view.update(x, y, z, y > 24);
         },
-        placeMeshes: () => world.placeMeshes(),
+        placeMeshes: () => {
+          world.placeMeshes();
+          view.place();
+        },
         readyAt: (x, y, z) => world.readyAt(x, y, z),
         // Unter Tage endet die Sicht am Rand der Würfel, darüber erst am Rand der Fernsicht
         fog: () => {
@@ -45,7 +49,7 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
           return [mix(reach() - 48, reach() * 0.55), mix(reach(), FAR2_BLOCKS * 0.95)];
         },
         dim: (y) => Math.max(0.04, Math.min(1, 1 + y / 32)),
-        setFog: (color, near, far) => view.far.setFog(color, near, far),
+        setFog: () => {},
       };
     },
     findSpawn: () => findSpawn(world),

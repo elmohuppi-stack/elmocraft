@@ -42,26 +42,6 @@ export function farColumn(info: Info): { y: number; color: RGB } {
   return { y, color: GRASS };
 }
 
-/** Woher die Fernsicht ihr Gelände nimmt und wann zwei Stellen dieselbe sind. */
-export interface FarSource {
-  column(x: number, z: number): { y: number; color: RGB };
-  /** Schlüssel eines Stücks aus `blockChunks` × `blockChunks` Chunks. */
-  pieceKey(bx: number, bz: number, blockChunks: number): string;
-  chunkKey(cx: number, cz: number): number | string;
-  /** Auch die ferne Stufe absenken, damit an der Grenze zwischen beiden keine Fuge klafft. */
-  level?: boolean;
-}
-
-/** Säulenwelt: Stücke, die um eine Welt-Länge verschoben sind, sind dasselbe. */
-export function torusSource(seed: string): FarSource {
-  const gen = new TerrainGenerator(seed);
-  return {
-    column: (x, z) => farColumn(gen.columnInfo(wrapX(x), wrapZ(z))),
-    pieceKey: (bx, bz, bc) => `${wrapIn(bx, world().chunksX / bc)},${wrapIn(bz, world().chunksZ / bc)}`,
-    chunkKey,
-  };
-}
-
 /** Prüft, ob ein Chunk schon von einer anderen Stufe abgedeckt ist. */
 export interface Cover {
   has(cx: number, cz: number): boolean;
@@ -94,7 +74,7 @@ class FarLayer {
 
   constructor(
     private scene: Scene,
-    private source: FarSource,
+    private gen: TerrainGenerator,
     private material: MeshLambertMaterial,
     private step: number,
     private blockChunks: number,
@@ -113,8 +93,10 @@ class FarLayer {
     return this.blocks.has(this.keyFor(Math.floor(cx / this.blockChunks), Math.floor(cz / this.blockChunks)));
   }
 
+  /** Schlüssel eines Stücks, verpackt auf dem Torus: Stücke, die um eine Welt-Länge verschoben sind, sind dasselbe. */
   private keyFor(bx: number, bz: number): string {
-    return this.source.pieceKey(bx, bz, this.blockChunks);
+    const nbX = world().chunksX / this.blockChunks, nbZ = world().chunksZ / this.blockChunks;
+    return `${wrapIn(bx, nbX)},${wrapIn(bz, nbZ)}`;
   }
 
   /** Der Ausschnitt über diesem Chunk hat sich geändert. */
@@ -204,8 +186,8 @@ class FarLayer {
     const ox = bx * this.blockWorld, oz = bz * this.blockWorld;
     for (let j = 0; j < v; j++) {
       for (let i = 0; i < v; i++) {
-        // Die Eckpunkte liegen lokal zum Stück
-        const { y, color } = this.source.column(ox + i * step, oz + j * step);
+        // Der Generator rechnet mit Koordinaten auf dem Torus; die Eckpunkte selbst liegen lokal zum Stück
+        const { y, color } = farColumn(this.gen.columnInfo(wrapX(ox + i * step), wrapZ(oz + j * step)));
         const p = (j * v + i) * 3;
         pos[p] = i * step; pos[p + 1] = this.sink ? y : y + FAR_SINK; pos[p + 2] = j * step;
         col[p] = color[0]; col[p + 1] = color[1]; col[p + 2] = color[2];
@@ -229,16 +211,17 @@ export class FarTerrain {
   private inner: FarLayer;
   private outer: FarLayer;
   /** Chunks, die als Blöcke sichtbar sind (haben ein Mesh). */
-  private meshed = new Set<number | string>();
+  private meshed = new Set<number>();
 
-  constructor(scene: Scene, private readonly source: FarSource) {
+  constructor(scene: Scene, seed: string) {
+    const gen = new TerrainGenerator(seed);
     const material = new MeshLambertMaterial({ vertexColors: true });
     this.fog = new Fog(0x9fc6e8, 50, FAR2_BLOCKS);
     scene.fog = this.fog;
-    this.inner = new FarLayer(scene, source, material, FAR_STEP, FAR_BLOCK_CHUNKS, FAR_CHUNKS, true,
+    this.inner = new FarLayer(scene, gen, material, FAR_STEP, FAR_BLOCK_CHUNKS, FAR_CHUNKS, true,
       (cx, cz) => this.hides(cx, cz));
     // Außen ohne Absenkung: die Stufe liegt ohnehin weit weg und die Kante wird vom Nebel verschluckt.
-    this.outer = new FarLayer(scene, source, material, FAR2_STEP, FAR2_BLOCK_CHUNKS, FAR2_CHUNKS, !!source.level);
+    this.outer = new FarLayer(scene, gen, material, FAR2_STEP, FAR2_BLOCK_CHUNKS, FAR2_CHUNKS, false);
   }
 
   /**
@@ -246,7 +229,7 @@ export class FarTerrain {
    * ausgeschnitten, sonst steht sie in jeder Grube, die tiefer als FAR_SINK reicht.
    */
   setMeshed(cx: number, cz: number, on: boolean): void {
-    const key = this.source.chunkKey(cx, cz);
+    const key = chunkKey(cx, cz);
     if (this.meshed.has(key) === on) return;
     if (on) this.meshed.add(key);
     else this.meshed.delete(key);
@@ -258,7 +241,7 @@ export class FarTerrain {
    * Bereichs bleibt die Fläche liegen und schließt den Spalt zwischen Chunkkante und Fernsicht.
    */
   hides(cx: number, cz: number): boolean {
-    return [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].every(([dx, dz]) => this.meshed.has(this.source.chunkKey(cx + dx, cz + dz)));
+    return [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].every(([dx, dz]) => this.meshed.has(chunkKey(cx + dx, cz + dz)));
   }
 
   /** Stellt die Fernsicht relativ zum Bezugspunkt auf. */

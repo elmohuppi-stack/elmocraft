@@ -1,4 +1,4 @@
-import { Vector3, DataArrayTexture, GLSL3, NearestFilter, NearestMipmapLinearFilter, RepeatWrapping, RGBAFormat, ShaderMaterial, UnsignedByteType } from 'three';
+import { Color, Vector3, DataArrayTexture, GLSL3, NearestFilter, NearestMipmapLinearFilter, RepeatWrapping, RGBAFormat, ShaderMaterial, UnsignedByteType } from 'three';
 import { generateAllTiles, TILE_NAMES, TILE_SIZE } from '../blocks/TextureAtlas';
 
 const vertexShader = /* glsl */ `
@@ -81,6 +81,7 @@ export function createChunkMaterials(): ChunkMaterials {
     uDaylight: { value: 1 },
     uLamp: { value: 0 },
   };
+  const fog = new Color();
   const make = (transparent: boolean) =>
     new ShaderMaterial({
       glslVersion: GLSL3,
@@ -99,7 +100,9 @@ export function createChunkMaterials(): ChunkMaterials {
     transparent: transp,
     texture,
     setFog(color, near, far) {
-      uniforms.uFogColor.value.set(color[0], color[1], color[2]);
+      // Die Farbe kommt linear; der eigene Shader schreibt ohne Umrechnung, der Himmel mit
+      fog.setRGB(color[0], color[1], color[2]).convertLinearToSRGB();
+      uniforms.uFogColor.value.set(fog.r, fog.g, fog.b);
       uniforms.uFogNear.value = near;
       uniforms.uFogFar.value = far;
     },

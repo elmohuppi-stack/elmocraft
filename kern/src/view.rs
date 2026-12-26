@@ -32,7 +32,7 @@ impl Blocks<'_> {
     fn emit(&self, id: u16) -> u8 {
         self.0[id as usize * 5 + 1]
     }
-    fn tile(&self, id: u16, face: usize) -> u8 {
+    pub(crate) fn tile(&self, id: u16, face: usize) -> u8 {
         self.0[id as usize * 5 + 2 + face]
     }
 }
