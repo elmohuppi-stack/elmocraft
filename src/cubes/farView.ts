@@ -126,6 +126,14 @@ export class CubeFarView {
     return { detail: this.detail, tiles: this.tiles.size, shown, pending: this.queue.length + this.running };
   }
 
+  /** Für die Tests: Ist in der Säule (x, z) irgendetwas zu sehen? */
+  covers(x: number, z: number): boolean {
+    for (const t of this.tiles.values()) {
+      if (t.seen && Math.floor(x / edge(t.l)) === t.x && Math.floor(z / edge(t.l)) === t.z) return true;
+    }
+    return this.world.visibleColumn(Math.floor(x / S), Math.floor(z / S));
+  }
+
   /** Einmal je Bild. Unter Tage (`visible` = false) ruht die Fernsicht. */
   update(px: number, py: number, pz: number, visible: boolean): void {
     if (visible === this.hidden) {
@@ -320,10 +328,20 @@ export class CubeFarView {
       let blocked = above.has(key);
       if (t.wanted) up(t, (k) => { blocked ||= kept.has(k); });
       t.shown = t.ready && !blocked;
-      this.setSeen(t, t.shown && !this.hidden && !covered.has(key));
+      // Was nur noch den Platz hält, bleibt auch neben vollen Würfeln, sonst verschwände dort die Landschaft
+      this.setSeen(t, t.shown && !this.hidden && (kept.has(key) || !covered.has(key)));
       // Freigelegt, aber nie berechnet, weil bisher volle Würfel davor waren
       if (t.wanted && t.l === 1 && (!t.ready || t.stale) && !t.busy && !covered.has(key)) this.enqueue(t, true);
     }
+    // Entladene volle Würfel gehen erst, wenn das Stück Ferne an ihrer Stelle da ist (oder keines kommt)
+    this.world.releaseLeaving((cx, cy, cz) => {
+      if (this.hidden) return true;
+      for (let l = 1, x = cx, y = cy, z = cz; l <= TOP; l++, x >>= 1, y >>= 1, z >>= 1) {
+        const t = this.tiles.get(keyOf(l, x, y, z));
+        if (t?.wanted) return t.ready;
+      }
+      return true;
+    });
   }
 
   private setSeen(t: Tile, on: boolean): void {

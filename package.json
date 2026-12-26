@@ -12,7 +12,7 @@
     "messung": "node scripts/messung.mjs",
     "r5": "node scripts/r5.mjs",
     "karte": "node scripts/karte.mjs",
-    "test:e2e": "playwright test e2e/persistence.e2e.ts e2e/kern.e2e.ts e2e/datenschutz.e2e.ts e2e/abnahme-1c.e2e.ts e2e/cubes.e2e.ts e2e/wuerfel-schutz.e2e.ts e2e/wuerfel-speichern.e2e.ts",
+    "test:e2e": "playwright test e2e/persistence.e2e.ts e2e/kern.e2e.ts e2e/datenschutz.e2e.ts e2e/abnahme-1c.e2e.ts e2e/cubes.e2e.ts e2e/wuerfel-schutz.e2e.ts e2e/wuerfel-speichern.e2e.ts e2e/wuerfel-ferne.e2e.ts",
     "test:longrun": "playwright test e2e/longrun.e2e.ts"
   },
   "dependencies": {
