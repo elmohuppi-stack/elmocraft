@@ -1,7 +1,9 @@
 /** Die Würfelwelt als Untergrund des Spiels. */
 import type { Backend } from '../core/Backend';
+import { FAR2_BLOCKS } from '../core/Config';
 import { instantiateCubes } from '../kern/cube';
 import { CubeWorld } from './CubeWorld';
+import { CubeFarView } from './farView';
 import type { WorldShape } from './form';
 import { CubePersistence, CubeStore } from './store';
 
@@ -9,11 +11,14 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
   const res = await fetch(new URL('kern/elmo_kern.wasm', document.baseURI));
   if (!res.ok) throw new Error(`Weltkern nicht geladen (${res.status})`);
   const wasm = await res.arrayBuffer();
-  const world = new CubeWorld(await instantiateCubes(wasm), wasm, shape);
+  const kern = await instantiateCubes(wasm);
+  const world = new CubeWorld(kern, wasm, shape);
   return {
     world,
     terrain(scene, materials) {
       world.show(scene, materials);
+      const view = new CubeFarView(scene, kern, world);
+      let height = 64;
       // L: Lampe, um in Höhlen etwas zu sehen
       let lamp = false;
       window.addEventListener('keydown', (e) => {
@@ -26,12 +31,21 @@ export async function cubeBackend(shape: WorldShape): Promise<Backend> {
         // Würfel sind doppelt so breit wie die Chunks, nach denen die Einstellung zählt
         get viewDistance() { return setting; },
         setViewDistance: (r) => { setting = r; world.radius = Math.max(2, Math.min(10, Math.ceil(r / 2) + 1)); },
-        update: (x, y, z) => world.update(x, y, z),
+        update: (x, y, z) => {
+          height = y;
+          world.update(x, y, z);
+          view.update(x, z);
+        },
         placeMeshes: () => world.placeMeshes(),
         readyAt: (x, y, z) => world.readyAt(x, y, z),
-        fog: () => [reach() - 48, reach()],
+        // Unter Tage endet die Sicht am Rand der Würfel, darüber erst am Rand der Fernsicht
+        fog: () => {
+          const open = Math.max(0, Math.min(1, (height - 24) / 32));
+          const mix = (a: number, b: number) => a + (b - a) * open;
+          return [mix(reach() - 48, reach() * 0.55), mix(reach(), FAR2_BLOCKS * 0.95)];
+        },
         dim: (y) => Math.max(0.04, Math.min(1, 1 + y / 32)),
-        setFog: () => {},
+        setFog: (color, near, far) => view.far.setFog(color, near, far),
       };
     },
     findSpawn: () => findSpawn(world),

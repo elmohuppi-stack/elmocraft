@@ -148,6 +148,13 @@ pub extern "C" fn kern_cube_generate(seed: u64, form: u32, lx: u32, lz: u32, cx:
     Box::into_raw(Box::new(terrain::cube(&world(seed, form, lx, lz), cx as i64, cy as i64, cz as i64)))
 }
 
+/// Für die Fernsicht: (Höhe + 1024) · 256 + oberster Block.
+#[no_mangle]
+pub extern "C" fn kern_surface(seed: u64, form: u32, lx: u32, lz: u32, x: i32, z: i32) -> u32 {
+    let (y, block) = terrain::surface(&world(seed, form, lx, lz), x as i64, z as i64);
+    (y + 1024) as u32 * 256 + block
+}
+
 /// Höhe des Geländes an einer Spalte, für den Startplatz.
 #[no_mangle]
 pub extern "C" fn kern_height(seed: u64, form: u32, lx: u32, lz: u32, x: i32, z: i32) -> i32 {

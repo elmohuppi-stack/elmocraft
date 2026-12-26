@@ -50,7 +50,7 @@ URL-Parameter:
 
 ## Würfelwelt (im Aufbau)
 
-Mit `?cubes=1` an der Adresse läuft das Spiel auf der künftigen Welt aus Würfeln: ohne Höhengrenze, mit Höhlen, und als Torus, Kleinsche Flasche oder projektive Ebene (Menü „Neue Welt“). L schaltet eine Lampe ein. Es gibt noch keine Fernsicht. Eigene Spielstände, die des normalen Spiels bleiben unberührt.
+Mit `?cubes=1` an der Adresse läuft das Spiel auf der künftigen Welt aus Würfeln: ohne Höhengrenze, mit Höhlen, und als Torus, Kleinsche Flasche oder projektive Ebene (Menü „Neue Welt“). L schaltet eine Lampe ein. Die Fernsicht zeigt nur das Grundgelände, ohne Inseln und Gebautes. Eigene Spielstände, die des normalen Spiels bleiben unberührt.
 
 ## Spielstände
 

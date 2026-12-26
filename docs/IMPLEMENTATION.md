@@ -181,7 +181,8 @@ Eigenes `ShaderMaterial` (GLSL 3) mit Texture-Array-Sampling, Distanznebel und V
 - `kern/src/terrain.rs` (Rust): Kontinente, Gebirge mit Überhängen, Meer (Höhe 64), Höhlen und Gänge ohne untere Grenze, schwebende Inseln um 336, Bäume, Erze. Keine Flüsse und noch nicht das Klima der Karte. Die Landschaftsebene wird je Würfelsäule zwischengespeichert, das räumliche Rauschen alle 8 (waagrecht) und 4 (senkrecht) Blöcke berechnet und dazwischen gemittelt. Gemessen am 26.12.: im Mittel 2,5 ms je Würfel.
 - `kern/src/world.rs` und `form.ts`: Form (Torus, Kleinsche Flasche, projektive Ebene) und Größe (Vielfaches von 4096, Standard 2²²). Gitterpunkte des Rauschens, die dieselbe Stelle sind, bekommen denselben, mitgespiegelten Gradienten. Würfel jenseits eines Randes sind gespiegelte Würfel des Grundrechtecks, Änderungen gelten für alle Abbilder. Die Spielerposition wird nie umgebrochen. Wahl oben rechts oder per `?form=klein&size=8192`. Die Regeln des Torus in „Weltgenerierung“ und das heutige Spiel sind davon unberührt.
 - Treppen, Türen und Lagerfeuer meldet der Kern nur als Stelle mit Zustand und Licht; die Flächen baut `boxMesh` aus denselben Teilkästen wie im Säulen-Spiel. In gespiegelten Würfeln drehen sich Treppen mit, offene Türen nicht.
-- **Es fehlt:** keine Fernsicht.
+- Fernsicht (`farView.ts`): die Höhenflächen des Säulen-Spiels aus `kern_surface`. Ausgeschnitten, wo alle Würfel der Oberfläche einer Säule gezeichnet sind. Unter Tage (y < 24) endet die Sicht wie zuvor am Rand der Würfel.
+- **Grenze:** Die Fernsicht ist eine grobe Höhenfläche ohne Höhlen, Überhänge, schwebende Inseln, Bäume und Gebautes (kein echtes 3D-LOD).
 
 ## Speicherung (`persistence/`)
 

@@ -1,7 +1,7 @@
 import { Mesh, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CHUNK_SIZE, FAR2_BLOCKS, FAR2_CHUNKS, FAR_CHUNKS, FAR_STEP, SEA_LEVEL } from '../../src/core/Config';
-import { FarTerrain, farColumn } from '../../src/world/FarTerrain';
+import { FarTerrain, farColumn, torusSource } from '../../src/world/FarTerrain';
 import { Biome, SNOW_LINE } from '../../src/world/TerrainGenerator';
 
 describe('Fernsicht', () => {
@@ -15,7 +15,7 @@ describe('Fernsicht', () => {
 
   it('baut Stücke im ganzen Fernbereich, ohne Blöcke zu erzeugen', () => {
     const scene = new Scene();
-    const far = new FarTerrain(scene, 'far-test');
+    const far = new FarTerrain(scene, torusSource('far-test'));
     let guard = 0;
     far.update(0, 0);
     while (far.pending > 0 && guard++ < 500) far.update(0, 0);
@@ -29,7 +29,7 @@ describe('Fernsicht', () => {
 
   it('zeichnet nah nichts unter sichtbaren Chunks, am Rand des Bereichs schon', () => {
     const scene = new Scene();
-    const far = new FarTerrain(scene, 'far-test');
+    const far = new FarTerrain(scene, torusSource('far-test'));
     const triangles = () => scene.children.reduce((n, m) => n + (m as Mesh).geometry.index!.count / 3, 0);
     let guard = 0;
     far.update(0, 0);

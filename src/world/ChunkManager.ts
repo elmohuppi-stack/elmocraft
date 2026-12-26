@@ -4,7 +4,7 @@ import { PADDED_SIZE, paddedIndex, type MeshArrays } from '../meshing/GreedyMesh
 import { WorkerPool } from '../meshing/WorkerPool';
 import type { ChunkMaterials } from './ChunkMaterials';
 import { Chunk } from './Chunk';
-import { FarTerrain } from './FarTerrain';
+import { FarTerrain, torusSource } from './FarTerrain';
 import { computeLight, edgeChanged } from './Lighting';
 import { TerrainGenerator } from './TerrainGenerator';
 import { GENERATOR_VERSION } from '../core/Config';
@@ -44,7 +44,7 @@ export class ChunkManager {
     private seed: string,
     public viewDistance: number,
   ) {
-    this.far = new FarTerrain(scene, seed);
+    this.far = new FarTerrain(scene, torusSource(seed));
   }
 
   update(px: number, pz: number): void {
